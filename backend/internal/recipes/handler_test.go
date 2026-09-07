@@ -1,0 +1,266 @@
+package recipes
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"tablewise/backend/internal/auth"
+)
+
+var testJWTSecret = []byte("test-secret")
+
+func newTestHandler(t *testing.T) (*Handler, *Service, uuid.UUID) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	ensureUnit(t, pool, "cup", "c", "volume", 236.588)
+	return NewHandler(svc), svc, userID
+}
+
+// withUser signs a real access token for userID and runs the request through
+// the same auth.RequireAuth middleware production traffic goes through, so
+// handler tests exercise the actual context-population path rather than a
+// test-only shortcut.
+func withUser(req *http.Request, userID uuid.UUID) *http.Request {
+	token, err := auth.GenerateAccessToken(testJWTSecret, userID, 15*time.Minute)
+	if err != nil {
+		panic(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+
+	var captured *http.Request
+	auth.RequireAuth(testJWTSecret)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		captured = r
+	})).ServeHTTP(httptest.NewRecorder(), req)
+	return captured
+}
+
+func TestCreateHandler_ValidBodyReturns201(t *testing.T) {
+	handler, _, userID := newTestHandler(t)
+
+	body, _ := json.Marshal(map[string]interface{}{
+		"title":        "Pancakes",
+		"instructions": "Mix and fry.",
+		"servings":     4,
+		"mealTypes":    []string{"breakfast"},
+		"ingredients": []map[string]interface{}{
+			{"ingredientName": "flour", "quantity": 2, "unit": "cup"},
+		},
+	})
+	req := withUser(httptest.NewRequest(http.MethodPost, "/api/v1/recipes", bytes.NewReader(body)), userID)
+	rec := httptest.NewRecorder()
+
+	handler.Create(rec, req)
+
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("status = %d, want 201; body = %s", rec.Code, rec.Body.String())
+	}
+
+	var resp recipeResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decoding response: %v", err)
+	}
+	if resp.Title != "Pancakes" {
+		t.Errorf("Title = %q, want %q", resp.Title, "Pancakes")
+	}
+	if len(resp.Ingredients) != 1 {
+		t.Errorf("Ingredients = %v, want 1 entry", resp.Ingredients)
+	}
+}
+
+func TestCreateHandler_ValidationErrorReturns400(t *testing.T) {
+	handler, _, userID := newTestHandler(t)
+
+	body, _ := json.Marshal(map[string]interface{}{
+		"instructions": "Mix and fry.",
+		"servings":     4,
+		"mealTypes":    []string{"breakfast"},
+		"ingredients":  []map[string]interface{}{{"ingredientName": "flour", "quantity": 2, "unit": "cup"}},
+	})
+	req := withUser(httptest.NewRequest(http.MethodPost, "/api/v1/recipes", bytes.NewReader(body)), userID)
+	rec := httptest.NewRecorder()
+
+	handler.Create(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400; body = %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestListHandler_ReturnsRecipesForUser(t *testing.T) {
+	handler, svc, userID := newTestHandler(t)
+	pool := testPool(t)
+	recipe := createTestRecipe(t, pool, svc, userID, []string{"lunch"})
+
+	req := withUser(httptest.NewRequest(http.MethodGet, "/api/v1/recipes", nil), userID)
+	rec := httptest.NewRecorder()
+
+	handler.List(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body = %s", rec.Code, rec.Body.String())
+	}
+
+	var resp []recipeResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decoding response: %v", err)
+	}
+	found := false
+	for _, r := range resp {
+		if r.ID == recipe.ID.String() {
+			found = true
+		}
+	}
+	if !found {
+		t.Error("List response missing the created recipe")
+	}
+}
+
+func TestListHandler_FiltersByMealTypeQueryParam(t *testing.T) {
+	handler, svc, userID := newTestHandler(t)
+	pool := testPool(t)
+	breakfast := createTestRecipe(t, pool, svc, userID, []string{"breakfast"})
+	createTestRecipe(t, pool, svc, userID, []string{"dinner"})
+
+	req := withUser(httptest.NewRequest(http.MethodGet, "/api/v1/recipes?mealType=breakfast", nil), userID)
+	rec := httptest.NewRecorder()
+
+	handler.List(rec, req)
+
+	var resp []recipeResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decoding response: %v", err)
+	}
+	if len(resp) != 1 || resp[0].ID != breakfast.ID.String() {
+		t.Errorf("List(mealType=breakfast) = %+v, want just the breakfast recipe", resp)
+	}
+}
+
+func TestGetHandler_UnknownIDReturns404(t *testing.T) {
+	handler, _, userID := newTestHandler(t)
+
+	req := withUser(httptest.NewRequest(http.MethodGet, "/api/v1/recipes/"+uuid.New().String(), nil), userID)
+	req.SetPathValue("id", uuid.New().String())
+	rec := httptest.NewRecorder()
+
+	handler.Get(rec, req)
+
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("status = %d, want 404; body = %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestGetHandler_OwnRecipeReturns200(t *testing.T) {
+	handler, svc, userID := newTestHandler(t)
+	pool := testPool(t)
+	recipe := createTestRecipe(t, pool, svc, userID, []string{"lunch"})
+
+	req := withUser(httptest.NewRequest(http.MethodGet, "/api/v1/recipes/"+recipe.ID.String(), nil), userID)
+	req.SetPathValue("id", recipe.ID.String())
+	rec := httptest.NewRecorder()
+
+	handler.Get(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body = %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestUpdateHandler_NonOwnerReturns403(t *testing.T) {
+	handler, svc, userA := newTestHandler(t)
+	pool := testPool(t)
+	userB := createTestUser(t, pool)
+	recipe := createTestRecipe(t, pool, svc, userA, []string{"lunch"})
+
+	body, _ := json.Marshal(map[string]interface{}{
+		"title":        "Hijacked",
+		"instructions": "N/A",
+		"servings":     1,
+		"mealTypes":    []string{"lunch"},
+		"ingredients":  []map[string]interface{}{{"ingredientName": "salt", "quantity": 1, "unit": "cup"}},
+	})
+	req := withUser(httptest.NewRequest(http.MethodPut, "/api/v1/recipes/"+recipe.ID.String(), bytes.NewReader(body)), userB)
+	req.SetPathValue("id", recipe.ID.String())
+	rec := httptest.NewRecorder()
+
+	handler.Update(rec, req)
+
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403; body = %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestUpdateHandler_OwnerValidBodyReturns200(t *testing.T) {
+	handler, svc, userID := newTestHandler(t)
+	pool := testPool(t)
+	recipe := createTestRecipe(t, pool, svc, userID, []string{"lunch"})
+
+	body, _ := json.Marshal(map[string]interface{}{
+		"title":        "Renamed",
+		"instructions": "New steps.",
+		"servings":     2,
+		"mealTypes":    []string{"dinner"},
+		"ingredients":  []map[string]interface{}{{"ingredientName": "pepper", "quantity": 1, "unit": "cup"}},
+	})
+	req := withUser(httptest.NewRequest(http.MethodPut, "/api/v1/recipes/"+recipe.ID.String(), bytes.NewReader(body)), userID)
+	req.SetPathValue("id", recipe.ID.String())
+	rec := httptest.NewRecorder()
+
+	handler.Update(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body = %s", rec.Code, rec.Body.String())
+	}
+	var resp recipeResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decoding response: %v", err)
+	}
+	if resp.Title != "Renamed" {
+		t.Errorf("Title = %q, want %q", resp.Title, "Renamed")
+	}
+}
+
+func TestDeleteHandler_OwnerReturns204(t *testing.T) {
+	handler, svc, userID := newTestHandler(t)
+	pool := testPool(t)
+	recipe := createTestRecipe(t, pool, svc, userID, []string{"lunch"})
+
+	req := withUser(httptest.NewRequest(http.MethodDelete, "/api/v1/recipes/"+recipe.ID.String(), nil), userID)
+	req.SetPathValue("id", recipe.ID.String())
+	rec := httptest.NewRecorder()
+
+	handler.Delete(rec, req)
+
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("status = %d, want 204; body = %s", rec.Code, rec.Body.String())
+	}
+
+	_, err := svc.Get(context.Background(), userID, recipe.ID)
+	if err == nil {
+		t.Error("recipe should no longer exist after Delete")
+	}
+}
+
+func TestDeleteHandler_NonOwnerReturns403(t *testing.T) {
+	handler, svc, userA := newTestHandler(t)
+	pool := testPool(t)
+	userB := createTestUser(t, pool)
+	recipe := createTestRecipe(t, pool, svc, userA, []string{"lunch"})
+
+	req := withUser(httptest.NewRequest(http.MethodDelete, "/api/v1/recipes/"+recipe.ID.String(), nil), userB)
+	req.SetPathValue("id", recipe.ID.String())
+	rec := httptest.NewRecorder()
+
+	handler.Delete(rec, req)
+
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403; body = %s", rec.Code, rec.Body.String())
+	}
+}

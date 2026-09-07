@@ -1,0 +1,262 @@
+package recipes
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+
+	"github.com/google/uuid"
+
+	"tablewise/backend/internal/auth"
+)
+
+type Handler struct {
+	svc *Service
+}
+
+func NewHandler(svc *Service) *Handler {
+	return &Handler{svc: svc}
+}
+
+type ingredientRequest struct {
+	IngredientID   *string `json:"ingredientId"`
+	IngredientName string  `json:"ingredientName"`
+	Quantity       float64 `json:"quantity"`
+	Unit           string  `json:"unit"`
+}
+
+type recipeRequest struct {
+	Title        string              `json:"title"`
+	Instructions string              `json:"instructions"`
+	Servings     int                 `json:"servings"`
+	MealTypes    []string            `json:"mealTypes"`
+	Ingredients  []ingredientRequest `json:"ingredients"`
+}
+
+func (req recipeRequest) toCreateInput() (CreateInput, error) {
+	ingredients := make([]IngredientInput, len(req.Ingredients))
+	for i, ing := range req.Ingredients {
+		var ingredientID *uuid.UUID
+		if ing.IngredientID != nil && *ing.IngredientID != "" {
+			parsed, err := uuid.Parse(*ing.IngredientID)
+			if err != nil {
+				return CreateInput{}, validationErrorf("ingredient %d: ingredientId is not a valid UUID", i)
+			}
+			ingredientID = &parsed
+		}
+		ingredients[i] = IngredientInput{
+			IngredientID:   ingredientID,
+			IngredientName: ing.IngredientName,
+			Quantity:       ing.Quantity,
+			Unit:           ing.Unit,
+		}
+	}
+
+	return CreateInput{
+		Title:        req.Title,
+		Instructions: req.Instructions,
+		Servings:     req.Servings,
+		MealTypes:    req.MealTypes,
+		Ingredients:  ingredients,
+	}, nil
+}
+
+type ingredientResponse struct {
+	IngredientName string  `json:"ingredientName"`
+	Quantity       float64 `json:"quantity"`
+	Unit           string  `json:"unit"`
+}
+
+type recipeResponse struct {
+	ID           string               `json:"id"`
+	Title        string               `json:"title"`
+	Instructions string               `json:"instructions"`
+	Servings     int                  `json:"servings"`
+	SourceType   string               `json:"sourceType"`
+	SourceURL    *string              `json:"sourceUrl"`
+	MealTypes    []string             `json:"mealTypes"`
+	Ingredients  []ingredientResponse `json:"ingredients"`
+}
+
+func toRecipeResponse(r Recipe) recipeResponse {
+	ingredients := make([]ingredientResponse, len(r.Ingredients))
+	for i, ing := range r.Ingredients {
+		ingredients[i] = ingredientResponse{
+			IngredientName: ing.IngredientName,
+			Quantity:       ing.Quantity,
+			Unit:           ing.Unit,
+		}
+	}
+	mealTypes := r.MealTypes
+	if mealTypes == nil {
+		mealTypes = []string{}
+	}
+
+	return recipeResponse{
+		ID:           r.ID.String(),
+		Title:        r.Title,
+		Instructions: r.Instructions,
+		Servings:     r.Servings,
+		SourceType:   r.SourceType,
+		SourceURL:    r.SourceURL,
+		MealTypes:    mealTypes,
+		Ingredients:  ingredients,
+	}
+}
+
+func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
+	userID, ok := auth.UserIDFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "unauthenticated", "missing authenticated user")
+		return
+	}
+
+	var req recipeRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_body", "request body must be valid JSON")
+		return
+	}
+	input, err := req.toCreateInput()
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "validation_error", err.Error())
+		return
+	}
+
+	recipe, err := h.svc.Create(r.Context(), userID, input)
+	if err != nil {
+		writeRecipeError(w, err)
+		return
+	}
+
+	writeJSON(w, http.StatusCreated, toRecipeResponse(recipe))
+}
+
+func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
+	userID, ok := auth.UserIDFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "unauthenticated", "missing authenticated user")
+		return
+	}
+
+	mealType := r.URL.Query().Get("mealType")
+	recipeList, err := h.svc.List(r.Context(), userID, mealType)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error", "something went wrong")
+		return
+	}
+
+	responses := make([]recipeResponse, len(recipeList))
+	for i, r := range recipeList {
+		responses[i] = toRecipeResponse(r)
+	}
+	writeJSON(w, http.StatusOK, responses)
+}
+
+func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
+	userID, ok := auth.UserIDFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "unauthenticated", "missing authenticated user")
+		return
+	}
+
+	recipeID, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		writeError(w, http.StatusNotFound, "not_found", "recipe not found")
+		return
+	}
+
+	recipe, err := h.svc.Get(r.Context(), userID, recipeID)
+	if err != nil {
+		writeRecipeError(w, err)
+		return
+	}
+
+	writeJSON(w, http.StatusOK, toRecipeResponse(recipe))
+}
+
+func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
+	userID, ok := auth.UserIDFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "unauthenticated", "missing authenticated user")
+		return
+	}
+
+	recipeID, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		writeError(w, http.StatusNotFound, "not_found", "recipe not found")
+		return
+	}
+
+	var req recipeRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_body", "request body must be valid JSON")
+		return
+	}
+	input, err := req.toCreateInput()
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "validation_error", err.Error())
+		return
+	}
+
+	recipe, err := h.svc.Update(r.Context(), userID, recipeID, input)
+	if err != nil {
+		writeRecipeError(w, err)
+		return
+	}
+
+	writeJSON(w, http.StatusOK, toRecipeResponse(recipe))
+}
+
+func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
+	userID, ok := auth.UserIDFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "unauthenticated", "missing authenticated user")
+		return
+	}
+
+	recipeID, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		writeError(w, http.StatusNotFound, "not_found", "recipe not found")
+		return
+	}
+
+	if err := h.svc.Delete(r.Context(), userID, recipeID); err != nil {
+		writeRecipeError(w, err)
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func writeRecipeError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, ErrValidation):
+		writeError(w, http.StatusBadRequest, "validation_error", err.Error())
+	case errors.Is(err, ErrNotFound):
+		writeError(w, http.StatusNotFound, "not_found", err.Error())
+	case errors.Is(err, ErrForbidden):
+		writeError(w, http.StatusForbidden, "forbidden", err.Error())
+	default:
+		writeError(w, http.StatusInternalServerError, "internal_error", "something went wrong")
+	}
+}
+
+type errorResponse struct {
+	Error struct {
+		Code    string `json:"code"`
+		Message string `json:"message"`
+	} `json:"error"`
+}
+
+func writeError(w http.ResponseWriter, status int, code, message string) {
+	resp := errorResponse{}
+	resp.Error.Code = code
+	resp.Error.Message = message
+	writeJSON(w, status, resp)
+}
+
+func writeJSON(w http.ResponseWriter, status int, v interface{}) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
