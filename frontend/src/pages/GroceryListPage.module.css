@@ -1,0 +1,191 @@
+.root {
+  max-width: 640px;
+  margin: 0 auto;
+}
+
+.back {
+  display: inline-block;
+  margin-bottom: var(--space-2);
+  font-weight: 600;
+}
+
+.statusBar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.statusBadge {
+  display: inline-block;
+  border-radius: 999px;
+  padding: 0.2rem 0.8rem;
+  font-weight: 700;
+  font-size: 0.85rem;
+  text-transform: capitalize;
+}
+
+.statusUnresolved {
+  background: rgba(181, 80, 45, 0.12);
+  color: var(--color-rust-dark);
+}
+
+.statusApproved {
+  background: rgba(138, 155, 110, 0.18);
+  color: #4c5a37;
+}
+
+.statusBar .spacer {
+  margin-left: auto;
+  display: flex;
+  gap: var(--space-2);
+}
+
+.callout {
+  background: var(--surface);
+  border: 1.5px solid var(--color-rust);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.callout h2 {
+  margin-top: 0;
+  font-size: 1.05rem;
+}
+
+.calloutIntro {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.ambiguityRow {
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.ambiguityRow:first-of-type {
+  border-top: none;
+}
+
+.ambiguityActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.ambiguityActions button {
+  font-size: 0.85rem;
+  padding: 0.4rem 0.8rem;
+}
+
+.conflictRow {
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--border);
+}
+
+.conflictRow:first-of-type {
+  border-top: none;
+}
+
+.densityForm {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  margin-top: var(--space-2);
+  font-size: 0.9rem;
+}
+
+.densityForm input {
+  padding: 0.4rem 0.5rem;
+}
+
+.unitInput {
+  width: 6rem;
+}
+
+.gramsInput {
+  width: 5rem;
+}
+
+.densityForm button {
+  font-size: 0.85rem;
+  padding: 0.4rem 0.9rem;
+}
+
+.itemList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-bottom: var(--space-6);
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  transition: background-color 0.15s ease;
+}
+
+.item:hover {
+  background: var(--color-oat-light);
+}
+
+.item input[type='checkbox'] {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+.itemLabel {
+  flex: 1;
+}
+
+.itemChecked {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+
+.itemRemove {
+  background: transparent;
+  color: var(--text-muted);
+  box-shadow: none;
+  padding: 0.1rem 0.5rem;
+  font-size: 1.1rem;
+  line-height: 1;
+}
+
+.itemRemove:hover {
+  background: rgba(181, 80, 45, 0.08);
+  color: var(--danger);
+  transform: none;
+  box-shadow: none;
+}
+
+.addForm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.nameInput {
+  flex: 2 1 180px;
+  min-width: 0;
+}
+
+.qtyInput {
+  width: 4.5rem;
+  flex: 0 0 auto;
+}
+
+.unitOptionalInput {
+  width: 8rem;
+  flex: 1 1 8rem;
+  min-width: 0;
+}

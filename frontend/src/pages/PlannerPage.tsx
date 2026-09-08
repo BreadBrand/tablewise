@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import * as api from '../lib/api'
 import { addWeeks, DAY_NAMES, todayWeekStart } from '../lib/week'
-import { RecipePicker } from '../components/RecipePicker'
+import { RecipePicker, type SelectedRecipe } from '../components/RecipePicker'
 import { PlanSlotCell } from '../components/PlanSlotCell'
+import styles from './PlannerPage.module.css'
 
 const MEAL_TYPES = ['breakfast', 'lunch', 'dinner', 'snack']
 
@@ -21,6 +22,10 @@ export function PlannerPage() {
   const [weekStart, setWeekStart] = useState(todayWeekStart)
   const [plan, setPlan] = useState<api.WeeklyPlan | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // Drag-and-drop (native HTML5 DnD) has no keyboard equivalent, so a
+  // selected recipe here + a PlanSlotCell's Add button is the
+  // keyboard-accessible alternative path for FR13.
+  const [selectedRecipe, setSelectedRecipe] = useState<SelectedRecipe | null>(null)
 
   useEffect(() => {
     setError(null)
@@ -39,6 +44,7 @@ export function PlannerPage() {
     const slotOrder = slotsFor(plan, dayOfWeek, mealType).length
     try {
       await api.addSlot(plan.id, { dayOfWeek, mealType, slotOrder, recipeId, servingsMultiplier: 1 })
+      setSelectedRecipe(null)
       reload()
     } catch {
       setError('Could not assign that recipe.')
@@ -60,46 +66,56 @@ export function PlannerPage() {
   return (
     <div>
       <h1>Weekly Planner</h1>
-      <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', marginBottom: '1rem' }}>
-        <button type="button" onClick={() => setWeekStart((w) => addWeeks(w, -1))}>
+      <div className={styles.toolbar}>
+        <button type="button" className="secondary" onClick={() => setWeekStart((w) => addWeeks(w, -1))}>
           &larr; Previous week
         </button>
-        <strong>Week of {weekStart}</strong>
-        <button type="button" onClick={() => setWeekStart((w) => addWeeks(w, 1))}>
+        <strong className={styles.weekLabel}>Week of {weekStart}</strong>
+        <button type="button" className="secondary" onClick={() => setWeekStart((w) => addWeeks(w, 1))}>
           Next week &rarr;
         </button>
         {plan && (
-          <Link to={`/grocery-list/${plan.id}`} style={{ marginLeft: 'auto' }}>
+          <Link to={`/grocery-list/${plan.id}`} className={styles.groceryLink}>
             Grocery list &rarr;
           </Link>
         )}
       </div>
 
-      {error && <p style={{ color: 'crimson' }}>{error}</p>}
+      {error && <p className="error-text">{error}</p>}
 
-      <div style={{ display: 'grid', gridTemplateColumns: '280px 1fr', gap: '1rem' }}>
-        <RecipePicker />
+      {selectedRecipe && (
+        <p className={styles.selectionBar}>
+          Selected &ldquo;{selectedRecipe.title}&rdquo; &mdash; activate a slot&rsquo;s Add button to place it.{' '}
+          <button type="button" className="secondary" onClick={() => setSelectedRecipe(null)}>
+            Cancel
+          </button>
+        </p>
+      )}
 
-        <div style={{ overflowX: 'auto' }}>
-          <table style={{ borderCollapse: 'collapse', width: '100%' }}>
+      <div className={styles.layout}>
+        <RecipePicker selectedRecipeId={selectedRecipe?.id ?? null} onSelect={setSelectedRecipe} />
+
+        <div className={styles.tableWrap}>
+          <table className={styles.table}>
             <thead>
               <tr>
                 <th></th>
                 {DAY_NAMES.map((name) => (
-                  <th key={name} style={{ padding: '0.25rem', textAlign: 'left' }}>
-                    {name}
-                  </th>
+                  <th key={name}>{name}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
               {MEAL_TYPES.map((mealType) => (
                 <tr key={mealType}>
-                  <th style={{ textAlign: 'left', padding: '0.25rem', verticalAlign: 'top' }}>{mealType}</th>
-                  {DAY_NAMES.map((_, dayOfWeek) => (
-                    <td key={dayOfWeek} style={{ padding: '0.2rem', verticalAlign: 'top', minWidth: '9rem' }}>
+                  <th>{mealType}</th>
+                  {DAY_NAMES.map((dayName, dayOfWeek) => (
+                    <td key={dayOfWeek}>
                       <PlanSlotCell
                         slots={slotsFor(plan, dayOfWeek, mealType)}
+                        selectedRecipe={selectedRecipe}
+                        dayLabel={dayName}
+                        mealTypeLabel={mealType}
                         onAssign={(recipeId) => handleAssign(dayOfWeek, mealType, recipeId)}
                         onUpdateServings={handleUpdateServings}
                         onRemove={handleRemove}

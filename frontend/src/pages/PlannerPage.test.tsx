@@ -24,6 +24,22 @@ const mockedAddSlot = vi.mocked(api.addSlot)
 const mockedRemoveSlot = vi.mocked(api.removeSlot)
 const mockedListRecipes = vi.mocked(api.listRecipes)
 
+function recipe(overrides: Partial<api.Recipe> = {}): api.Recipe {
+  return {
+    id: 'r1',
+    title: 'Oatmeal',
+    instructions: 'N/A',
+    servings: 1,
+    sourceType: 'starter',
+    sourceUrl: null,
+    attributionName: null,
+    attributionUrl: null,
+    mealTypes: ['breakfast'],
+    ingredients: [],
+    ...overrides,
+  }
+}
+
 function emptyPlan(weekStartDate: string): WeeklyPlan {
   return { id: 'p1', weekStartDate, slots: [] }
 }
@@ -113,6 +129,54 @@ describe('PlannerPage', () => {
       }),
     )
     expect(await screen.findByText('Oatmeal')).toBeInTheDocument()
+  })
+
+  it('assigns a recipe via keyboard selection + a slot Add button (no drag required)', async () => {
+    mockedGetWeekPlan
+      .mockResolvedValueOnce(emptyPlan('2026-09-06'))
+      .mockResolvedValueOnce({
+        id: 'p1',
+        weekStartDate: '2026-09-06',
+        slots: [
+          {
+            id: 's1',
+            dayOfWeek: 0,
+            mealType: 'breakfast',
+            slotOrder: 0,
+            recipe: { id: 'r1', title: 'Oatmeal' },
+            servingsMultiplier: 1,
+          },
+        ],
+      })
+    mockedListRecipes.mockResolvedValue([recipe()])
+    mockedAddSlot.mockResolvedValue({
+      id: 's1',
+      dayOfWeek: 0,
+      mealType: 'breakfast',
+      slotOrder: 0,
+      recipe: { id: 'r1', title: 'Oatmeal' },
+      servingsMultiplier: 1,
+    })
+
+    const user = userEvent.setup()
+    render(<MemoryRouter><PlannerPage /></MemoryRouter>)
+    await waitFor(() => expect(mockedGetWeekPlan).toHaveBeenCalledTimes(1))
+
+    const card = await screen.findByText('Oatmeal', { selector: '[draggable]' })
+    await user.click(card)
+
+    const addButton = await screen.findByRole('button', { name: /add oatmeal to sunday breakfast/i })
+    await user.click(addButton)
+
+    await waitFor(() =>
+      expect(mockedAddSlot).toHaveBeenCalledWith('p1', {
+        dayOfWeek: 0,
+        mealType: 'breakfast',
+        slotOrder: 0,
+        recipeId: 'r1',
+        servingsMultiplier: 1,
+      }),
+    )
   })
 
   it('removing a slot calls removeSlot and reloads (FR16)', async () => {

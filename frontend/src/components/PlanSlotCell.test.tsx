@@ -97,6 +97,44 @@ describe('PlanSlotCell', () => {
     expect(onRemove).toHaveBeenCalledWith('s1')
   })
 
+  it('has a disabled Add button when no recipe is selected', () => {
+    render(
+      <PlanSlotCell
+        slots={[]}
+        selectedRecipe={null}
+        dayLabel="Sunday"
+        mealTypeLabel="breakfast"
+        onAssign={vi.fn()}
+        onUpdateServings={vi.fn()}
+        onRemove={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByRole('button', { name: /select a recipe to add to sunday breakfast/i })).toBeDisabled()
+  })
+
+  it('assigns the selected recipe when the Add button is activated (keyboard-accessible alternative to drag-and-drop)', async () => {
+    const onAssign = vi.fn()
+    const user = userEvent.setup()
+    render(
+      <PlanSlotCell
+        slots={[]}
+        selectedRecipe={{ id: 'r9', title: 'Pancakes' }}
+        dayLabel="Sunday"
+        mealTypeLabel="breakfast"
+        onAssign={onAssign}
+        onUpdateServings={vi.fn()}
+        onRemove={vi.fn()}
+      />,
+    )
+
+    const addButton = screen.getByRole('button', { name: /add pancakes to sunday breakfast/i })
+    expect(addButton).toBeEnabled()
+    await user.click(addButton)
+
+    expect(onAssign).toHaveBeenCalledWith('r9')
+  })
+
   it('supports rendering multiple slots (FR14: multiple snack assignments per day)', () => {
     render(
       <PlanSlotCell

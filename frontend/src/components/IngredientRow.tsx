@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import * as api from '../lib/api'
 import type { Ingredient } from '../lib/api'
+import styles from './IngredientRow.module.css'
 
 interface Props {
   value: Ingredient
@@ -53,15 +54,15 @@ export function IngredientRow({ value, onChange, onRemove }: Props) {
   }
 
   return (
-    <div style={{ border: '1px solid #ddd', padding: '0.5rem', marginBottom: '0.5rem' }}>
-      <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+    <div className={styles.root}>
+      <div className={styles.row}>
         <input
           type="text"
           placeholder="Ingredient name"
           required
           value={value.ingredientName}
           onChange={(e) => handleNameChange(e.target.value)}
-          style={{ flex: 2 }}
+          className={styles.name}
         />
         <input
           type="number"
@@ -71,7 +72,7 @@ export function IngredientRow({ value, onChange, onRemove }: Props) {
           step="any"
           value={value.quantity || ''}
           onChange={(e) => onChange({ ...value, quantity: parseFloat(e.target.value) || 0 })}
-          style={{ flex: 1, width: '5rem' }}
+          className={styles.qty}
         />
         <input
           type="text"
@@ -79,37 +80,33 @@ export function IngredientRow({ value, onChange, onRemove }: Props) {
           required
           value={value.unit}
           onChange={(e) => onChange({ ...value, unit: e.target.value })}
-          style={{ flex: 1 }}
+          className={styles.unit}
         />
-        <button type="button" onClick={onRemove} aria-label="Remove ingredient">
+        <button type="button" className={styles.remove} onClick={onRemove} aria-label="Remove ingredient">
           &times;
         </button>
       </div>
 
       {value.ingredientId && (
-        <p style={{ margin: '0.25rem 0 0', fontSize: '0.85em' }}>
-          Using existing ingredient &ldquo;{value.ingredientName}&rdquo;
-        </p>
+        <p className={styles.confirmedNote}>Using existing ingredient &ldquo;{value.ingredientName}&rdquo;</p>
       )}
 
       {suggestions.length > 0 && (
-        <div style={{ marginTop: '0.25rem' }}>
-          <p style={{ margin: 0, fontSize: '0.85em' }}>Did you mean:</p>
-          <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+        <div className={styles.suggestions}>
+          <p>Did you mean:</p>
+          <div className={styles.suggestionList}>
             {suggestions.map((match) => (
-              <li key={match.id} style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+              <div key={match.id} className={styles.suggestionItem}>
                 <span>{match.name}</span>
                 <button type="button" onClick={() => confirmSuggestion(match)}>
                   Yes, use this
                 </button>
-              </li>
+              </div>
             ))}
-            <li>
-              <button type="button" onClick={declineSuggestions}>
-                No, this is a new ingredient
-              </button>
-            </li>
-          </ul>
+            <button type="button" className={styles.declineButton} onClick={declineSuggestions}>
+              No, this is a new ingredient
+            </button>
+          </div>
         </div>
       )}
     </div>

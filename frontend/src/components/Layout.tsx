@@ -1,5 +1,6 @@
 import { Link, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '../lib/AuthContext'
+import styles from './Layout.module.css'
 
 export function Layout() {
   const { isAuthenticated, logout } = useAuth()
@@ -7,26 +8,38 @@ export function Layout() {
 
   async function handleLogout() {
     await logout()
-    navigate('/login')
+    navigate('/')
   }
 
   return (
     <div>
-      <nav style={{ display: 'flex', gap: '1rem', padding: '1rem', borderBottom: '1px solid #ccc' }}>
-        <Link to="/recipes">Tablewise</Link>
+      <nav className={styles.nav}>
+        <Link to="/recipes" className={styles.brand}>
+          <img src="/logo-1.svg" alt="" className={styles.mark} />
+          Tablewise
+        </Link>
         {isAuthenticated && (
           <>
-            <Link to="/planner">Planner</Link>
-            <Link to="/recipes/new" style={{ marginLeft: 'auto' }}>
-              New recipe
-            </Link>
-            <button type="button" onClick={handleLogout}>
-              Log out
-            </button>
+            <div className={styles.links}>
+              <Link to="/recipes" className={styles.link}>
+                Recipes
+              </Link>
+              <Link to="/planner" className={styles.link}>
+                Planner
+              </Link>
+            </div>
+            <div className={styles.spacer}>
+              <Link to="/recipes/new" className={`btn ${styles.newRecipe}`}>
+                New recipe
+              </Link>
+              <button type="button" className={styles.logout} onClick={handleLogout}>
+                Log out
+              </button>
+            </div>
           </>
         )}
       </nav>
-      <main style={{ padding: '1rem' }}>
+      <main className={styles.main}>
         <Outlet />
       </main>
     </div>

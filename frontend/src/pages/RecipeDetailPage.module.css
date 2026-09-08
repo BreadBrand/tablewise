@@ -1,0 +1,61 @@
+.root {
+  max-width: 640px;
+  margin: 0 auto;
+}
+
+.back {
+  display: inline-block;
+  margin-bottom: var(--space-4);
+  font-weight: 600;
+}
+
+.meta {
+  color: var(--text-muted);
+  font-size: 1rem;
+}
+
+.attribution {
+  color: var(--text-muted);
+  font-style: italic;
+  margin-top: -0.5rem;
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+  padding: var(--space-6);
+  margin-top: var(--space-4);
+}
+
+.card h2 {
+  font-size: 1.1rem;
+}
+
+.card h2:not(:first-child) {
+  margin-top: var(--space-6);
+}
+
+.ingredientList {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.ingredientList li {
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-oat-light);
+  border-radius: var(--radius-sm);
+}
+
+.instructions {
+  white-space: pre-wrap;
+  line-height: 1.6;
+  margin-bottom: 0;
+}
+
+.editLink {
+  display: inline-block;
+  margin-top: var(--space-6);
+  font-weight: 700;
+}

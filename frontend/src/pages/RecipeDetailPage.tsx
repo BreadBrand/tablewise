@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import * as api from '../lib/api'
 import { formatIngredientLine } from '../lib/formatIngredient'
+import styles from './RecipeDetailPage.module.css'
 
 export function RecipeDetailPage() {
   const { id } = useParams<{ id: string }>()
@@ -16,45 +17,49 @@ export function RecipeDetailPage() {
       .catch(() => setError('Recipe not found.'))
   }, [id])
 
-  if (error) return <p style={{ color: 'crimson' }}>{error}</p>
+  if (error) return <p className="error-text">{error}</p>
   if (!recipe) return <p>Loading…</p>
 
   return (
-    <div style={{ maxWidth: 600 }}>
-      <p>
-        <Link to="/recipes">&larr; Back to recipes</Link>
-      </p>
+    <div className={styles.root}>
+      <Link to="/recipes" className={styles.back}>
+        &larr; Back to recipes
+      </Link>
       <h1>{recipe.title}</h1>
-      <p>
+      <p className={styles.meta}>
         Serves {recipe.servings} · {recipe.mealTypes.join(', ')}
       </p>
 
       {recipe.attributionName && (
-        <p>
-          <em>
-            Source:{' '}
-            {recipe.attributionUrl ? (
-              <a href={recipe.attributionUrl} target="_blank" rel="noreferrer">
-                {recipe.attributionName}
-              </a>
-            ) : (
-              recipe.attributionName
-            )}
-          </em>
+        <p className={styles.attribution}>
+          Source:{' '}
+          {recipe.attributionUrl ? (
+            <a href={recipe.attributionUrl} target="_blank" rel="noreferrer">
+              {recipe.attributionName}
+            </a>
+          ) : (
+            recipe.attributionName
+          )}
         </p>
       )}
 
-      <h2>Ingredients</h2>
-      <ul>
-        {recipe.ingredients.map((ing, i) => (
-          <li key={i}>{formatIngredientLine(ing.quantity, ing.unit, ing.ingredientName)}</li>
-        ))}
-      </ul>
+      <div className={styles.card}>
+        <h2>Ingredients</h2>
+        <ul className={styles.ingredientList}>
+          {recipe.ingredients.map((ing, i) => (
+            <li key={i}>{formatIngredientLine(ing.quantity, ing.unit, ing.ingredientName)}</li>
+          ))}
+        </ul>
 
-      <h2>Instructions</h2>
-      <p style={{ whiteSpace: 'pre-wrap' }}>{recipe.instructions}</p>
+        <h2>Instructions</h2>
+        <p className={styles.instructions}>{recipe.instructions}</p>
+      </div>
 
-      {recipe.sourceType !== 'starter' && <Link to={`/recipes/${recipe.id}/edit`}>Edit</Link>}
+      {recipe.sourceType !== 'starter' && (
+        <Link to={`/recipes/${recipe.id}/edit`} className={styles.editLink}>
+          Edit
+        </Link>
+      )}
     </div>
   )
 }

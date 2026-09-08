@@ -71,24 +71,30 @@ describe('GroceryListPage', () => {
     mockedAddManual.mockReset()
   })
 
-  it('offers to generate when no list exists yet', async () => {
-    mockedGet.mockRejectedValue(new ApiError(404, 'not_found', 'not found'))
-    renderAt('p1')
-
-    expect(await screen.findByText('No grocery list yet for this week.')).toBeInTheDocument()
-  })
-
-  it('generates a list and renders its items', async () => {
+  it('auto-generates the list on first visit, with no manual click required', async () => {
     mockedGet.mockRejectedValue(new ApiError(404, 'not_found', 'not found'))
     mockedGenerate.mockResolvedValue(list())
-    mockedListAmbiguities.mockResolvedValue([])
-    const user = userEvent.setup()
     renderAt('p1')
 
-    await screen.findByText('No grocery list yet for this week.')
-    await user.click(screen.getByText('Generate grocery list'))
+    expect(await screen.findByText('2 cups flour')).toBeInTheDocument()
+    expect(mockedGenerate).toHaveBeenCalledWith('p1')
+  })
+
+  it('shows an error if auto-generation fails, without misreporting it as unresolved-ambiguities noise', async () => {
+    mockedGet.mockRejectedValue(new ApiError(404, 'not_found', 'not found'))
+    mockedGenerate.mockRejectedValue(new Error('boom'))
+    renderAt('p1')
+
+    expect(await screen.findByText('Could not generate the grocery list.')).toBeInTheDocument()
+  })
+
+  it('does not bounce back to "not generated" when an unrelated fetch (e.g. unit conflicts) fails after loading the list', async () => {
+    mockedGet.mockResolvedValue(list())
+    mockedListUnitConflicts.mockReset().mockRejectedValue(new ApiError(404, 'not_found', 'not found'))
+    renderAt('p1')
 
     expect(await screen.findByText('2 cups flour')).toBeInTheDocument()
+    expect(screen.queryByText('Could not load the grocery list.')).not.toBeInTheDocument()
   })
 
   it('renders an existing list directly', async () => {
@@ -167,6 +173,41 @@ describe('GroceryListPage', () => {
     await user.click(screen.getByText('Save'))
 
     expect(mockedResolveUnitConflict).toHaveBeenCalledWith('l1', 'milk1', 'cup', 240, 'gram')
+  })
+
+  it('shows the total conflict count next to the unresolved status', async () => {
+    mockedGet.mockResolvedValue(list())
+    mockedListAmbiguities.mockResolvedValue([
+      { id: 'a1_b1', ingredientA: { id: 'a1', name: 'olive oil' }, ingredientB: { id: 'b1', name: 'extra virgin olive oil' } },
+    ])
+    mockedListUnitConflicts.mockResolvedValue([{ ingredientId: 'milk1', ingredientName: 'milk' }])
+    renderAt('p1')
+
+    expect(await screen.findByText('2 unresolved')).toBeInTheDocument()
+  })
+
+  it('omits the count once no conflicts remain', async () => {
+    mockedGet.mockResolvedValue(list())
+    renderAt('p1')
+
+    expect(await screen.findByText('unresolved')).toBeInTheDocument()
+  })
+
+  it('disables the Approve button while conflicts remain unresolved', async () => {
+    mockedGet.mockResolvedValue(list())
+    mockedListAmbiguities.mockResolvedValue([
+      { id: 'a1_b1', ingredientA: { id: 'a1', name: 'olive oil' }, ingredientB: { id: 'b1', name: 'extra virgin olive oil' } },
+    ])
+    renderAt('p1')
+
+    expect(await screen.findByText('Approve')).toBeDisabled()
+  })
+
+  it('enables the Approve button once no conflicts remain', async () => {
+    mockedGet.mockResolvedValue(list())
+    renderAt('p1')
+
+    expect(await screen.findByText('Approve')).toBeEnabled()
   })
 
   it('shows a 409 error message when approving with unresolved ambiguities', async () => {

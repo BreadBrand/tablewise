@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import * as api from '../lib/api'
 import { ApiError } from '../lib/api'
 import { IngredientRow } from '../components/IngredientRow'
+import styles from './RecipeFormPage.module.css'
 
 const MEAL_TYPES = ['breakfast', 'lunch', 'dinner', 'snack']
 
@@ -85,18 +86,16 @@ export function RecipeFormPage() {
   if (loading) return <p>Loading…</p>
 
   return (
-    <div style={{ maxWidth: 600 }}>
+    <div className={styles.root}>
       <h1>{isEdit ? 'Edit recipe' : 'New recipe'}</h1>
-      <form onSubmit={handleSubmit}>
-        <div>
+      <form onSubmit={handleSubmit} className={styles.form}>
+        <div className={styles.field}>
           <label htmlFor="title">Title</label>
-          <br />
-          <input id="title" required value={title} onChange={(e) => setTitle(e.target.value)} style={{ width: '100%' }} />
+          <input id="title" required value={title} onChange={(e) => setTitle(e.target.value)} />
         </div>
 
-        <div>
+        <div className={styles.field} style={{ maxWidth: '10rem' }}>
           <label htmlFor="servings">Servings</label>
-          <br />
           <input
             id="servings"
             type="number"
@@ -107,79 +106,81 @@ export function RecipeFormPage() {
           />
         </div>
 
-        <fieldset>
+        <fieldset className={styles.fieldset}>
           <legend>Meal types</legend>
-          {MEAL_TYPES.map((mt) => (
-            <label key={mt} style={{ marginRight: '1rem' }}>
-              <input
-                type="checkbox"
-                checked={mealTypes.includes(mt)}
-                onChange={() => toggleMealType(mt)}
-              />{' '}
-              {mt}
-            </label>
-          ))}
+          <div className={styles.mealTypes}>
+            {MEAL_TYPES.map((mt) => (
+              <label key={mt} className={styles.mealTypeLabel}>
+                <input
+                  type="checkbox"
+                  checked={mealTypes.includes(mt)}
+                  onChange={() => toggleMealType(mt)}
+                />
+                {mt}
+              </label>
+            ))}
+          </div>
         </fieldset>
 
-        <fieldset>
+        <fieldset className={styles.fieldset}>
           <legend>Ingredients</legend>
-          {ingredients.map((ing, i) => (
-            <IngredientRow
-              key={i}
-              value={ing}
-              onChange={(next) => updateIngredient(i, next)}
-              onRemove={() => removeIngredient(i)}
-            />
-          ))}
-          <button type="button" onClick={() => setIngredients((c) => [...c, emptyIngredient()])}>
+          <div className={styles.ingredientList}>
+            {ingredients.map((ing, i) => (
+              <IngredientRow
+                key={i}
+                value={ing}
+                onChange={(next) => updateIngredient(i, next)}
+                onRemove={() => removeIngredient(i)}
+              />
+            ))}
+          </div>
+          <button type="button" className={styles.addIngredient} onClick={() => setIngredients((c) => [...c, emptyIngredient()])}>
             + Add ingredient
           </button>
         </fieldset>
 
-        <div>
+        <div className={styles.field}>
           <label htmlFor="instructions">Instructions</label>
-          <br />
           <textarea
             id="instructions"
             required
             rows={6}
             value={instructions}
             onChange={(e) => setInstructions(e.target.value)}
-            style={{ width: '100%' }}
           />
         </div>
 
-        <fieldset>
+        <fieldset className={styles.fieldset}>
           <legend>Attribution (optional)</legend>
-          <div>
-            <label htmlFor="attributionName">Source name</label>
-            <br />
-            <input
-              id="attributionName"
-              placeholder="e.g. a cookbook title or website"
-              value={attributionName}
-              onChange={(e) => setAttributionName(e.target.value)}
-              style={{ width: '100%' }}
-            />
-          </div>
-          <div>
-            <label htmlFor="attributionUrl">Source URL</label>
-            <br />
-            <input
-              id="attributionUrl"
-              type="url"
-              placeholder="https://…"
-              value={attributionUrl}
-              onChange={(e) => setAttributionUrl(e.target.value)}
-              style={{ width: '100%' }}
-            />
+          <div className={styles.attributionFields}>
+            <div className={styles.field}>
+              <label htmlFor="attributionName">Source name</label>
+              <input
+                id="attributionName"
+                placeholder="e.g. a cookbook title or website"
+                value={attributionName}
+                onChange={(e) => setAttributionName(e.target.value)}
+              />
+            </div>
+            <div className={styles.field}>
+              <label htmlFor="attributionUrl">Source URL</label>
+              <input
+                id="attributionUrl"
+                type="url"
+                placeholder="https://…"
+                value={attributionUrl}
+                onChange={(e) => setAttributionUrl(e.target.value)}
+              />
+            </div>
           </div>
         </fieldset>
 
-        {error && <p style={{ color: 'crimson' }}>{error}</p>}
-        <button type="submit" disabled={submitting}>
-          {submitting ? 'Saving…' : isEdit ? 'Save changes' : 'Create recipe'}
-        </button>
+        {error && <p className="error-text">{error}</p>}
+        <div className={styles.submitRow}>
+          <button type="submit" disabled={submitting}>
+            {submitting ? 'Saving…' : isEdit ? 'Save changes' : 'Create recipe'}
+          </button>
+        </div>
       </form>
     </div>
   )

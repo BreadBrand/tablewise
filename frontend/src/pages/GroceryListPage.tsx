@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import * as api from '../lib/api'
 import { ApiError } from '../lib/api'
 import { formatIngredientLine } from '../lib/formatIngredient'
+import styles from './GroceryListPage.module.css'
 
 // FR18-22: generate/view a plan's grocery list, resolve FR20a-d ambiguities,
 // check items off, and add/remove manual items. Functional-not-final --
@@ -12,7 +13,6 @@ export function GroceryListPage() {
   const [list, setList] = useState<api.GroceryList | null>(null)
   const [ambiguities, setAmbiguities] = useState<api.AmbiguousPair[]>([])
   const [unitConflicts, setUnitConflicts] = useState<api.UnitConflict[]>([])
-  const [notGenerated, setNotGenerated] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [manualName, setManualName] = useState('')
   const [manualQuantity, setManualQuantity] = useState(1)
@@ -27,6 +27,17 @@ export function GroceryListPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [planId])
 
+  // Fetching ambiguities/unit-conflicts is best-effort and independent of
+  // whether the list itself loaded -- a failure here must never be
+  // misattributed to "the list doesn't exist" (that's load()'s job, driven
+  // only by getGroceryList's own outcome), which previously bounced the
+  // user back to a "not generated" screen any time either of these two
+  // secondary fetches failed after an otherwise-successful load/resolve.
+  function loadExtras(listId: string) {
+    api.listAmbiguities(listId).then(setAmbiguities).catch(() => {})
+    api.listUnitConflicts(listId).then(setUnitConflicts).catch(() => {})
+  }
+
   function load() {
     if (!planId) return
     setError(null)
@@ -34,12 +45,13 @@ export function GroceryListPage() {
       .getGroceryList(planId)
       .then((l) => {
         setList(l)
-        setNotGenerated(false)
-        return Promise.all([api.listAmbiguities(l.id).then(setAmbiguities), api.listUnitConflicts(l.id).then(setUnitConflicts)])
+        loadExtras(l.id)
       })
       .catch((err) => {
         if (err instanceof ApiError && err.status === 404) {
-          setNotGenerated(true)
+          // No list yet for this plan -- generate it immediately rather
+          // than making the user click a separate "Generate" button first.
+          handleGenerate()
         } else {
           setError('Could not load the grocery list.')
         }
@@ -52,9 +64,7 @@ export function GroceryListPage() {
     try {
       const generated = await api.generateGroceryList(planId)
       setList(generated)
-      setNotGenerated(false)
-      setAmbiguities(await api.listAmbiguities(generated.id))
-      setUnitConflicts(await api.listUnitConflicts(generated.id))
+      loadExtras(generated.id)
     } catch {
       setError('Could not generate the grocery list.')
     }
@@ -122,83 +132,86 @@ export function GroceryListPage() {
     }
   }
 
-  if (notGenerated) {
+  if (!list) {
     return (
-      <div>
-        <p>
-          <Link to="/planner">&larr; Back to planner</Link>
-        </p>
-        <p>No grocery list yet for this week.</p>
-        <button type="button" onClick={handleGenerate}>
-          Generate grocery list
-        </button>
-        {error && <p style={{ color: 'crimson' }}>{error}</p>}
+      <div className={styles.root}>
+        <Link to="/planner" className={styles.back}>
+          &larr; Back to planner
+        </Link>
+        <p>{error ?? 'Generating your grocery list…'}</p>
       </div>
     )
   }
 
-  if (!list) return <p>Loading…</p>
+  const conflictCount = ambiguities.length + unitConflicts.length
 
   return (
-    <div style={{ maxWidth: 600 }}>
-      <p>
-        <Link to="/planner">&larr; Back to planner</Link>
-      </p>
+    <div className={styles.root}>
+      <Link to="/planner" className={styles.back}>
+        &larr; Back to planner
+      </Link>
       <h1>Grocery List</h1>
-      <p>
-        Status: <strong>{list.status}</strong>
-        {list.status === 'unresolved' && (
-          <button type="button" onClick={handleApprove} style={{ marginLeft: '1rem' }}>
-            Approve
+      <div className={styles.statusBar}>
+        <span className={`${styles.statusBadge} ${list.status === 'approved' ? styles.statusApproved : styles.statusUnresolved}`}>
+          {list.status === 'unresolved' && conflictCount > 0 ? `${conflictCount} ` : ''}
+          {list.status}
+        </span>
+        <div className={styles.spacer}>
+          {list.status === 'unresolved' && (
+            <button type="button" onClick={handleApprove} disabled={conflictCount > 0}>
+              Approve
+            </button>
+          )}
+          <button type="button" className="secondary" onClick={handleGenerate}>
+            Regenerate
           </button>
-        )}
-        <button type="button" onClick={handleGenerate} style={{ marginLeft: '0.5rem' }}>
-          Regenerate
-        </button>
-      </p>
+        </div>
+      </div>
 
-      {error && <p style={{ color: 'crimson' }}>{error}</p>}
+      {error && <p className="error-text">{error}</p>}
 
       {ambiguities.length > 0 && (
-        <div style={{ border: '1px solid #d9a441', padding: '0.75rem', marginBottom: '1rem' }}>
-          <h2 style={{ marginTop: 0 }}>Are these the same ingredient?</h2>
+        <div className={styles.callout}>
+          <h2>Are these the same ingredient?</h2>
           {ambiguities.map((pair) => (
-            <div key={pair.id} style={{ marginBottom: '0.5rem' }}>
+            <div key={pair.id} className={styles.ambiguityRow}>
               <span>
                 &ldquo;{pair.ingredientA.name}&rdquo; and &ldquo;{pair.ingredientB.name}&rdquo;
-              </span>{' '}
-              <button type="button" onClick={() => handleResolve(pair, 'merge', pair.ingredientA.id)}>
-                Merge as &ldquo;{pair.ingredientA.name}&rdquo;
-              </button>{' '}
-              <button type="button" onClick={() => handleResolve(pair, 'merge', pair.ingredientB.id)}>
-                Merge as &ldquo;{pair.ingredientB.name}&rdquo;
-              </button>{' '}
-              <button type="button" onClick={() => handleResolve(pair, 'separate')}>
-                No, keep separate
-              </button>
+              </span>
+              <div className={styles.ambiguityActions}>
+                <button type="button" onClick={() => handleResolve(pair, 'merge', pair.ingredientA.id)}>
+                  Merge as &ldquo;{pair.ingredientA.name}&rdquo;
+                </button>
+                <button type="button" onClick={() => handleResolve(pair, 'merge', pair.ingredientB.id)}>
+                  Merge as &ldquo;{pair.ingredientB.name}&rdquo;
+                </button>
+                <button type="button" className="secondary" onClick={() => handleResolve(pair, 'separate')}>
+                  No, keep separate
+                </button>
+              </div>
             </div>
           ))}
         </div>
       )}
 
       {unitConflicts.length > 0 && (
-        <div style={{ border: '1px solid #d9a441', padding: '0.75rem', marginBottom: '1rem' }}>
-          <h2 style={{ marginTop: 0 }}>How much does this weigh?</h2>
-          <p style={{ marginTop: 0 }}>
+        <div className={styles.callout}>
+          <h2>How much does this weigh?</h2>
+          <p className={styles.calloutIntro}>
             These ingredients appear in both volume and weight amounts, but there&rsquo;s no conversion on file yet.
           </p>
           {unitConflicts.map((conflict) => {
             const form = densityFormFor(conflict.ingredientId)
             return (
-              <div key={conflict.ingredientId} style={{ marginBottom: '0.75rem' }}>
+              <div key={conflict.ingredientId} className={styles.conflictRow}>
                 <strong>{conflict.ingredientName}</strong>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap', marginTop: '0.25rem' }}>
+                <div className={styles.densityForm}>
                   <span>1</span>
                   <input
                     aria-label={`Reference unit for ${conflict.ingredientName}`}
                     value={form.referenceUnit}
                     onChange={(e) => updateDensityForm(conflict.ingredientId, { referenceUnit: e.target.value })}
-                    style={{ width: '6rem' }}
+                    className={styles.unitInput}
                   />
                   <span>weighs</span>
                   <input
@@ -208,14 +221,14 @@ export function GroceryListPage() {
                     step="any"
                     value={form.referenceGrams || ''}
                     onChange={(e) => updateDensityForm(conflict.ingredientId, { referenceGrams: parseFloat(e.target.value) || 0 })}
-                    style={{ width: '5rem' }}
+                    className={styles.gramsInput}
                   />
                   <span>grams. Keep it in:</span>
                   <input
                     aria-label={`Unit to keep for ${conflict.ingredientName}`}
                     value={form.preferredUnit}
                     onChange={(e) => updateDensityForm(conflict.ingredientId, { preferredUnit: e.target.value })}
-                    style={{ width: '6rem' }}
+                    className={styles.unitInput}
                   />
                   <button type="button" onClick={() => handleResolveUnitConflict(conflict)}>
                     Save
@@ -227,31 +240,37 @@ export function GroceryListPage() {
         </div>
       )}
 
-      <ul style={{ listStyle: 'none', padding: 0 }}>
+      <div className={styles.itemList}>
         {list.items.map((item) => (
-          <li key={item.id} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.25rem 0' }}>
+          <div key={item.id} className={styles.item}>
             <input
               type="checkbox"
               checked={item.isChecked}
               onChange={() => handleToggleChecked(item)}
               aria-label={`Check off ${item.ingredientName}`}
             />
-            <span style={{ textDecoration: item.isChecked ? 'line-through' : 'none', flex: 1 }}>
+            <span className={`${styles.itemLabel} ${item.isChecked ? styles.itemChecked : ''}`}>
               {formatIngredientLine(item.quantity, item.unit, item.ingredientName)}
               {item.isManual && <em> (added manually)</em>}
             </span>
-            <button type="button" onClick={() => handleRemoveItem(item.id)} aria-label={`Remove ${item.ingredientName}`}>
+            <button
+              type="button"
+              className={styles.itemRemove}
+              onClick={() => handleRemoveItem(item.id)}
+              aria-label={`Remove ${item.ingredientName}`}
+            >
               &times;
             </button>
-          </li>
+          </div>
         ))}
-      </ul>
+      </div>
 
-      <form onSubmit={handleAddManual} style={{ display: 'flex', gap: '0.5rem', marginTop: '1rem' }}>
+      <form onSubmit={handleAddManual} className={styles.addForm}>
         <input
           placeholder="Add an item…"
           value={manualName}
           onChange={(e) => setManualName(e.target.value)}
+          className={styles.nameInput}
         />
         <input
           type="number"
@@ -259,13 +278,13 @@ export function GroceryListPage() {
           step="any"
           value={manualQuantity}
           onChange={(e) => setManualQuantity(parseFloat(e.target.value) || 0)}
-          style={{ width: '4rem' }}
+          className={styles.qtyInput}
         />
         <input
           placeholder="unit (optional)"
           value={manualUnit}
           onChange={(e) => setManualUnit(e.target.value)}
-          style={{ width: '8rem' }}
+          className={styles.unitOptionalInput}
         />
         <button type="submit">Add</button>
       </form>

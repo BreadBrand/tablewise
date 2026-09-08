@@ -1,0 +1,123 @@
+.nav {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  row-gap: var(--space-2);
+  column-gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-walnut);
+  box-shadow: var(--shadow-sm);
+}
+
+@media (min-width: 640px) {
+  .nav {
+    column-gap: var(--space-6);
+    padding: var(--space-3) var(--space-6);
+  }
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-family: var(--font-sans);
+  font-weight: 800;
+  font-size: 1.25rem;
+  color: var(--color-oat);
+  letter-spacing: -0.01em;
+}
+
+.brand:hover {
+  color: var(--color-oat);
+  text-decoration: none;
+}
+
+.mark {
+  width: 28px;
+  height: auto;
+  transition: transform 0.25s ease;
+}
+
+.brand:hover .mark {
+  transform: rotate(-8deg) scale(1.08);
+}
+
+.links {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin-left: var(--space-4);
+}
+
+.link {
+  position: relative;
+  color: var(--color-oat);
+  font-weight: 600;
+  opacity: 0.85;
+  padding: var(--space-1) 0;
+}
+
+.link::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 100%;
+  bottom: -2px;
+  height: 2px;
+  background: var(--color-moss);
+  transition: right 0.2s ease;
+}
+
+.link:hover {
+  color: var(--color-oat);
+  opacity: 1;
+  text-decoration: none;
+}
+
+.link:hover::after {
+  right: 0;
+}
+
+.spacer {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+@media (min-width: 640px) {
+  .spacer {
+    margin-left: auto;
+  }
+}
+
+.newRecipe {
+  padding: 0.4rem 0.9rem;
+  font-size: 0.85rem;
+}
+
+.logout {
+  background: transparent;
+  color: var(--color-oat);
+  box-shadow: inset 0 0 0 2px rgba(237, 227, 208, 0.4);
+  padding: 0.4rem 0.9rem;
+  font-size: 0.85rem;
+}
+
+.logout:hover {
+  background: rgba(237, 227, 208, 0.12);
+  box-shadow: inset 0 0 0 2px rgba(237, 227, 208, 0.7);
+  transform: none;
+}
+
+.main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-4);
+}
+
+@media (min-width: 640px) {
+  .main {
+    padding: var(--space-6);
+  }
+}

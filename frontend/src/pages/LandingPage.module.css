@@ -1,0 +1,431 @@
+.page {
+  background: var(--bg);
+  color: var(--text);
+}
+
+/* Header */
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  max-width: 1100px;
+  margin: 0 auto;
+}
+
+@media (min-width: 640px) {
+  .header {
+    gap: var(--space-4);
+    padding: var(--space-4) var(--space-6);
+  }
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 800;
+  font-size: 1.3rem;
+  color: var(--color-rust);
+}
+
+.brand:hover {
+  color: var(--color-rust);
+  text-decoration: none;
+}
+
+.brandMark {
+  width: 30px;
+  height: auto;
+  transition: transform 0.25s ease;
+}
+
+.brand:hover .brandMark {
+  transform: rotate(-8deg) scale(1.08);
+}
+
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-shrink: 0;
+}
+
+@media (min-width: 640px) {
+  .headerActions {
+    gap: var(--space-3);
+  }
+}
+
+.loginLink {
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.loginLink:hover {
+  color: var(--accent);
+}
+
+/* Hero */
+.hero {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-6) var(--space-8);
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-8);
+  align-items: center;
+}
+
+@media (min-width: 900px) {
+  .hero {
+    grid-template-columns: 1fr 1fr;
+    padding-top: var(--space-8);
+  }
+}
+
+.heroHeadline {
+  font-size: 2.2rem;
+  line-height: 1.15;
+  margin-bottom: var(--space-4);
+}
+
+@media (min-width: 640px) {
+  .heroHeadline {
+    font-size: 2.8rem;
+  }
+}
+
+.heroHeadline em {
+  font-style: normal;
+  color: var(--color-rust);
+}
+
+.heroSubhead {
+  font-size: 1.1rem;
+  color: var(--text-muted);
+  max-width: 34rem;
+  margin-bottom: var(--space-6);
+}
+
+.heroCta {
+  display: inline-block;
+  padding: 0.85rem 1.8rem;
+  font-size: 1.05rem;
+}
+
+.heroNote {
+  margin-top: var(--space-3);
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.heroArt {
+  display: flex;
+  justify-content: center;
+  position: relative;
+  perspective: 1600px;
+}
+
+.phone {
+  position: relative;
+  z-index: 1;
+  width: min(280px, 70vw);
+  background: linear-gradient(155deg, #c9612f 0%, var(--color-rust) 35%, #8f3d20 100%);
+  border-radius: 2.5rem;
+  padding: 0.6rem;
+  transform-style: preserve-3d;
+  transform: rotate(3deg) rotateY(-22deg) rotateX(4deg);
+  box-shadow:
+    var(--shadow-md),
+    28px 34px 45px -18px rgba(46, 33, 25, 0.45);
+}
+
+.phone::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.22) 0%, transparent 35%);
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* The illusion of the device's thickness: a second layer with the *same*
+   border-radius as .phone, sharing its rotation so it stays parallel, but
+   pushed back in Z and shifted right/down in its own local space before
+   that rotation is applied. Because the rounded corners match exactly and
+   the layer sits behind .phone (lower z-index), it peeks out as a
+   naturally-curved rim rather than a flat slab breaking through the
+   bezel's curve -- the earlier hinged-side-face attempt couldn't follow
+   the corner radius at all, which is what looked wrong. */
+.phoneBack {
+  position: absolute;
+  top: -13px;
+  bottom: 8px;
+  left: 49%;
+  z-index: 0;
+  width: min(280px, 70vw);
+  margin-left: calc(min(280px, 70vw) / -2);
+  background: linear-gradient(200deg, #8a3a1e 0%, #5a2410 55%, #7a3018 100%);
+  border-radius: 2.5rem;
+  border-top-right-radius: 3.25rem;
+  transform: rotate(3deg) rotateY(-22deg) rotateX(4deg) translateX(20px) translateY(10px) translateZ(-22px);
+}
+
+.sideButton {
+  position: absolute;
+  right: 6px;
+  width: 10px;
+  height: 32px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.3);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.18);
+}
+
+.sideButton:nth-of-type(2) {
+  top: 26%;
+}
+
+.sideButton:nth-of-type(3) {
+  top: 35%;
+}
+
+.sideButtonPower {
+  top: 17%;
+  height: 42px;
+}
+
+.phoneNotch {
+  height: 22px;
+  margin: 0 auto 0.3rem;
+  width: 35%;
+  background: var(--color-rust);
+  border-radius: 999px;
+  position: relative;
+}
+
+.phoneNotch::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 40px;
+  height: 6px;
+  border-radius: 999px;
+  background: #2e2119;
+}
+
+.phoneScreen {
+  position: relative;
+  border-radius: 1.9rem;
+  overflow: hidden;
+  background: var(--bg);
+  box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.2);
+}
+
+.phoneScreen::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(120deg, rgba(255, 255, 255, 0.28) 0%, transparent 25%, transparent 100%);
+  pointer-events: none;
+}
+
+.phoneScreen img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* A light streak that sweeps across the screen every few seconds, then
+   pauses -- subtle rather than continuous motion. */
+.glisten {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -60%;
+  width: 35%;
+  background: linear-gradient(
+    115deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.32) 45%,
+    rgba(255, 255, 255, 0.5) 50%,
+    rgba(255, 255, 255, 0.32) 55%,
+    transparent 100%
+  );
+  pointer-events: none;
+  animation: glisten 6s ease-in-out infinite;
+}
+
+@keyframes glisten {
+  0% {
+    left: -60%;
+  }
+  18%,
+  100% {
+    left: 140%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glisten {
+    animation: none;
+    display: none;
+  }
+}
+
+/* Feature triad */
+.features {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: var(--space-8) var(--space-6);
+  display: grid;
+  gap: var(--space-6);
+  grid-template-columns: 1fr;
+}
+
+@media (min-width: 780px) {
+  .features {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+.featureCard {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: var(--space-6);
+  box-shadow: var(--shadow-sm);
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.featureCard:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-md);
+}
+
+.featureIcon {
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: var(--space-4);
+  color: #fff;
+}
+
+.featureIcon svg {
+  width: 24px;
+  height: 24px;
+}
+
+.featureIcon.rust {
+  background: var(--color-rust);
+}
+
+.featureIcon.olive {
+  background: var(--color-olive);
+}
+
+.featureIcon.moss {
+  background: var(--color-moss-ui);
+}
+
+.featureCard h3 {
+  margin-bottom: var(--space-2);
+}
+
+.featureCard p {
+  color: var(--text-muted);
+  margin-bottom: 0;
+}
+
+/* Recipe teaser strip */
+.teaser {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-6) var(--space-8);
+}
+
+.teaser h2 {
+  text-align: center;
+  margin-bottom: var(--space-1);
+}
+
+.teaserSubhead {
+  text-align: center;
+  color: var(--text-muted);
+  margin-bottom: var(--space-6);
+}
+
+.teaserRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  justify-content: center;
+}
+
+.teaserCard {
+  background: var(--color-oat-light);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0.6rem 1rem;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+/* Bottom CTA band -- reversed lockup per brand guide */
+.ctaBand {
+  background: var(--color-walnut);
+  color: var(--color-oat);
+  padding: var(--space-8) var(--space-6);
+  text-align: center;
+}
+
+.ctaBand h2 {
+  color: var(--color-oat);
+  margin-bottom: var(--space-2);
+}
+
+.ctaBand p {
+  color: var(--color-oat);
+  opacity: 0.85;
+  max-width: 32rem;
+  margin: 0 auto var(--space-6);
+}
+
+.ctaBandButton {
+  display: inline-block;
+  padding: 0.85rem 1.8rem;
+  font-size: 1.05rem;
+}
+
+/* Footer */
+.footer {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: var(--space-6);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.footer a {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.footer a:hover {
+  color: var(--accent);
+}

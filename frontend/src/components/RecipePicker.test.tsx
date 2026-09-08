@@ -52,6 +52,50 @@ describe('RecipePicker', () => {
     expect(setData).toHaveBeenCalledWith(RECIPE_DRAG_MIME, 'r42')
   })
 
+  it('clicking a card selects it (keyboard-accessible alternative to drag-and-drop)', async () => {
+    mockedList.mockResolvedValue([recipe({ id: 'r42', title: 'Oatmeal' })])
+    const onSelect = vi.fn()
+    const user = userEvent.setup()
+    render(<RecipePicker selectedRecipeId={null} onSelect={onSelect} />)
+
+    const card = await screen.findByText('Oatmeal')
+    await user.click(card)
+
+    expect(onSelect).toHaveBeenCalledWith({ id: 'r42', title: 'Oatmeal' })
+  })
+
+  it('clicking an already-selected card deselects it', async () => {
+    mockedList.mockResolvedValue([recipe({ id: 'r42', title: 'Oatmeal' })])
+    const onSelect = vi.fn()
+    const user = userEvent.setup()
+    render(<RecipePicker selectedRecipeId="r42" onSelect={onSelect} />)
+
+    await user.click(await screen.findByText('Oatmeal'))
+
+    expect(onSelect).toHaveBeenCalledWith(null)
+  })
+
+  it('is focusable and activatable with the keyboard (Enter)', async () => {
+    mockedList.mockResolvedValue([recipe({ id: 'r42', title: 'Oatmeal' })])
+    const onSelect = vi.fn()
+    const user = userEvent.setup()
+    render(<RecipePicker selectedRecipeId={null} onSelect={onSelect} />)
+
+    const card = (await screen.findByText('Oatmeal')).closest('[draggable]') as HTMLElement
+    card.focus()
+    await user.keyboard('{Enter}')
+
+    expect(onSelect).toHaveBeenCalledWith({ id: 'r42', title: 'Oatmeal' })
+  })
+
+  it('marks the selected card with aria-pressed', async () => {
+    mockedList.mockResolvedValue([recipe({ id: 'r42', title: 'Oatmeal' })])
+    render(<RecipePicker selectedRecipeId="r42" onSelect={vi.fn()} />)
+
+    const card = (await screen.findByText('Oatmeal')).closest('[draggable]') as HTMLElement
+    expect(card).toHaveAttribute('aria-pressed', 'true')
+  })
+
   it('re-queries with the search and meal-type filters (FR13a)', async () => {
     mockedList.mockResolvedValue([])
     const user = userEvent.setup()

@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider } from './lib/AuthContext'
 import { ProtectedRoute } from './components/ProtectedRoute'
+import { HomeRoute } from './components/HomeRoute'
 import { Layout } from './components/Layout'
 import { SignupPage } from './pages/SignupPage'
 import { LoginPage } from './pages/LoginPage'
@@ -15,6 +16,11 @@ function App() {
     <AuthProvider>
       <BrowserRouter>
         <Routes>
+          {/* The landing page has its own header/footer -- it deliberately
+              sits outside the app shell's Layout (dark nav, authenticated
+              links), which wouldn't make sense for a logged-out visitor. */}
+          <Route path="/" element={<HomeRoute />} />
+
           <Route element={<Layout />}>
             <Route path="/signup" element={<SignupPage />} />
             <Route path="/login" element={<LoginPage />} />
@@ -28,8 +34,7 @@ function App() {
               <Route path="/grocery-list/:planId" element={<GroceryListPage />} />
             </Route>
 
-            <Route path="/" element={<Navigate to="/recipes" replace />} />
-            <Route path="*" element={<Navigate to="/recipes" replace />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>
       </BrowserRouter>
