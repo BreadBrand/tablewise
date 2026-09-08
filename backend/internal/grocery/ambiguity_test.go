@@ -2,6 +2,7 @@ package grocery
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/google/uuid"
@@ -269,6 +270,31 @@ func TestApprove_FailsWithConflictWhenAmbiguitiesRemain(t *testing.T) {
 	}
 }
 
+func TestApprove_FailsWithConflictWhenUnitConflictsRemain(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	planID := createTestWeek(t, pool, userID)
+	cupID := ensureUnit(t, pool, "cup", "c", "volume", 236.588)
+	gramID := ensureUnit(t, pool, "gram", "g", "weight", 1)
+
+	milk := createTestIngredient(t, pool, "milk-"+uuid.New().String())
+	recipeA := createTestRecipeWithIngredient(t, pool, userID, milk, cupID, 1)
+	recipeB := createTestRecipeWithIngredient(t, pool, userID, milk, gramID, 50)
+	addPlanSlot(t, pool, planID, recipeA, 0, "breakfast", 1)
+	addPlanSlot(t, pool, planID, recipeB, 1, "lunch", 1)
+
+	list, err := svc.Generate(context.Background(), userID, planID)
+	if err != nil {
+		t.Fatalf("Generate returned error: %v", err)
+	}
+
+	_, err = svc.Approve(context.Background(), userID, list.ID)
+	if !errors.Is(err, ErrConflict) {
+		t.Fatalf("Approve() error = %v, want ErrConflict (unit conflict still unresolved)", err)
+	}
+}
+
 func TestGenerate_RevertsApprovalWhenNewAmbiguityAppears(t *testing.T) {
 	pool := testPool(t)
 	svc := NewService(pool)
@@ -301,6 +327,43 @@ func TestGenerate_RevertsApprovalWhenNewAmbiguityAppears(t *testing.T) {
 	}
 	if regenerated.Status == "approved" {
 		t.Error("Status should have reverted to unresolved after a new ambiguity appeared")
+	}
+	if regenerated.ApprovedAt != nil {
+		t.Error("ApprovedAt should be cleared when reverting to unresolved")
+	}
+}
+
+func TestGenerate_RevertsApprovalWhenNewUnitConflictAppears(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	planID := createTestWeek(t, pool, userID)
+	cupID := ensureUnit(t, pool, "cup", "c", "volume", 236.588)
+	gramID := ensureUnit(t, pool, "gram", "g", "weight", 1)
+
+	milk := createTestIngredient(t, pool, "milk-"+uuid.New().String())
+	recipeA := createTestRecipeWithIngredient(t, pool, userID, milk, cupID, 1)
+	addPlanSlot(t, pool, planID, recipeA, 0, "breakfast", 1)
+
+	list, err := svc.Generate(context.Background(), userID, planID)
+	if err != nil {
+		t.Fatalf("Generate returned error: %v", err)
+	}
+	if _, err := svc.Approve(context.Background(), userID, list.ID); err != nil {
+		t.Fatalf("Approve returned error: %v", err)
+	}
+
+	// Adding a weight-unit line for the same ingredient (no density on
+	// file) should introduce a fresh unit conflict.
+	recipeB := createTestRecipeWithIngredient(t, pool, userID, milk, gramID, 50)
+	addPlanSlot(t, pool, planID, recipeB, 1, "lunch", 1)
+
+	regenerated, err := svc.Generate(context.Background(), userID, planID)
+	if err != nil {
+		t.Fatalf("Generate (regenerate) returned error: %v", err)
+	}
+	if regenerated.Status == "approved" {
+		t.Error("Status should have reverted to unresolved after a new unit conflict appeared")
 	}
 	if regenerated.ApprovedAt != nil {
 		t.Error("ApprovedAt should be cleared when reverting to unresolved")

@@ -166,6 +166,11 @@ func applyExistingMergeDecisions(ctx context.Context, tx queryer, userID, listID
 	return nil
 }
 
+// revertApprovalIfNewAmbiguity reverts an already-approved list back to
+// unresolved if a regenerate introduces either kind of fresh, unresolved
+// conflict -- a name-ambiguous pair (FR20a) or a unit conflict (FR20's
+// other gap) -- keeping this in sync with what Approve itself requires be
+// clear before a list can move to 'approved' in the first place.
 func revertApprovalIfNewAmbiguity(ctx context.Context, tx queryer, userID, listID uuid.UUID) error {
 	var status string
 	if err := tx.QueryRow(ctx, `SELECT status FROM grocery_lists WHERE id = $1`, listID).Scan(&status); err != nil {
@@ -179,7 +184,11 @@ func revertApprovalIfNewAmbiguity(ctx context.Context, tx queryer, userID, listI
 	if err != nil {
 		return err
 	}
-	if len(pairs) == 0 {
+	conflicts, err := detectUnitConflicts(ctx, tx, listID)
+	if err != nil {
+		return err
+	}
+	if len(pairs) == 0 && len(conflicts) == 0 {
 		return nil
 	}
 
@@ -366,6 +375,14 @@ func (s *Service) Approve(ctx context.Context, userID, listID uuid.UUID) (List, 
 		return List{}, err
 	}
 	if len(pairs) > 0 {
+		return List{}, ErrConflict
+	}
+
+	conflicts, err := detectUnitConflicts(ctx, s.pool, listID)
+	if err != nil {
+		return List{}, err
+	}
+	if len(conflicts) > 0 {
 		return List{}, ErrConflict
 	}
 
