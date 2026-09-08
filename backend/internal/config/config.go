@@ -13,12 +13,23 @@ type Config struct {
 	JWTSigningSecret []byte
 	AccessTokenTTL   time.Duration
 	RefreshTokenTTL  time.Duration
+	FrontendOrigin   string
+	// Environment is "development" or "production". Controls whether
+	// cookies are marked Secure — a Secure cookie is dropped by browsers
+	// over plain http://localhost in local dev.
+	Environment string
+}
+
+func (c Config) IsProduction() bool {
+	return c.Environment == "production"
 }
 
 func Load() (Config, error) {
 	cfg := Config{
-		Port:        getEnv("PORT", "8080"),
-		DatabaseURL: os.Getenv("DATABASE_URL"),
+		Port:           getEnv("PORT", "8080"),
+		DatabaseURL:    os.Getenv("DATABASE_URL"),
+		FrontendOrigin: getEnv("FRONTEND_ORIGIN", "http://localhost:5173"),
+		Environment:    getEnv("ENVIRONMENT", "development"),
 	}
 
 	if cfg.DatabaseURL == "" {

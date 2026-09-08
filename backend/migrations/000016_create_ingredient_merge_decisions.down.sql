@@ -1,0 +1,1 @@
+DROP TABLE ingredient_merge_decisions;

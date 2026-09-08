@@ -5,10 +5,12 @@ import (
 	"net/http"
 
 	"tablewise/backend/internal/auth"
+	"tablewise/backend/internal/grocery"
+	"tablewise/backend/internal/plans"
 	"tablewise/backend/internal/recipes"
 )
 
-func NewRouter(jwtSecret []byte, authHandler *auth.Handler, recipesHandler *recipes.Handler) http.Handler {
+func NewRouter(jwtSecret []byte, frontendOrigin string, authHandler *auth.Handler, recipesHandler *recipes.Handler, plansHandler *plans.Handler, groceryHandler *grocery.Handler) http.Handler {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("POST /api/v1/auth/signup", authHandler.Signup)
@@ -23,6 +25,23 @@ func NewRouter(jwtSecret []byte, authHandler *auth.Handler, recipesHandler *reci
 	mux.Handle("GET /api/v1/recipes/{id}", requireAuth(http.HandlerFunc(recipesHandler.Get)))
 	mux.Handle("PUT /api/v1/recipes/{id}", requireAuth(http.HandlerFunc(recipesHandler.Update)))
 	mux.Handle("DELETE /api/v1/recipes/{id}", requireAuth(http.HandlerFunc(recipesHandler.Delete)))
+	mux.Handle("GET /api/v1/ingredients/search", requireAuth(http.HandlerFunc(recipesHandler.SearchIngredients)))
 
-	return mux
+	mux.Handle("GET /api/v1/plans", requireAuth(http.HandlerFunc(plansHandler.Plans)))
+	mux.Handle("POST /api/v1/plans/{id}/slots", requireAuth(http.HandlerFunc(plansHandler.AddSlot)))
+	mux.Handle("PUT /api/v1/plans/{id}/slots/{slotId}", requireAuth(http.HandlerFunc(plansHandler.UpdateSlot)))
+	mux.Handle("DELETE /api/v1/plans/{id}/slots/{slotId}", requireAuth(http.HandlerFunc(plansHandler.RemoveSlot)))
+
+	mux.Handle("POST /api/v1/plans/{planId}/grocery-list", requireAuth(http.HandlerFunc(groceryHandler.Generate)))
+	mux.Handle("GET /api/v1/plans/{planId}/grocery-list", requireAuth(http.HandlerFunc(groceryHandler.GetForPlan)))
+	mux.Handle("GET /api/v1/grocery-lists/{id}/ambiguities", requireAuth(http.HandlerFunc(groceryHandler.ListAmbiguities)))
+	mux.Handle("POST /api/v1/grocery-lists/{id}/ambiguities/{pairId}/resolve", requireAuth(http.HandlerFunc(groceryHandler.ResolveAmbiguity)))
+	mux.Handle("GET /api/v1/grocery-lists/{id}/unit-conflicts", requireAuth(http.HandlerFunc(groceryHandler.ListUnitConflicts)))
+	mux.Handle("POST /api/v1/grocery-lists/{id}/unit-conflicts/{ingredientId}/resolve", requireAuth(http.HandlerFunc(groceryHandler.ResolveUnitConflict)))
+	mux.Handle("POST /api/v1/grocery-lists/{id}/approve", requireAuth(http.HandlerFunc(groceryHandler.Approve)))
+	mux.Handle("POST /api/v1/grocery-lists/{id}/items", requireAuth(http.HandlerFunc(groceryHandler.AddManualItem)))
+	mux.Handle("PATCH /api/v1/grocery-list-items/{id}", requireAuth(http.HandlerFunc(groceryHandler.SetItemChecked)))
+	mux.Handle("DELETE /api/v1/grocery-list-items/{id}", requireAuth(http.HandlerFunc(groceryHandler.RemoveItem)))
+
+	return withCORS(frontendOrigin)(mux)
 }

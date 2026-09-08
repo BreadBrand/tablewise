@@ -1,0 +1,136 @@
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { RecipeFormPage } from './RecipeFormPage'
+import * as api from '../lib/api'
+import type { Recipe } from '../lib/api'
+
+vi.mock('../lib/api', async () => {
+  const actual = await vi.importActual<typeof api>('../lib/api')
+  return {
+    ...actual,
+    createRecipe: vi.fn(),
+    updateRecipe: vi.fn(),
+    getRecipe: vi.fn(),
+    searchIngredients: vi.fn(),
+  }
+})
+
+const mockedCreate = vi.mocked(api.createRecipe)
+const mockedUpdate = vi.mocked(api.updateRecipe)
+const mockedGet = vi.mocked(api.getRecipe)
+const mockedSearch = vi.mocked(api.searchIngredients)
+
+function existingRecipe(): Recipe {
+  return {
+    id: 'r1',
+    title: 'Oatmeal',
+    instructions: 'Cook it.',
+    servings: 2,
+    sourceType: 'manual',
+    sourceUrl: null,
+    attributionName: 'Grandma',
+    attributionUrl: null,
+    mealTypes: ['breakfast'],
+    ingredients: [{ ingredientName: 'oats', quantity: 1, unit: 'cup' }],
+  }
+}
+
+function renderCreate() {
+  return render(
+    <MemoryRouter initialEntries={['/recipes/new']}>
+      <Routes>
+        <Route path="/recipes/new" element={<RecipeFormPage />} />
+        <Route path="/recipes/:id" element={<p>detail page</p>} />
+      </Routes>
+    </MemoryRouter>,
+  )
+}
+
+function renderEdit(id: string) {
+  return render(
+    <MemoryRouter initialEntries={[`/recipes/${id}/edit`]}>
+      <Routes>
+        <Route path="/recipes/:id/edit" element={<RecipeFormPage />} />
+        <Route path="/recipes/:id" element={<p>detail page</p>} />
+      </Routes>
+    </MemoryRouter>,
+  )
+}
+
+describe('RecipeFormPage', () => {
+  beforeEach(() => {
+    mockedCreate.mockReset()
+    mockedUpdate.mockReset()
+    mockedGet.mockReset()
+    mockedSearch.mockReset().mockResolvedValue([])
+  })
+
+  it('submits a new recipe with the entered fields and navigates to its detail page', async () => {
+    mockedCreate.mockResolvedValue({ ...existingRecipe(), id: 'new-id', title: 'Pancakes' })
+    const user = userEvent.setup()
+    renderCreate()
+
+    await user.type(screen.getByLabelText('Title'), 'Pancakes')
+    await user.clear(screen.getByLabelText('Servings'))
+    await user.type(screen.getByLabelText('Servings'), '4')
+    await user.click(screen.getByLabelText('breakfast'))
+    await user.type(screen.getByPlaceholderText('Ingredient name'), 'flour')
+    await user.type(screen.getByPlaceholderText('Qty'), '2')
+    await user.type(screen.getByPlaceholderText('Unit (e.g. cup, tbsp, g)'), 'cup')
+    await user.type(screen.getByLabelText('Instructions'), 'Mix and fry.')
+
+    await user.click(screen.getByRole('button', { name: /create recipe/i }))
+
+    await waitFor(() => expect(mockedCreate).toHaveBeenCalled())
+    expect(mockedCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Pancakes',
+        servings: 4,
+        mealTypes: ['breakfast'],
+        instructions: 'Mix and fry.',
+        ingredients: [expect.objectContaining({ ingredientName: 'flour', quantity: 2, unit: 'cup' })],
+        attributionName: null,
+        attributionUrl: null,
+      }),
+    )
+    expect(await screen.findByText('detail page')).toBeInTheDocument()
+  })
+
+  it('preloads existing fields in edit mode and submits an update', async () => {
+    mockedGet.mockResolvedValue(existingRecipe())
+    mockedUpdate.mockResolvedValue(existingRecipe())
+    const user = userEvent.setup()
+    renderEdit('r1')
+
+    expect(await screen.findByDisplayValue('Oatmeal')).toBeInTheDocument()
+    expect(screen.getByDisplayValue('Cook it.')).toBeInTheDocument()
+    expect(screen.getByLabelText('breakfast')).toBeChecked()
+    expect(screen.getByDisplayValue('Grandma')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /save changes/i }))
+
+    await waitFor(() => expect(mockedUpdate).toHaveBeenCalledWith('r1', expect.objectContaining({ title: 'Oatmeal' })))
+  })
+
+  it('shows the server validation error and does not navigate away', async () => {
+    mockedCreate.mockRejectedValue(new api.ApiError(400, 'validation_error', 'unknown unit "handful"'))
+    const user = userEvent.setup()
+    renderCreate()
+
+    // A form that's valid client-side (all required fields filled) but the
+    // server still rejects it -- e.g. an unrecognized unit -- to exercise
+    // the server-error display path independent of browser-level validation.
+    await user.type(screen.getByLabelText('Title'), 'Some Recipe')
+    await user.type(screen.getByLabelText('Instructions'), 'N/A')
+    await user.click(screen.getByLabelText('snack'))
+    await user.type(screen.getByPlaceholderText('Ingredient name'), 'salt')
+    await user.type(screen.getByPlaceholderText('Qty'), '1')
+    await user.type(screen.getByPlaceholderText('Unit (e.g. cup, tbsp, g)'), 'handful')
+    await user.click(screen.getByRole('button', { name: /create recipe/i }))
+
+    expect(await screen.findByText('unknown unit "handful"')).toBeInTheDocument()
+    expect(screen.queryByText('detail page')).not.toBeInTheDocument()
+  })
+})

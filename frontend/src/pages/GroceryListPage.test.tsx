@@ -1,0 +1,195 @@
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { GroceryListPage } from './GroceryListPage'
+import * as api from '../lib/api'
+import { ApiError } from '../lib/api'
+import type { AmbiguousPair, GroceryList, UnitConflict } from '../lib/api'
+
+vi.mock('../lib/api', async () => {
+  const actual = await vi.importActual<typeof api>('../lib/api')
+  return {
+    ...actual,
+    getGroceryList: vi.fn(),
+    generateGroceryList: vi.fn(),
+    listAmbiguities: vi.fn(),
+    resolveAmbiguity: vi.fn(),
+    listUnitConflicts: vi.fn(),
+    resolveUnitConflict: vi.fn(),
+    approveGroceryList: vi.fn(),
+    setGroceryItemChecked: vi.fn(),
+    addManualGroceryItem: vi.fn(),
+    removeGroceryItem: vi.fn(),
+  }
+})
+
+const mockedGet = vi.mocked(api.getGroceryList)
+const mockedGenerate = vi.mocked(api.generateGroceryList)
+const mockedListAmbiguities = vi.mocked(api.listAmbiguities)
+const mockedResolve = vi.mocked(api.resolveAmbiguity)
+const mockedListUnitConflicts = vi.mocked(api.listUnitConflicts)
+const mockedResolveUnitConflict = vi.mocked(api.resolveUnitConflict)
+const mockedApprove = vi.mocked(api.approveGroceryList)
+const mockedSetChecked = vi.mocked(api.setGroceryItemChecked)
+const mockedRemove = vi.mocked(api.removeGroceryItem)
+const mockedAddManual = vi.mocked(api.addManualGroceryItem)
+
+function list(overrides: Partial<GroceryList> = {}): GroceryList {
+  return {
+    id: 'l1',
+    generatedAt: '2026-09-06T12:00:00Z',
+    status: 'unresolved',
+    approvedAt: null,
+    items: [{ id: 'i1', ingredientName: 'flour', quantity: 2, unit: 'cup', isChecked: false, isManual: false }],
+    ...overrides,
+  }
+}
+
+function renderAt(planId: string) {
+  return render(
+    <MemoryRouter initialEntries={[`/grocery-list/${planId}`]}>
+      <Routes>
+        <Route path="/grocery-list/:planId" element={<GroceryListPage />} />
+        <Route path="/planner" element={<p>planner page</p>} />
+      </Routes>
+    </MemoryRouter>,
+  )
+}
+
+describe('GroceryListPage', () => {
+  beforeEach(() => {
+    mockedGet.mockReset()
+    mockedGenerate.mockReset()
+    mockedListAmbiguities.mockReset().mockResolvedValue([])
+    mockedResolve.mockReset().mockResolvedValue(undefined)
+    mockedListUnitConflicts.mockReset().mockResolvedValue([])
+    mockedResolveUnitConflict.mockReset().mockResolvedValue(undefined)
+    mockedApprove.mockReset()
+    mockedSetChecked.mockReset()
+    mockedRemove.mockReset().mockResolvedValue(undefined)
+    mockedAddManual.mockReset()
+  })
+
+  it('offers to generate when no list exists yet', async () => {
+    mockedGet.mockRejectedValue(new ApiError(404, 'not_found', 'not found'))
+    renderAt('p1')
+
+    expect(await screen.findByText('No grocery list yet for this week.')).toBeInTheDocument()
+  })
+
+  it('generates a list and renders its items', async () => {
+    mockedGet.mockRejectedValue(new ApiError(404, 'not_found', 'not found'))
+    mockedGenerate.mockResolvedValue(list())
+    mockedListAmbiguities.mockResolvedValue([])
+    const user = userEvent.setup()
+    renderAt('p1')
+
+    await screen.findByText('No grocery list yet for this week.')
+    await user.click(screen.getByText('Generate grocery list'))
+
+    expect(await screen.findByText('2 cups flour')).toBeInTheDocument()
+  })
+
+  it('renders an existing list directly', async () => {
+    mockedGet.mockResolvedValue(list())
+    renderAt('p1')
+
+    expect(await screen.findByText('2 cups flour')).toBeInTheDocument()
+  })
+
+  it('toggles checked state and reloads', async () => {
+    mockedGet.mockResolvedValue(list())
+    mockedSetChecked.mockResolvedValue({ ...list().items[0], isChecked: true })
+    const user = userEvent.setup()
+    renderAt('p1')
+
+    await screen.findByText('2 cups flour')
+    await user.click(screen.getByLabelText('Check off flour'))
+
+    expect(mockedSetChecked).toHaveBeenCalledWith('i1', true)
+    expect(mockedGet).toHaveBeenCalledTimes(2)
+  })
+
+  it('removes an item', async () => {
+    mockedGet.mockResolvedValue(list())
+    const user = userEvent.setup()
+    renderAt('p1')
+
+    await screen.findByText('2 cups flour')
+    await user.click(screen.getByLabelText('Remove flour'))
+
+    expect(mockedRemove).toHaveBeenCalledWith('i1')
+  })
+
+  it('adds a manual item via the form', async () => {
+    mockedGet.mockResolvedValue(list())
+    mockedAddManual.mockResolvedValue({ id: 'i2', ingredientName: 'Napkins', quantity: 1, unit: '', isChecked: false, isManual: true })
+    const user = userEvent.setup()
+    renderAt('p1')
+
+    await screen.findByText('2 cups flour')
+    await user.type(screen.getByPlaceholderText('Add an item…'), 'Napkins')
+    await user.click(screen.getByText('Add'))
+
+    expect(mockedAddManual).toHaveBeenCalledWith('l1', 'Napkins', 1, '')
+  })
+
+  it('shows ambiguities and resolves one as merge, keeping the chosen name', async () => {
+    mockedGet.mockResolvedValue(list())
+    const pair: AmbiguousPair = {
+      id: 'a1_b1',
+      ingredientA: { id: 'a1', name: 'olive oil' },
+      ingredientB: { id: 'b1', name: 'extra virgin olive oil' },
+    }
+    mockedListAmbiguities.mockResolvedValueOnce([pair]).mockResolvedValue([])
+    const user = userEvent.setup()
+    renderAt('p1')
+
+    await screen.findByText('Are these the same ingredient?')
+    await user.click(screen.getByText('Merge as “extra virgin olive oil”'))
+
+    expect(mockedResolve).toHaveBeenCalledWith('l1', 'a1_b1', 'merge', 'b1')
+  })
+
+  it('shows unit conflicts and resolves one with a density entry', async () => {
+    mockedGet.mockResolvedValue(list())
+    const conflict: UnitConflict = { ingredientId: 'milk1', ingredientName: 'milk' }
+    mockedListUnitConflicts.mockResolvedValueOnce([conflict]).mockResolvedValue([])
+    const user = userEvent.setup()
+    renderAt('p1')
+
+    await screen.findByText('milk')
+    await user.clear(screen.getByLabelText('Reference unit for milk'))
+    await user.type(screen.getByLabelText('Reference unit for milk'), 'cup')
+    await user.type(screen.getByLabelText('Weight in grams for milk'), '240')
+    await user.type(screen.getByLabelText('Unit to keep for milk'), 'gram')
+    await user.click(screen.getByText('Save'))
+
+    expect(mockedResolveUnitConflict).toHaveBeenCalledWith('l1', 'milk1', 'cup', 240, 'gram')
+  })
+
+  it('shows a 409 error message when approving with unresolved ambiguities', async () => {
+    mockedGet.mockResolvedValue(list())
+    mockedApprove.mockRejectedValue(new ApiError(409, 'conflict', 'unresolved ambiguous pairs remain'))
+    const user = userEvent.setup()
+    renderAt('p1')
+
+    await screen.findByText('2 cups flour')
+    await user.click(screen.getByText('Approve'))
+
+    expect(await screen.findByText(/Resolve all flagged ambiguous ingredients/)).toBeInTheDocument()
+  })
+
+  it('approves successfully and updates the status shown', async () => {
+    mockedGet.mockResolvedValue(list())
+    mockedApprove.mockResolvedValue(list({ status: 'approved', approvedAt: '2026-09-06T12:00:00Z' }))
+    const user = userEvent.setup()
+    renderAt('p1')
+
+    await screen.findByText('2 cups flour')
+    await user.click(screen.getByText('Approve'))
+
+    await waitFor(() => expect(screen.getByText('approved')).toBeInTheDocument())
+  })
+})

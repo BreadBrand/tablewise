@@ -1,0 +1,238 @@
+package plans
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"tablewise/backend/internal/auth"
+)
+
+var testJWTSecret = []byte("test-secret")
+
+func newTestHandler(t *testing.T) (*Handler, *Service, uuid.UUID) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	return NewHandler(svc), svc, userID
+}
+
+func withUser(req *http.Request, userID uuid.UUID) *http.Request {
+	token, err := auth.GenerateAccessToken(testJWTSecret, userID, 15*time.Minute)
+	if err != nil {
+		panic(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+
+	var captured *http.Request
+	auth.RequireAuth(testJWTSecret)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		captured = r
+	})).ServeHTTP(httptest.NewRecorder(), req)
+	return captured
+}
+
+func withPathValues(req *http.Request, values map[string]string) *http.Request {
+	for k, v := range values {
+		req.SetPathValue(k, v)
+	}
+	return req
+}
+
+func TestGetWeekHandler_ReturnsPlanForRequestedWeek(t *testing.T) {
+	handler, _, userID := newTestHandler(t)
+
+	req := withUser(httptest.NewRequest(http.MethodGet, "/api/v1/plans?weekStart=2026-09-06", nil), userID)
+	rec := httptest.NewRecorder()
+	handler.Plans(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body = %s", rec.Code, rec.Body.String())
+	}
+	var resp weeklyPlanResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decoding response: %v", err)
+	}
+	if resp.WeekStartDate != "2026-09-06" {
+		t.Errorf("WeekStartDate = %q, want 2026-09-06", resp.WeekStartDate)
+	}
+	if resp.Slots == nil {
+		t.Error("Slots = nil, want an empty slice")
+	}
+}
+
+func TestGetWeekHandler_InvalidDateReturns400(t *testing.T) {
+	handler, _, userID := newTestHandler(t)
+
+	req := withUser(httptest.NewRequest(http.MethodGet, "/api/v1/plans?weekStart=not-a-date", nil), userID)
+	rec := httptest.NewRecorder()
+	handler.Plans(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400; body = %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestListWeeksHandler_ReturnsSummariesWhenWeekStartIsOmitted(t *testing.T) {
+	handler, svc, userID := newTestHandler(t)
+	if _, err := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06")); err != nil {
+		t.Fatalf("GetOrCreateWeek returned error: %v", err)
+	}
+
+	req := withUser(httptest.NewRequest(http.MethodGet, "/api/v1/plans", nil), userID)
+	rec := httptest.NewRecorder()
+	handler.Plans(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body = %s", rec.Code, rec.Body.String())
+	}
+	var resp []weeklyPlanSummaryResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decoding response: %v", err)
+	}
+	found := false
+	for _, w := range resp {
+		if w.WeekStartDate == "2026-09-06" {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("ListWeeks response %+v missing the created week", resp)
+	}
+}
+
+func TestAddSlotHandler_ValidBodyReturns201(t *testing.T) {
+	handler, svc, userID := newTestHandler(t)
+	pool := testPool(t)
+	plan, err := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek returned error: %v", err)
+	}
+	recipeID := createTestRecipe(t, pool, &userID, "manual", "Oatmeal")
+
+	body, _ := json.Marshal(map[string]interface{}{
+		"dayOfWeek": 1, "mealType": "breakfast", "slotOrder": 0,
+		"recipeId": recipeID.String(), "servingsMultiplier": 1,
+	})
+	req := withPathValues(
+		withUser(httptest.NewRequest(http.MethodPost, "/api/v1/plans/x/slots", bytes.NewReader(body)), userID),
+		map[string]string{"id": plan.ID.String()},
+	)
+	rec := httptest.NewRecorder()
+	handler.AddSlot(rec, req)
+
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("status = %d, want 201; body = %s", rec.Code, rec.Body.String())
+	}
+	var resp slotResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decoding response: %v", err)
+	}
+	if resp.Recipe.Title != "Oatmeal" {
+		t.Errorf("Recipe.Title = %q, want Oatmeal", resp.Recipe.Title)
+	}
+}
+
+func TestAddSlotHandler_ValidationErrorReturns400(t *testing.T) {
+	handler, svc, userID := newTestHandler(t)
+	pool := testPool(t)
+	plan, _ := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	recipeID := createTestRecipe(t, pool, &userID, "manual", "Oatmeal")
+
+	body, _ := json.Marshal(map[string]interface{}{
+		"dayOfWeek": 9, "mealType": "breakfast", "recipeId": recipeID.String(), "servingsMultiplier": 1,
+	})
+	req := withPathValues(
+		withUser(httptest.NewRequest(http.MethodPost, "/api/v1/plans/x/slots", bytes.NewReader(body)), userID),
+		map[string]string{"id": plan.ID.String()},
+	)
+	rec := httptest.NewRecorder()
+	handler.AddSlot(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400; body = %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestAddSlotHandler_ForbiddenReturns403(t *testing.T) {
+	handler, svc, userA := newTestHandler(t)
+	pool := testPool(t)
+	userB := createTestUser(t, pool)
+	plan, _ := svc.GetOrCreateWeek(context.Background(), userA, mustDate(t, "2026-09-06"))
+	recipeID := createTestRecipe(t, pool, &userB, "manual", "Oatmeal")
+
+	body, _ := json.Marshal(map[string]interface{}{
+		"dayOfWeek": 1, "mealType": "breakfast", "recipeId": recipeID.String(), "servingsMultiplier": 1,
+	})
+	req := withPathValues(
+		withUser(httptest.NewRequest(http.MethodPost, "/api/v1/plans/x/slots", bytes.NewReader(body)), userB),
+		map[string]string{"id": plan.ID.String()},
+	)
+	rec := httptest.NewRecorder()
+	handler.AddSlot(rec, req)
+
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403; body = %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestUpdateSlotHandler_ValidBodyReturns200(t *testing.T) {
+	handler, svc, userID := newTestHandler(t)
+	pool := testPool(t)
+	plan, _ := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	recipeID := createTestRecipe(t, pool, &userID, "manual", "Oatmeal")
+	slot, err := svc.AddSlot(context.Background(), userID, plan.ID, AddSlotInput{
+		DayOfWeek: 1, MealType: "breakfast", RecipeID: recipeID, ServingsMultiplier: 1,
+	})
+	if err != nil {
+		t.Fatalf("AddSlot returned error: %v", err)
+	}
+
+	body, _ := json.Marshal(map[string]interface{}{"servingsMultiplier": 3})
+	req := withPathValues(
+		withUser(httptest.NewRequest(http.MethodPut, "/api/v1/plans/x/slots/y", bytes.NewReader(body)), userID),
+		map[string]string{"id": plan.ID.String(), "slotId": slot.ID.String()},
+	)
+	rec := httptest.NewRecorder()
+	handler.UpdateSlot(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body = %s", rec.Code, rec.Body.String())
+	}
+	var resp slotResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decoding response: %v", err)
+	}
+	if resp.ServingsMultiplier != 3 {
+		t.Errorf("ServingsMultiplier = %v, want 3", resp.ServingsMultiplier)
+	}
+}
+
+func TestRemoveSlotHandler_Returns204(t *testing.T) {
+	handler, svc, userID := newTestHandler(t)
+	pool := testPool(t)
+	plan, _ := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	recipeID := createTestRecipe(t, pool, &userID, "manual", "Oatmeal")
+	slot, err := svc.AddSlot(context.Background(), userID, plan.ID, AddSlotInput{
+		DayOfWeek: 1, MealType: "breakfast", RecipeID: recipeID, ServingsMultiplier: 1,
+	})
+	if err != nil {
+		t.Fatalf("AddSlot returned error: %v", err)
+	}
+
+	req := withPathValues(
+		withUser(httptest.NewRequest(http.MethodDelete, "/api/v1/plans/x/slots/y", nil), userID),
+		map[string]string{"id": plan.ID.String(), "slotId": slot.ID.String()},
+	)
+	rec := httptest.NewRecorder()
+	handler.RemoveSlot(rec, req)
+
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("status = %d, want 204; body = %s", rec.Code, rec.Body.String())
+	}
+}

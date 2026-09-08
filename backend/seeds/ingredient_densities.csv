@@ -1,0 +1,49 @@
+ingredient_name,reference_amount,reference_grams,prep_note,grams_per_milliliter,source
+all-purpose flour,1 cup,120,spooned and leveled,0.5072,King Arthur Baking ingredient weight chart
+bread flour,1 cup,120,spooned and leveled,0.5072,King Arthur Baking ingredient weight chart
+whole wheat flour,1 cup,113,spooned and leveled,0.4776,King Arthur Baking ingredient weight chart
+cake flour,1 cup,120,spooned and leveled,0.5072,King Arthur Baking ingredient weight chart
+cornmeal,1 cup,138,whole grain,0.5833,King Arthur Baking ingredient weight chart
+cornstarch,1/4 cup,28,-,0.4734,King Arthur Baking ingredient weight chart
+rolled oats,1 cup,113,-,0.4776,King Arthur Baking ingredient weight chart
+white rice,1/2 cup,99,dry (uncooked),0.8369,King Arthur Baking ingredient weight chart
+granulated sugar,1 cup,198,-,0.8369,King Arthur Baking ingredient weight chart
+brown sugar,1 cup,213,packed,0.9003,King Arthur Baking ingredient weight chart
+powdered sugar,1 cup,113,unsifted,0.4776,King Arthur Baking ingredient weight chart
+honey,1 tablespoon,21,-,1.4202,King Arthur Baking ingredient weight chart
+maple syrup,1/2 cup,156,-,1.3187,King Arthur Baking ingredient weight chart
+molasses,1/4 cup,85,-,1.4371,King Arthur Baking ingredient weight chart
+corn syrup,1 cup,312,-,1.3187,King Arthur Baking ingredient weight chart
+cocoa powder,1/2 cup,42,unsweetened,0.3550,King Arthur Baking ingredient weight chart
+butter,1/2 cup,113,-,0.9552,King Arthur Baking ingredient weight chart
+vegetable oil,1 cup,198,-,0.8369,King Arthur Baking ingredient weight chart
+olive oil,1/4 cup,50,-,0.8454,King Arthur Baking ingredient weight chart
+vegetable shortening,1/4 cup,46,-,0.7777,King Arthur Baking ingredient weight chart
+mayonnaise,1/2 cup,113,-,0.9552,King Arthur Baking ingredient weight chart
+peanut butter,1/2 cup,135,-,1.1412,King Arthur Baking ingredient weight chart
+milk,1 cup,227,whole or 2%,0.9595,King Arthur Baking ingredient weight chart
+buttermilk,1 cup,227,-,0.9595,King Arthur Baking ingredient weight chart
+heavy cream,1 cup,227,-,0.9595,King Arthur Baking ingredient weight chart
+half and half,1 cup,227,-,0.9595,King Arthur Baking ingredient weight chart
+sour cream,1 cup,227,-,0.9595,King Arthur Baking ingredient weight chart
+yogurt,1 cup,227,plain,0.9595,King Arthur Baking ingredient weight chart
+cream cheese,1 cup,227,-,0.9595,King Arthur Baking ingredient weight chart
+water,1 cup,227,-,0.9595,King Arthur Baking ingredient weight chart
+applesauce,1 cup,255,-,1.0778,King Arthur Baking ingredient weight chart
+pumpkin puree,1 cup,227,-,0.9595,King Arthur Baking ingredient weight chart
+chocolate chips,1 cup,170,-,0.7185,King Arthur Baking ingredient weight chart
+baking powder,1 teaspoon,4,-,0.8115,King Arthur Baking ingredient weight chart
+baking soda,1/2 teaspoon,3,-,1.2173,King Arthur Baking ingredient weight chart
+table salt,1 tablespoon,18,-,1.2173,King Arthur Baking ingredient weight chart
+bell pepper,1 cup,149,"chopped, raw",0.6298,"USDA FoodData Central (SR Legacy, fdcId 170427)"
+sweet potato,1 cup,133,"raw, cubed",0.5622,"USDA FoodData Central (SR Legacy, fdcId 168482)"
+cheddar cheese,1 cup,113,shredded,0.4776,"USDA FoodData Central (SR Legacy, fdcId 173414)"
+parmesan cheese,1 cup,100,grated,0.4227,"USDA FoodData Central (SR Legacy, fdcId 171247)"
+spaghetti,1 cup,91,dry,0.3846,"USDA FoodData Central (SR Legacy, fdcId 169736)"
+black beans,1 cup,240,canned,1.0144,"USDA FoodData Central (SR Legacy, fdcId 175188)"
+diced tomatoes,1 cup,240,"canned, in juice",1.0144,"USDA FoodData Central (SR Legacy, fdcId 170051)"
+corn,1 cup,164,"canned, drained",0.6932,"USDA FoodData Central (SR Legacy, fdcId 169214)"
+lime juice,1 cup,242,raw,1.0229,"USDA FoodData Central (SR Legacy, fdcId 168156)"
+cooked white rice,1 cup,158,"long-grain, cooked",0.6678,"USDA FoodData Central (SR Legacy, fdcId 168878)"
+onion,1 cup,160,"chopped, raw",0.6763,"USDA FoodData Central (SR Legacy, fdcId 2709795)"
+carrot,1 cup chopped,128,"chopped, raw",0.5410,USDA FoodData Central (fdcId 170393)

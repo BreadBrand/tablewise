@@ -10,11 +10,26 @@ import (
 const RefreshCookieName = "refresh_token"
 
 type Handler struct {
-	svc *Service
+	svc           *Service
+	secureCookies bool
 }
 
-func NewHandler(svc *Service) *Handler {
-	return &Handler{svc: svc}
+type HandlerOption func(*Handler)
+
+// WithSecureCookies controls the refresh cookie's Secure flag. Defaults to
+// true (production-safe); pass false only for local dev over plain
+// http://localhost, where a Secure cookie is silently dropped by some
+// browsers.
+func WithSecureCookies(secure bool) HandlerOption {
+	return func(h *Handler) { h.secureCookies = secure }
+}
+
+func NewHandler(svc *Service, opts ...HandlerOption) *Handler {
+	h := &Handler{svc: svc, secureCookies: true}
+	for _, opt := range opts {
+		opt(h)
+	}
+	return h
 }
 
 type credentialsRequest struct {
@@ -154,7 +169,7 @@ func (h *Handler) setRefreshCookie(w http.ResponseWriter, token string, expiresA
 		Path:     "/",
 		Expires:  expiresAt,
 		HttpOnly: true,
-		Secure:   true,
+		Secure:   h.secureCookies,
 		SameSite: http.SameSiteLaxMode,
 	})
 }
@@ -166,7 +181,7 @@ func (h *Handler) clearRefreshCookie(w http.ResponseWriter) {
 		Path:     "/",
 		MaxAge:   -1,
 		HttpOnly: true,
-		Secure:   true,
+		Secure:   h.secureCookies,
 		SameSite: http.SameSiteLaxMode,
 	})
 }

@@ -26,11 +26,13 @@ type ingredientRequest struct {
 }
 
 type recipeRequest struct {
-	Title        string              `json:"title"`
-	Instructions string              `json:"instructions"`
-	Servings     int                 `json:"servings"`
-	MealTypes    []string            `json:"mealTypes"`
-	Ingredients  []ingredientRequest `json:"ingredients"`
+	Title           string              `json:"title"`
+	Instructions    string              `json:"instructions"`
+	Servings        int                 `json:"servings"`
+	MealTypes       []string            `json:"mealTypes"`
+	Ingredients     []ingredientRequest `json:"ingredients"`
+	AttributionName *string             `json:"attributionName"`
+	AttributionURL  *string             `json:"attributionUrl"`
 }
 
 func (req recipeRequest) toCreateInput() (CreateInput, error) {
@@ -53,11 +55,13 @@ func (req recipeRequest) toCreateInput() (CreateInput, error) {
 	}
 
 	return CreateInput{
-		Title:        req.Title,
-		Instructions: req.Instructions,
-		Servings:     req.Servings,
-		MealTypes:    req.MealTypes,
-		Ingredients:  ingredients,
+		Title:           req.Title,
+		Instructions:    req.Instructions,
+		Servings:        req.Servings,
+		MealTypes:       req.MealTypes,
+		Ingredients:     ingredients,
+		AttributionName: req.AttributionName,
+		AttributionURL:  req.AttributionURL,
 	}, nil
 }
 
@@ -68,14 +72,16 @@ type ingredientResponse struct {
 }
 
 type recipeResponse struct {
-	ID           string               `json:"id"`
-	Title        string               `json:"title"`
-	Instructions string               `json:"instructions"`
-	Servings     int                  `json:"servings"`
-	SourceType   string               `json:"sourceType"`
-	SourceURL    *string              `json:"sourceUrl"`
-	MealTypes    []string             `json:"mealTypes"`
-	Ingredients  []ingredientResponse `json:"ingredients"`
+	ID              string               `json:"id"`
+	Title           string               `json:"title"`
+	Instructions    string               `json:"instructions"`
+	Servings        int                  `json:"servings"`
+	SourceType      string               `json:"sourceType"`
+	SourceURL       *string              `json:"sourceUrl"`
+	AttributionName *string              `json:"attributionName"`
+	AttributionURL  *string              `json:"attributionUrl"`
+	MealTypes       []string             `json:"mealTypes"`
+	Ingredients     []ingredientResponse `json:"ingredients"`
 }
 
 func toRecipeResponse(r Recipe) recipeResponse {
@@ -93,14 +99,16 @@ func toRecipeResponse(r Recipe) recipeResponse {
 	}
 
 	return recipeResponse{
-		ID:           r.ID.String(),
-		Title:        r.Title,
-		Instructions: r.Instructions,
-		Servings:     r.Servings,
-		SourceType:   r.SourceType,
-		SourceURL:    r.SourceURL,
-		MealTypes:    mealTypes,
-		Ingredients:  ingredients,
+		ID:              r.ID.String(),
+		Title:           r.Title,
+		Instructions:    r.Instructions,
+		Servings:        r.Servings,
+		SourceType:      r.SourceType,
+		SourceURL:       r.SourceURL,
+		AttributionName: r.AttributionName,
+		AttributionURL:  r.AttributionURL,
+		MealTypes:       mealTypes,
+		Ingredients:     ingredients,
 	}
 }
 
@@ -138,8 +146,11 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	mealType := r.URL.Query().Get("mealType")
-	recipeList, err := h.svc.List(r.Context(), userID, mealType)
+	filter := ListFilter{
+		MealType: r.URL.Query().Get("mealType"),
+		Search:   r.URL.Query().Get("search"),
+	}
+	recipeList, err := h.svc.List(r.Context(), userID, filter)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", "something went wrong")
 		return
@@ -226,6 +237,30 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.WriteHeader(http.StatusNoContent)
+}
+
+type ingredientMatchResponse struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+func (h *Handler) SearchIngredients(w http.ResponseWriter, r *http.Request) {
+	if _, ok := auth.UserIDFromContext(r.Context()); !ok {
+		writeError(w, http.StatusUnauthorized, "unauthenticated", "missing authenticated user")
+		return
+	}
+
+	matches, err := h.svc.SearchIngredients(r.Context(), r.URL.Query().Get("query"))
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error", "something went wrong")
+		return
+	}
+
+	responses := make([]ingredientMatchResponse, len(matches))
+	for i, m := range matches {
+		responses[i] = ingredientMatchResponse{ID: m.ID.String(), Name: m.Name}
+	}
+	writeJSON(w, http.StatusOK, responses)
 }
 
 func writeRecipeError(w http.ResponseWriter, err error) {

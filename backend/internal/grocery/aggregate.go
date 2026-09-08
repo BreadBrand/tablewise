@@ -1,0 +1,207 @@
+// Package grocery implements grocery list generation (FR18-FR22): unit
+// merging (exact-unit, same-type conversion, and density-based cross-type),
+// the FR20 separate-line fallback, regenerate diffing, ambiguity detection
+// and resolution, and manual items.
+package grocery
+
+import "github.com/google/uuid"
+
+// rawLine is one row of the generation query: a single recipe_ingredients
+// line, already joined to its unit and (if any) density.
+type rawLine struct {
+	IngredientID       uuid.UUID
+	IngredientName     string
+	Quantity           float64
+	ServingsMultiplier float64
+	UnitID             uuid.UUID
+	UnitName           string
+	UnitType           string // "volume" | "weight" | "count"
+	ConversionToBase   float64
+	DensityGramsPerML  *float64
+	// PreferredUnit is the unit a cross-type (volume+weight) merge should
+	// target, set by the user via a unit-conflict resolution. Nil means
+	// "no preference yet" -- fall back to the weight base unit (grams).
+	PreferredUnit *preferredUnit
+}
+
+type preferredUnit struct {
+	ID               uuid.UUID
+	Name             string
+	UnitType         string // "volume" | "weight"
+	ConversionToBase float64
+}
+
+// mergedLine is one aggregated grocery-list line after applying FR19's
+// merge rules. LineKey identifies it stably across regenerations (see
+// diff.go) since grocery_list_items has no explicit "which merge tier" column.
+type mergedLine struct {
+	IngredientID   uuid.UUID
+	IngredientName string
+	Quantity       float64
+	UnitID         uuid.UUID
+	UnitName       string
+	LineKey        lineKey
+}
+
+// lineKey identifies one persistent grocery-list line across regenerations:
+// an ingredient normally has one line, but FR20 (incompatible units, no
+// density) can split it into up to one line per unit_type.
+type lineKey struct {
+	IngredientID uuid.UUID
+	UnitType     string
+}
+
+type unitRef struct {
+	ID   uuid.UUID
+	Name string
+}
+
+type bucket struct {
+	unitID           uuid.UUID
+	unitName         string
+	conversionToBase float64
+	qty              float64
+}
+
+// aggregateLines applies FR19/FR20: sum exact ingredient+unit matches
+// directly (preserving the original unit for a clean display, e.g. "3
+// cup"); when the same ingredient appears in different units of the same
+// unit_type, convert to that type's base unit and sum; when it appears in
+// both a volume and a weight unit, merge into grams via the ingredient's
+// density if known, otherwise emit them as separate lines per FR20. Count
+// units never participate in cross-type merging (there's no density path
+// for "piece").
+func aggregateLines(lines []rawLine, baseUnits map[string]unitRef) []mergedLine {
+	type ingredientState struct {
+		name          string
+		density       *float64
+		preferredUnit *preferredUnit
+		bucketsByUnit map[uuid.UUID]*bucket
+	}
+
+	order := []uuid.UUID{}
+	byIngredient := map[uuid.UUID]*ingredientState{}
+
+	for _, l := range lines {
+		st, ok := byIngredient[l.IngredientID]
+		if !ok {
+			st = &ingredientState{name: l.IngredientName, bucketsByUnit: map[uuid.UUID]*bucket{}}
+			byIngredient[l.IngredientID] = st
+			order = append(order, l.IngredientID)
+		}
+		if l.DensityGramsPerML != nil {
+			st.density = l.DensityGramsPerML
+		}
+		if l.PreferredUnit != nil {
+			st.preferredUnit = l.PreferredUnit
+		}
+
+		b, ok := st.bucketsByUnit[l.UnitID]
+		if !ok {
+			b = &bucket{unitID: l.UnitID, unitName: l.UnitName, conversionToBase: l.ConversionToBase}
+			st.bucketsByUnit[l.UnitID] = b
+		}
+		b.qty += l.Quantity * l.ServingsMultiplier
+	}
+
+	// unitType isn't stored on bucket (rawLine has it, but a bucket is
+	// keyed by unit, and every raw line for a given unit shares the same
+	// type) -- recover it by scanning lines once more, cheaper than
+	// threading it through everywhere above.
+	unitType := map[uuid.UUID]string{}
+	for _, l := range lines {
+		unitType[l.UnitID] = l.UnitType
+	}
+
+	var result []mergedLine
+	for _, ingredientID := range order {
+		st := byIngredient[ingredientID]
+
+		byType := map[string][]*bucket{}
+		for unitID, b := range st.bucketsByUnit {
+			t := unitType[unitID]
+			byType[t] = append(byType[t], b)
+		}
+
+		// Collapse multiple buckets of the same unit_type into one, in the
+		// type's base unit. A type with exactly one bucket is left as-is
+		// so an already-homogeneous ingredient keeps its original unit.
+		collapsed := map[string]*bucket{}
+		for t, buckets := range byType {
+			if len(buckets) == 1 {
+				collapsed[t] = buckets[0]
+				continue
+			}
+			base := baseUnits[t]
+			total := 0.0
+			for _, b := range buckets {
+				total += b.qty * b.conversionToBase
+			}
+			collapsed[t] = &bucket{unitID: base.ID, unitName: base.Name, conversionToBase: 1, qty: total}
+		}
+
+		volume, hasVolume := collapsed["volume"]
+		weight, hasWeight := collapsed["weight"]
+		count, hasCount := collapsed["count"]
+
+		if hasVolume && hasWeight && st.density != nil {
+			// volume/weight buckets may still be in their original display
+			// unit (e.g. "cup") when only one bucket existed for that type
+			// -- always re-derive the true base-unit amount here rather
+			// than assuming bucket.qty is already in ml/g.
+			volumeInML := volume.qty * volume.conversionToBase
+			weightInGrams := weight.qty * weight.conversionToBase
+			totalGrams := weightInGrams + volumeInML*(*st.density)
+
+			// Target the ingredient's preferred unit if one has been set
+			// (via a unit-conflict resolution); otherwise default to the
+			// weight base unit (grams), matching the original behavior.
+			var targetID uuid.UUID
+			var targetName, targetType string
+			var targetQty float64
+			if pu := st.preferredUnit; pu != nil {
+				targetID, targetName, targetType = pu.ID, pu.Name, pu.UnitType
+				if pu.UnitType == "volume" {
+					totalML := totalGrams / *st.density
+					targetQty = totalML / pu.ConversionToBase
+				} else {
+					targetQty = totalGrams / pu.ConversionToBase
+				}
+			} else {
+				weightBase := baseUnits["weight"]
+				targetID, targetName, targetType = weightBase.ID, weightBase.Name, "weight"
+				targetQty = totalGrams
+			}
+
+			result = append(result, mergedLine{
+				IngredientID: ingredientID, IngredientName: st.name,
+				Quantity: targetQty, UnitID: targetID, UnitName: targetName,
+				LineKey: lineKey{IngredientID: ingredientID, UnitType: targetType},
+			})
+		} else {
+			if hasVolume {
+				result = append(result, mergedLine{
+					IngredientID: ingredientID, IngredientName: st.name,
+					Quantity: volume.qty, UnitID: volume.unitID, UnitName: volume.unitName,
+					LineKey: lineKey{IngredientID: ingredientID, UnitType: "volume"},
+				})
+			}
+			if hasWeight {
+				result = append(result, mergedLine{
+					IngredientID: ingredientID, IngredientName: st.name,
+					Quantity: weight.qty, UnitID: weight.unitID, UnitName: weight.unitName,
+					LineKey: lineKey{IngredientID: ingredientID, UnitType: "weight"},
+				})
+			}
+		}
+		if hasCount {
+			result = append(result, mergedLine{
+				IngredientID: ingredientID, IngredientName: st.name,
+				Quantity: count.qty, UnitID: count.unitID, UnitName: count.unitName,
+				LineKey: lineKey{IngredientID: ingredientID, UnitType: "count"},
+			})
+		}
+	}
+
+	return result
+}

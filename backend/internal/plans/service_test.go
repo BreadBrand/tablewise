@@ -1,0 +1,370 @@
+package plans
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+func mustDate(t *testing.T, s string) time.Time {
+	t.Helper()
+	d, err := time.Parse("2006-01-02", s)
+	if err != nil {
+		t.Fatalf("parsing date %q: %v", s, err)
+	}
+	return d
+}
+
+func TestGetOrCreateWeek_CreatesOnFirstCallAndReturnsSameOnSecond(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	weekStart := mustDate(t, "2026-09-06")
+
+	first, err := svc.GetOrCreateWeek(context.Background(), userID, weekStart)
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek returned error: %v", err)
+	}
+	if !first.WeekStartDate.Equal(weekStart) {
+		t.Errorf("WeekStartDate = %v, want %v", first.WeekStartDate, weekStart)
+	}
+
+	second, err := svc.GetOrCreateWeek(context.Background(), userID, weekStart)
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek (2nd call) returned error: %v", err)
+	}
+	if second.ID != first.ID {
+		t.Errorf("second call created a new plan (id %v) instead of reusing %v", second.ID, first.ID)
+	}
+}
+
+func TestGetOrCreateWeek_IsolatedPerUser(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userA := createTestUser(t, pool)
+	userB := createTestUser(t, pool)
+	weekStart := mustDate(t, "2026-09-06")
+
+	planA, err := svc.GetOrCreateWeek(context.Background(), userA, weekStart)
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek(A) returned error: %v", err)
+	}
+	planB, err := svc.GetOrCreateWeek(context.Background(), userB, weekStart)
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek(B) returned error: %v", err)
+	}
+
+	if planA.ID == planB.ID {
+		t.Error("two different users got the same weekly_plans row for the same week")
+	}
+}
+
+func TestAddSlot_CreatesSlotAndReturnsItWithRecipeTitle(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	plan, err := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek returned error: %v", err)
+	}
+	recipeID := createTestRecipe(t, pool, &userID, "manual", "Oatmeal")
+
+	slot, err := svc.AddSlot(context.Background(), userID, plan.ID, AddSlotInput{
+		DayOfWeek:          1,
+		MealType:           "breakfast",
+		SlotOrder:          0,
+		RecipeID:           recipeID,
+		ServingsMultiplier: 1,
+	})
+	if err != nil {
+		t.Fatalf("AddSlot returned error: %v", err)
+	}
+
+	if slot.DayOfWeek != 1 || slot.MealType != "breakfast" {
+		t.Errorf("slot = %+v, want dayOfWeek=1 mealType=breakfast", slot)
+	}
+	if slot.Recipe.ID != recipeID || slot.Recipe.Title != "Oatmeal" {
+		t.Errorf("slot.Recipe = %+v, want id=%v title=Oatmeal", slot.Recipe, recipeID)
+	}
+
+	updated, err := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek (reload) returned error: %v", err)
+	}
+	if len(updated.Slots) != 1 {
+		t.Fatalf("plan.Slots = %v, want 1 entry", updated.Slots)
+	}
+}
+
+func TestAddSlot_AllowsMultipleSnackSlotsSameDay(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	plan, err := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek returned error: %v", err)
+	}
+	recipeA := createTestRecipe(t, pool, &userID, "manual", "Chips")
+	recipeB := createTestRecipe(t, pool, &userID, "manual", "Fruit")
+
+	_, err = svc.AddSlot(context.Background(), userID, plan.ID, AddSlotInput{
+		DayOfWeek: 2, MealType: "snack", SlotOrder: 0, RecipeID: recipeA, ServingsMultiplier: 1,
+	})
+	if err != nil {
+		t.Fatalf("AddSlot (1st snack) returned error: %v", err)
+	}
+	_, err = svc.AddSlot(context.Background(), userID, plan.ID, AddSlotInput{
+		DayOfWeek: 2, MealType: "snack", SlotOrder: 1, RecipeID: recipeB, ServingsMultiplier: 1,
+	})
+	if err != nil {
+		t.Fatalf("AddSlot (2nd snack) returned error: %v", err)
+	}
+
+	reloaded, err := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek (reload) returned error: %v", err)
+	}
+	snackCount := 0
+	for _, s := range reloaded.Slots {
+		if s.DayOfWeek == 2 && s.MealType == "snack" {
+			snackCount++
+		}
+	}
+	if snackCount != 2 {
+		t.Errorf("snack slots on day 2 = %d, want 2", snackCount)
+	}
+}
+
+func TestAddSlot_InvalidDayOfWeekReturnsValidationError(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	plan, _ := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	recipeID := createTestRecipe(t, pool, &userID, "manual", "Oatmeal")
+
+	_, err := svc.AddSlot(context.Background(), userID, plan.ID, AddSlotInput{
+		DayOfWeek: 7, MealType: "breakfast", RecipeID: recipeID, ServingsMultiplier: 1,
+	})
+	if !errors.Is(err, ErrValidation) {
+		t.Errorf("AddSlot error = %v, want ErrValidation", err)
+	}
+}
+
+func TestAddSlot_InvalidMealTypeReturnsValidationError(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	plan, _ := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	recipeID := createTestRecipe(t, pool, &userID, "manual", "Oatmeal")
+
+	_, err := svc.AddSlot(context.Background(), userID, plan.ID, AddSlotInput{
+		DayOfWeek: 1, MealType: "brunch", RecipeID: recipeID, ServingsMultiplier: 1,
+	})
+	if !errors.Is(err, ErrValidation) {
+		t.Errorf("AddSlot error = %v, want ErrValidation", err)
+	}
+}
+
+func TestAddSlot_NonPositiveServingsMultiplierReturnsValidationError(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	plan, _ := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	recipeID := createTestRecipe(t, pool, &userID, "manual", "Oatmeal")
+
+	_, err := svc.AddSlot(context.Background(), userID, plan.ID, AddSlotInput{
+		DayOfWeek: 1, MealType: "breakfast", RecipeID: recipeID, ServingsMultiplier: 0,
+	})
+	if !errors.Is(err, ErrValidation) {
+		t.Errorf("AddSlot error = %v, want ErrValidation", err)
+	}
+}
+
+func TestAddSlot_RecipeNotVisibleToUserReturnsValidationError(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userA := createTestUser(t, pool)
+	userB := createTestUser(t, pool)
+	plan, _ := svc.GetOrCreateWeek(context.Background(), userA, mustDate(t, "2026-09-06"))
+	otherUsersRecipe := createTestRecipe(t, pool, &userB, "manual", "Not Yours")
+
+	_, err := svc.AddSlot(context.Background(), userA, plan.ID, AddSlotInput{
+		DayOfWeek: 1, MealType: "breakfast", RecipeID: otherUsersRecipe, ServingsMultiplier: 1,
+	})
+	if !errors.Is(err, ErrValidation) {
+		t.Errorf("AddSlot error = %v, want ErrValidation", err)
+	}
+}
+
+func TestAddSlot_StarterRecipeIsAllowed(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	plan, _ := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	starterRecipe := createTestRecipe(t, pool, nil, "starter", "Starter Oatmeal")
+
+	slot, err := svc.AddSlot(context.Background(), userID, plan.ID, AddSlotInput{
+		DayOfWeek: 1, MealType: "breakfast", RecipeID: starterRecipe, ServingsMultiplier: 1,
+	})
+	if err != nil {
+		t.Fatalf("AddSlot returned error: %v", err)
+	}
+	if slot.Recipe.ID != starterRecipe {
+		t.Errorf("slot.Recipe.ID = %v, want %v", slot.Recipe.ID, starterRecipe)
+	}
+}
+
+func TestAddSlot_PlanNotOwnedByUserReturnsForbidden(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userA := createTestUser(t, pool)
+	userB := createTestUser(t, pool)
+	plan, _ := svc.GetOrCreateWeek(context.Background(), userA, mustDate(t, "2026-09-06"))
+	recipeID := createTestRecipe(t, pool, &userB, "manual", "Oatmeal")
+
+	_, err := svc.AddSlot(context.Background(), userB, plan.ID, AddSlotInput{
+		DayOfWeek: 1, MealType: "breakfast", RecipeID: recipeID, ServingsMultiplier: 1,
+	})
+	if !errors.Is(err, ErrForbidden) {
+		t.Errorf("AddSlot error = %v, want ErrForbidden", err)
+	}
+}
+
+func TestAddSlot_UnknownPlanReturnsNotFound(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	recipeID := createTestRecipe(t, pool, &userID, "manual", "Oatmeal")
+
+	_, err := svc.AddSlot(context.Background(), userID, uuid.New(), AddSlotInput{
+		DayOfWeek: 1, MealType: "breakfast", RecipeID: recipeID, ServingsMultiplier: 1,
+	})
+	if !errors.Is(err, ErrNotFound) {
+		t.Errorf("AddSlot error = %v, want ErrNotFound", err)
+	}
+}
+
+func TestUpdateSlotServings_UpdatesMultiplier(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	plan, _ := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	recipeID := createTestRecipe(t, pool, &userID, "manual", "Oatmeal")
+	slot, err := svc.AddSlot(context.Background(), userID, plan.ID, AddSlotInput{
+		DayOfWeek: 1, MealType: "breakfast", RecipeID: recipeID, ServingsMultiplier: 1,
+	})
+	if err != nil {
+		t.Fatalf("AddSlot returned error: %v", err)
+	}
+
+	updated, err := svc.UpdateSlotServings(context.Background(), userID, plan.ID, slot.ID, 2.5)
+	if err != nil {
+		t.Fatalf("UpdateSlotServings returned error: %v", err)
+	}
+	if updated.ServingsMultiplier != 2.5 {
+		t.Errorf("ServingsMultiplier = %v, want 2.5", updated.ServingsMultiplier)
+	}
+}
+
+func TestUpdateSlotServings_NonPositiveReturnsValidationError(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	plan, _ := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	recipeID := createTestRecipe(t, pool, &userID, "manual", "Oatmeal")
+	slot, _ := svc.AddSlot(context.Background(), userID, plan.ID, AddSlotInput{
+		DayOfWeek: 1, MealType: "breakfast", RecipeID: recipeID, ServingsMultiplier: 1,
+	})
+
+	_, err := svc.UpdateSlotServings(context.Background(), userID, plan.ID, slot.ID, -1)
+	if !errors.Is(err, ErrValidation) {
+		t.Errorf("UpdateSlotServings error = %v, want ErrValidation", err)
+	}
+}
+
+func TestUpdateSlotServings_NotOwnedReturnsForbidden(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userA := createTestUser(t, pool)
+	userB := createTestUser(t, pool)
+	plan, _ := svc.GetOrCreateWeek(context.Background(), userA, mustDate(t, "2026-09-06"))
+	recipeID := createTestRecipe(t, pool, &userA, "manual", "Oatmeal")
+	slot, _ := svc.AddSlot(context.Background(), userA, plan.ID, AddSlotInput{
+		DayOfWeek: 1, MealType: "breakfast", RecipeID: recipeID, ServingsMultiplier: 1,
+	})
+
+	_, err := svc.UpdateSlotServings(context.Background(), userB, plan.ID, slot.ID, 2)
+	if !errors.Is(err, ErrForbidden) {
+		t.Errorf("UpdateSlotServings error = %v, want ErrForbidden", err)
+	}
+}
+
+func TestRemoveSlot_DeletesSlot(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	plan, _ := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	recipeID := createTestRecipe(t, pool, &userID, "manual", "Oatmeal")
+	slot, _ := svc.AddSlot(context.Background(), userID, plan.ID, AddSlotInput{
+		DayOfWeek: 1, MealType: "breakfast", RecipeID: recipeID, ServingsMultiplier: 1,
+	})
+
+	if err := svc.RemoveSlot(context.Background(), userID, plan.ID, slot.ID); err != nil {
+		t.Fatalf("RemoveSlot returned error: %v", err)
+	}
+
+	reloaded, err := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek (reload) returned error: %v", err)
+	}
+	if len(reloaded.Slots) != 0 {
+		t.Errorf("plan.Slots after RemoveSlot = %v, want empty", reloaded.Slots)
+	}
+}
+
+func TestRemoveSlot_NotOwnedReturnsForbidden(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userA := createTestUser(t, pool)
+	userB := createTestUser(t, pool)
+	plan, _ := svc.GetOrCreateWeek(context.Background(), userA, mustDate(t, "2026-09-06"))
+	recipeID := createTestRecipe(t, pool, &userA, "manual", "Oatmeal")
+	slot, _ := svc.AddSlot(context.Background(), userA, plan.ID, AddSlotInput{
+		DayOfWeek: 1, MealType: "breakfast", RecipeID: recipeID, ServingsMultiplier: 1,
+	})
+
+	err := svc.RemoveSlot(context.Background(), userB, plan.ID, slot.ID)
+	if !errors.Is(err, ErrForbidden) {
+		t.Errorf("RemoveSlot error = %v, want ErrForbidden", err)
+	}
+}
+
+func TestListWeeks_ReturnsOnlyCallingUsersWeeks(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userA := createTestUser(t, pool)
+	userB := createTestUser(t, pool)
+
+	planA1, _ := svc.GetOrCreateWeek(context.Background(), userA, mustDate(t, "2026-09-06"))
+	planA2, _ := svc.GetOrCreateWeek(context.Background(), userA, mustDate(t, "2026-09-13"))
+	planB, _ := svc.GetOrCreateWeek(context.Background(), userB, mustDate(t, "2026-09-06"))
+
+	weeks, err := svc.ListWeeks(context.Background(), userA)
+	if err != nil {
+		t.Fatalf("ListWeeks returned error: %v", err)
+	}
+
+	ids := map[uuid.UUID]bool{}
+	for _, w := range weeks {
+		ids[w.ID] = true
+	}
+	if !ids[planA1.ID] || !ids[planA2.ID] {
+		t.Errorf("ListWeeks(A) = %v, missing A's plans", weeks)
+	}
+	if ids[planB.ID] {
+		t.Errorf("ListWeeks(A) = %v, should not include B's plan", weeks)
+	}
+}

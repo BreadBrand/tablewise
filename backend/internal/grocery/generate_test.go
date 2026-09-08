@@ -1,0 +1,331 @@
+package grocery
+
+import (
+	"context"
+	"testing"
+
+	"github.com/google/uuid"
+)
+
+func TestGenerate_ExactUnitMatchSumsAcrossRecipes(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	planID := createTestWeek(t, pool, userID)
+	cupID := ensureUnit(t, pool, "cup", "c", "volume", 236.588)
+	flourID := createTestIngredient(t, pool, "flour-"+uuid.New().String())
+
+	recipeA := createTestRecipeWithIngredient(t, pool, userID, flourID, cupID, 2)
+	recipeB := createTestRecipeWithIngredient(t, pool, userID, flourID, cupID, 1)
+	addPlanSlot(t, pool, planID, recipeA, 0, "breakfast", 1)
+	addPlanSlot(t, pool, planID, recipeB, 1, "lunch", 1)
+
+	list, err := svc.Generate(context.Background(), userID, planID)
+	if err != nil {
+		t.Fatalf("Generate returned error: %v", err)
+	}
+
+	if len(list.Items) != 1 {
+		t.Fatalf("Items = %+v, want 1 line", list.Items)
+	}
+	if list.Items[0].Quantity != 3 || list.Items[0].Unit != "cup" {
+		t.Errorf("item = %+v, want 3 cup", list.Items[0])
+	}
+}
+
+func TestGenerate_AppliesServingsMultiplier(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	planID := createTestWeek(t, pool, userID)
+	cupID := ensureUnit(t, pool, "cup", "c", "volume", 236.588)
+	ingredientID := createTestIngredient(t, pool, "flour-"+uuid.New().String())
+
+	recipe := createTestRecipeWithIngredient(t, pool, userID, ingredientID, cupID, 2)
+	addPlanSlot(t, pool, planID, recipe, 0, "breakfast", 1.5)
+
+	list, err := svc.Generate(context.Background(), userID, planID)
+	if err != nil {
+		t.Fatalf("Generate returned error: %v", err)
+	}
+
+	if len(list.Items) != 1 || list.Items[0].Quantity != 3 {
+		t.Fatalf("Items = %+v, want quantity 3 (2 * 1.5)", list.Items)
+	}
+}
+
+func TestGenerate_CrossTypeMergesViaDensity(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	planID := createTestWeek(t, pool, userID)
+	cupID := ensureUnit(t, pool, "cup", "c", "volume", 236.588)
+	gramID := ensureUnit(t, pool, "gram", "g", "weight", 1)
+	ingredientID := createTestIngredient(t, pool, "flour-"+uuid.New().String())
+	setIngredientDensity(t, pool, ingredientID, 0.5072)
+
+	recipeA := createTestRecipeWithIngredient(t, pool, userID, ingredientID, cupID, 2)
+	recipeB := createTestRecipeWithIngredient(t, pool, userID, ingredientID, gramID, 100)
+	addPlanSlot(t, pool, planID, recipeA, 0, "breakfast", 1)
+	addPlanSlot(t, pool, planID, recipeB, 1, "lunch", 1)
+
+	list, err := svc.Generate(context.Background(), userID, planID)
+	if err != nil {
+		t.Fatalf("Generate returned error: %v", err)
+	}
+
+	if len(list.Items) != 1 {
+		t.Fatalf("Items = %+v, want 1 merged line (density available)", list.Items)
+	}
+	if list.Items[0].Unit != "gram" {
+		t.Errorf("Unit = %q, want gram", list.Items[0].Unit)
+	}
+	wantGrams := 100 + 2*236.588*0.5072
+	if diff := list.Items[0].Quantity - wantGrams; diff > 0.01 || diff < -0.01 {
+		t.Errorf("Quantity = %v, want ~%v", list.Items[0].Quantity, wantGrams)
+	}
+}
+
+func TestGenerate_NoDensityKeepsSeparateLines(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	planID := createTestWeek(t, pool, userID)
+	cupID := ensureUnit(t, pool, "cup", "c", "volume", 236.588)
+	gramID := ensureUnit(t, pool, "gram", "g", "weight", 1)
+	ingredientID := createTestIngredient(t, pool, "milk-"+uuid.New().String())
+
+	recipeA := createTestRecipeWithIngredient(t, pool, userID, ingredientID, cupID, 1)
+	recipeB := createTestRecipeWithIngredient(t, pool, userID, ingredientID, gramID, 50)
+	addPlanSlot(t, pool, planID, recipeA, 0, "breakfast", 1)
+	addPlanSlot(t, pool, planID, recipeB, 1, "lunch", 1)
+
+	list, err := svc.Generate(context.Background(), userID, planID)
+	if err != nil {
+		t.Fatalf("Generate returned error: %v", err)
+	}
+
+	if len(list.Items) != 2 {
+		t.Fatalf("Items = %+v, want 2 separate lines (no density)", list.Items)
+	}
+}
+
+func TestGenerate_ForbiddenForNonOwner(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userA := createTestUser(t, pool)
+	userB := createTestUser(t, pool)
+	planID := createTestWeek(t, pool, userA)
+
+	_, err := svc.Generate(context.Background(), userB, planID)
+	if err == nil {
+		t.Fatal("Generate() error = nil, want ErrForbidden")
+	}
+}
+
+func TestGetForPlan_ReturnsNotFoundBeforeFirstGenerate(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	planID := createTestWeek(t, pool, userID)
+
+	_, err := svc.GetForPlan(context.Background(), userID, planID)
+	if err == nil {
+		t.Fatal("GetForPlan() error = nil, want ErrNotFound")
+	}
+}
+
+func TestGetForPlan_ReturnsGeneratedList(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	planID := createTestWeek(t, pool, userID)
+	cupID := ensureUnit(t, pool, "cup", "c", "volume", 236.588)
+	ingredientID := createTestIngredient(t, pool, "flour-"+uuid.New().String())
+	recipe := createTestRecipeWithIngredient(t, pool, userID, ingredientID, cupID, 1)
+	addPlanSlot(t, pool, planID, recipe, 0, "breakfast", 1)
+
+	generated, err := svc.Generate(context.Background(), userID, planID)
+	if err != nil {
+		t.Fatalf("Generate returned error: %v", err)
+	}
+
+	fetched, err := svc.GetForPlan(context.Background(), userID, planID)
+	if err != nil {
+		t.Fatalf("GetForPlan returned error: %v", err)
+	}
+	if fetched.ID != generated.ID {
+		t.Errorf("GetForPlan().ID = %v, want %v", fetched.ID, generated.ID)
+	}
+}
+
+// --- Regenerate diff rules ---
+
+func TestRegenerate_UpdatesQuantityInPlaceAndKeepsCheckedState(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	planID := createTestWeek(t, pool, userID)
+	cupID := ensureUnit(t, pool, "cup", "c", "volume", 236.588)
+	ingredientID := createTestIngredient(t, pool, "flour-"+uuid.New().String())
+	recipe := createTestRecipeWithIngredient(t, pool, userID, ingredientID, cupID, 1)
+	slotID := addPlanSlot(t, pool, planID, recipe, 0, "breakfast", 1)
+
+	list, err := svc.Generate(context.Background(), userID, planID)
+	if err != nil {
+		t.Fatalf("Generate returned error: %v", err)
+	}
+	if _, err := svc.SetItemChecked(context.Background(), userID, list.Items[0].ID, true); err != nil {
+		t.Fatalf("SetItemChecked returned error: %v", err)
+	}
+
+	// Bump the servings multiplier so the required quantity changes.
+	_, err = pool.Exec(context.Background(), `UPDATE plan_slots SET servings_multiplier = 3 WHERE id = $1`, slotID)
+	if err != nil {
+		t.Fatalf("bumping servings multiplier: %v", err)
+	}
+
+	regenerated, err := svc.Generate(context.Background(), userID, planID)
+	if err != nil {
+		t.Fatalf("Generate (regenerate) returned error: %v", err)
+	}
+
+	if len(regenerated.Items) != 1 {
+		t.Fatalf("Items = %+v, want 1 (updated in place, not duplicated)", regenerated.Items)
+	}
+	if regenerated.Items[0].ID != list.Items[0].ID {
+		t.Error("regenerate should update the existing row, not create a new one")
+	}
+	if regenerated.Items[0].Quantity != 3 {
+		t.Errorf("Quantity = %v, want 3", regenerated.Items[0].Quantity)
+	}
+	if !regenerated.Items[0].IsChecked {
+		t.Error("a quantity change should not un-check an already-checked item")
+	}
+}
+
+func TestRegenerate_DeletesNoLongerNeededUncheckedItem(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	planID := createTestWeek(t, pool, userID)
+	cupID := ensureUnit(t, pool, "cup", "c", "volume", 236.588)
+	ingredientID := createTestIngredient(t, pool, "flour-"+uuid.New().String())
+	recipe := createTestRecipeWithIngredient(t, pool, userID, ingredientID, cupID, 1)
+	slotID := addPlanSlot(t, pool, planID, recipe, 0, "breakfast", 1)
+
+	if _, err := svc.Generate(context.Background(), userID, planID); err != nil {
+		t.Fatalf("Generate returned error: %v", err)
+	}
+
+	if _, err := pool.Exec(context.Background(), `DELETE FROM plan_slots WHERE id = $1`, slotID); err != nil {
+		t.Fatalf("removing plan slot: %v", err)
+	}
+
+	regenerated, err := svc.Generate(context.Background(), userID, planID)
+	if err != nil {
+		t.Fatalf("Generate (regenerate) returned error: %v", err)
+	}
+	if len(regenerated.Items) != 0 {
+		t.Errorf("Items = %+v, want empty (unchecked and no longer needed)", regenerated.Items)
+	}
+}
+
+func TestRegenerate_DetachesNoLongerNeededCheckedItemInsteadOfDeleting(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	planID := createTestWeek(t, pool, userID)
+	cupID := ensureUnit(t, pool, "cup", "c", "volume", 236.588)
+	ingredientID := createTestIngredient(t, pool, "flour-"+uuid.New().String())
+	recipe := createTestRecipeWithIngredient(t, pool, userID, ingredientID, cupID, 1)
+	slotID := addPlanSlot(t, pool, planID, recipe, 0, "breakfast", 1)
+
+	list, err := svc.Generate(context.Background(), userID, planID)
+	if err != nil {
+		t.Fatalf("Generate returned error: %v", err)
+	}
+	if _, err := svc.SetItemChecked(context.Background(), userID, list.Items[0].ID, true); err != nil {
+		t.Fatalf("SetItemChecked returned error: %v", err)
+	}
+
+	if _, err := pool.Exec(context.Background(), `DELETE FROM plan_slots WHERE id = $1`, slotID); err != nil {
+		t.Fatalf("removing plan slot: %v", err)
+	}
+
+	regenerated, err := svc.Generate(context.Background(), userID, planID)
+	if err != nil {
+		t.Fatalf("Generate (regenerate) returned error: %v", err)
+	}
+	if len(regenerated.Items) != 1 {
+		t.Fatalf("Items = %+v, want the checked item to survive (detached)", regenerated.Items)
+	}
+	if !regenerated.Items[0].IsManual {
+		t.Error("no-longer-needed checked item should become is_manual = true, not stay plan-derived")
+	}
+	if !regenerated.Items[0].IsChecked {
+		t.Error("detaching should not change checked state")
+	}
+}
+
+func TestRegenerate_InsertsNewlyNeededIngredient(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	planID := createTestWeek(t, pool, userID)
+	cupID := ensureUnit(t, pool, "cup", "c", "volume", 236.588)
+	flourID := createTestIngredient(t, pool, "flour-"+uuid.New().String())
+	oatsID := createTestIngredient(t, pool, "oats-"+uuid.New().String())
+
+	recipeFlour := createTestRecipeWithIngredient(t, pool, userID, flourID, cupID, 1)
+	addPlanSlot(t, pool, planID, recipeFlour, 0, "breakfast", 1)
+	if _, err := svc.Generate(context.Background(), userID, planID); err != nil {
+		t.Fatalf("Generate returned error: %v", err)
+	}
+
+	recipeOats := createTestRecipeWithIngredient(t, pool, userID, oatsID, cupID, 1)
+	addPlanSlot(t, pool, planID, recipeOats, 1, "lunch", 1)
+
+	regenerated, err := svc.Generate(context.Background(), userID, planID)
+	if err != nil {
+		t.Fatalf("Generate (regenerate) returned error: %v", err)
+	}
+	if len(regenerated.Items) != 2 {
+		t.Fatalf("Items = %+v, want 2 (flour still needed, oats newly needed)", regenerated.Items)
+	}
+}
+
+func TestRegenerate_NeverTouchesManualItems(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	planID := createTestWeek(t, pool, userID)
+	cupID := ensureUnit(t, pool, "cup", "c", "volume", 236.588)
+	ingredientID := createTestIngredient(t, pool, "flour-"+uuid.New().String())
+	recipe := createTestRecipeWithIngredient(t, pool, userID, ingredientID, cupID, 1)
+	addPlanSlot(t, pool, planID, recipe, 0, "breakfast", 1)
+
+	list, err := svc.Generate(context.Background(), userID, planID)
+	if err != nil {
+		t.Fatalf("Generate returned error: %v", err)
+	}
+	manual, err := svc.AddManualItem(context.Background(), userID, list.ID, "Paper Towels", 1, "")
+	if err != nil {
+		t.Fatalf("AddManualItem returned error: %v", err)
+	}
+
+	regenerated, err := svc.Generate(context.Background(), userID, planID)
+	if err != nil {
+		t.Fatalf("Generate (regenerate) returned error: %v", err)
+	}
+
+	found := false
+	for _, item := range regenerated.Items {
+		if item.ID == manual.ID {
+			found = true
+		}
+	}
+	if !found {
+		t.Error("manual item should survive regeneration untouched")
+	}
+}

@@ -10,6 +10,8 @@ A weekly meal-planning web app. Select recipes for breakfast, lunch, dinner, and
 - [`docs/mvp-requirements.md`](./docs/mvp-requirements.md) — functional/non-functional requirements, testable and traceable to the spec
 - [`docs/db-schema.md`](./docs/db-schema.md) — normalized (3NF) Postgres schema
 - [`docs/api-contract.md`](./docs/api-contract.md) — REST endpoints, request/response shapes, mapped to requirements
+- [`docs/ingredient-identity.md`](./docs/ingredient-identity.md) — how duplicate/similar ingredients get resolved (autocomplete at entry time vs. ambiguity resolution at grocery-list time)
+- [`docs/starter-recipes-seed.json`](./docs/starter-recipes-seed.json) — the starter recipe set loaded by `go run ./cmd/seed` (see Backend below)
 - [`docs/roadmap.md`](./docs/roadmap.md) — post-MVP feature ideas, not yet scoped
 - [`docs/brand/brand-guide.md`](./docs/roadmap.md) — captures the brand decisions made during planning
 
@@ -45,6 +47,7 @@ tablewise/
 docker compose up -d db          # from repo root; needs .env (see below)
 cd backend
 migrate -database "$DATABASE_URL" -path migrations up
+go run ./cmd/seed                # loads docs/starter-recipes-seed.json + backend/seeds/ingredient_densities.csv; safe to re-run (upserts)
 go run ./cmd/server
 ```
 
@@ -66,6 +69,8 @@ Backend will need at minimum:
 - `DATABASE_URL`
 - `JWT_SIGNING_SECRET`
 - `ACCESS_TOKEN_TTL` / `REFRESH_TOKEN_TTL`
+- `FRONTEND_ORIGIN` — for CORS; defaults to `http://localhost:5173` (the Vite dev server)
+- `ENVIRONMENT` — `development` or `production`; controls whether the refresh cookie is marked `Secure` (a `Secure` cookie is dropped by some browsers over plain `http://localhost`, so keep this `development` for local dev)
 
 (Exact list to be finalized once the backend scaffold exists — track in a `.env.example` file at that point.)
 

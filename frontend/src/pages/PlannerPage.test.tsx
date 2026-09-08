@@ -1,0 +1,145 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { PlannerPage } from './PlannerPage'
+import { RECIPE_DRAG_MIME } from '../components/RecipePicker'
+import * as api from '../lib/api'
+import type { WeeklyPlan } from '../lib/api'
+
+vi.mock('../lib/api', async () => {
+  const actual = await vi.importActual<typeof api>('../lib/api')
+  return {
+    ...actual,
+    getWeekPlan: vi.fn(),
+    addSlot: vi.fn(),
+    updateSlotServings: vi.fn(),
+    removeSlot: vi.fn(),
+    listRecipes: vi.fn(),
+  }
+})
+
+const mockedGetWeekPlan = vi.mocked(api.getWeekPlan)
+const mockedAddSlot = vi.mocked(api.addSlot)
+const mockedRemoveSlot = vi.mocked(api.removeSlot)
+const mockedListRecipes = vi.mocked(api.listRecipes)
+
+function emptyPlan(weekStartDate: string): WeeklyPlan {
+  return { id: 'p1', weekStartDate, slots: [] }
+}
+
+describe('PlannerPage', () => {
+  beforeEach(() => {
+    mockedGetWeekPlan.mockReset()
+    mockedAddSlot.mockReset()
+    mockedRemoveSlot.mockReset()
+    mockedListRecipes.mockReset().mockResolvedValue([])
+  })
+
+  it('loads the current week on mount and shows the week label', async () => {
+    mockedGetWeekPlan.mockImplementation((weekStart) => Promise.resolve(emptyPlan(weekStart)))
+    render(<MemoryRouter><PlannerPage /></MemoryRouter>)
+
+    await waitFor(() => expect(mockedGetWeekPlan).toHaveBeenCalled())
+    const requestedWeek = mockedGetWeekPlan.mock.calls[0][0]
+    expect(await screen.findByText(`Week of ${requestedWeek}`)).toBeInTheDocument()
+  })
+
+  it('navigating to the next/previous week re-fetches with the shifted date', async () => {
+    mockedGetWeekPlan.mockImplementation((weekStart) => Promise.resolve(emptyPlan(weekStart)))
+    const user = userEvent.setup()
+    render(<MemoryRouter><PlannerPage /></MemoryRouter>)
+
+    await waitFor(() => expect(mockedGetWeekPlan).toHaveBeenCalledTimes(1))
+    const firstWeek = mockedGetWeekPlan.mock.calls[0][0]
+
+    await user.click(screen.getByText(/Next week/))
+    await waitFor(() => expect(mockedGetWeekPlan).toHaveBeenCalledTimes(2))
+    const secondWeek = mockedGetWeekPlan.mock.calls[1][0]
+    expect(secondWeek).not.toBe(firstWeek)
+
+    await user.click(screen.getByText(/Previous week/))
+    await waitFor(() => expect(mockedGetWeekPlan).toHaveBeenCalledTimes(3))
+    expect(mockedGetWeekPlan.mock.calls[2][0]).toBe(firstWeek)
+  })
+
+  it('dropping a recipe on a grid cell assigns it and reloads the plan (FR13)', async () => {
+    mockedGetWeekPlan
+      .mockResolvedValueOnce(emptyPlan('2026-09-06'))
+      .mockResolvedValueOnce({
+        id: 'p1',
+        weekStartDate: '2026-09-06',
+        slots: [
+          {
+            id: 's1',
+            dayOfWeek: 0,
+            mealType: 'breakfast',
+            slotOrder: 0,
+            recipe: { id: 'r1', title: 'Oatmeal' },
+            servingsMultiplier: 1,
+          },
+        ],
+      })
+    mockedAddSlot.mockResolvedValue({
+      id: 's1',
+      dayOfWeek: 0,
+      mealType: 'breakfast',
+      slotOrder: 0,
+      recipe: { id: 'r1', title: 'Oatmeal' },
+      servingsMultiplier: 1,
+    })
+
+    render(<MemoryRouter><PlannerPage /></MemoryRouter>)
+    await waitFor(() => expect(mockedGetWeekPlan).toHaveBeenCalledTimes(1))
+
+    // First row is the header, second is "breakfast"; first data cell is Sunday.
+    const breakfastRow = screen.getAllByRole('row')[1]
+    const sundayCell = breakfastRow.querySelectorAll('td')[0]
+    const dropTarget = sundayCell.firstChild as Element
+
+    const dataTransfer = {
+      getData: (type: string) => (type === RECIPE_DRAG_MIME ? 'r1' : ''),
+      types: [RECIPE_DRAG_MIME],
+    }
+    fireEvent.drop(dropTarget, { dataTransfer })
+
+    await waitFor(() =>
+      expect(mockedAddSlot).toHaveBeenCalledWith('p1', {
+        dayOfWeek: 0,
+        mealType: 'breakfast',
+        slotOrder: 0,
+        recipeId: 'r1',
+        servingsMultiplier: 1,
+      }),
+    )
+    expect(await screen.findByText('Oatmeal')).toBeInTheDocument()
+  })
+
+  it('removing a slot calls removeSlot and reloads (FR16)', async () => {
+    const planWithSlot: WeeklyPlan = {
+      id: 'p1',
+      weekStartDate: '2026-09-06',
+      slots: [
+        {
+          id: 's1',
+          dayOfWeek: 0,
+          mealType: 'breakfast',
+          slotOrder: 0,
+          recipe: { id: 'r1', title: 'Oatmeal' },
+          servingsMultiplier: 1,
+        },
+      ],
+    }
+    mockedGetWeekPlan.mockResolvedValueOnce(planWithSlot).mockResolvedValueOnce(emptyPlan('2026-09-06'))
+    mockedRemoveSlot.mockResolvedValue(undefined)
+
+    const user = userEvent.setup()
+    render(<MemoryRouter><PlannerPage /></MemoryRouter>)
+
+    await screen.findByText('Oatmeal')
+    await user.click(screen.getByLabelText('Remove Oatmeal'))
+
+    await waitFor(() => expect(mockedRemoveSlot).toHaveBeenCalledWith('p1', 's1'))
+    await waitFor(() => expect(screen.queryByText('Oatmeal')).not.toBeInTheDocument())
+  })
+})

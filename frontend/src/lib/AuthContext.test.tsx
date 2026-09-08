@@ -1,0 +1,111 @@
+import { act, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { AuthProvider, useAuth } from './AuthContext'
+import * as api from './api'
+
+vi.mock('./api', async () => {
+  const actual = await vi.importActual<typeof api>('./api')
+  return {
+    ...actual,
+    refresh: vi.fn(),
+    signup: vi.fn(),
+    login: vi.fn(),
+    logout: vi.fn(),
+    setAccessToken: vi.fn(),
+  }
+})
+
+const mockedApi = vi.mocked(api)
+
+function Probe() {
+  const auth = useAuth()
+  return (
+    <div>
+      <p data-testid="loading">{String(auth.isLoading)}</p>
+      <p data-testid="authenticated">{String(auth.isAuthenticated)}</p>
+      <p data-testid="email">{auth.user?.email ?? 'none'}</p>
+      <button onClick={() => auth.signup('a@example.com', 'password123')}>signup</button>
+      <button onClick={() => auth.login('a@example.com', 'password123')}>login</button>
+      <button onClick={() => auth.logout()}>logout</button>
+    </div>
+  )
+}
+
+describe('AuthContext', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('starts loading, then marks authenticated when the boot refresh succeeds', async () => {
+    mockedApi.refresh.mockResolvedValue('a-token')
+
+    render(
+      <AuthProvider>
+        <Probe />
+      </AuthProvider>,
+    )
+
+    expect(screen.getByTestId('loading').textContent).toBe('true')
+
+    await waitFor(() => expect(screen.getByTestId('loading').textContent).toBe('false'))
+    expect(screen.getByTestId('authenticated').textContent).toBe('true')
+    // Session restore doesn't know the user's email -- only that they're authenticated.
+    expect(screen.getByTestId('email').textContent).toBe('none')
+  })
+
+  it('marks unauthenticated when the boot refresh fails (no session / expired)', async () => {
+    mockedApi.refresh.mockRejectedValue(new api.ApiError(401, 'invalid_refresh_token', 'no session'))
+
+    render(
+      <AuthProvider>
+        <Probe />
+      </AuthProvider>,
+    )
+
+    await waitFor(() => expect(screen.getByTestId('loading').textContent).toBe('false'))
+    expect(screen.getByTestId('authenticated').textContent).toBe('false')
+  })
+
+  it('login sets the user and marks authenticated', async () => {
+    mockedApi.refresh.mockRejectedValue(new api.ApiError(401, 'invalid_refresh_token', 'no session'))
+    mockedApi.login.mockResolvedValue({
+      accessToken: 'tok',
+      user: { id: '1', email: 'a@example.com' },
+    })
+
+    const user = userEvent.setup()
+    render(
+      <AuthProvider>
+        <Probe />
+      </AuthProvider>,
+    )
+    await waitFor(() => expect(screen.getByTestId('loading').textContent).toBe('false'))
+
+    await act(() => user.click(screen.getByText('login')))
+
+    expect(screen.getByTestId('authenticated').textContent).toBe('true')
+    expect(screen.getByTestId('email').textContent).toBe('a@example.com')
+  })
+
+  it('logout clears authentication even when the server call fails', async () => {
+    mockedApi.refresh.mockResolvedValue('a-token')
+    mockedApi.logout.mockRejectedValue(new Error('network error'))
+
+    const user = userEvent.setup()
+    render(
+      <AuthProvider>
+        <Probe />
+      </AuthProvider>,
+    )
+    await waitFor(() => expect(screen.getByTestId('authenticated').textContent).toBe('true'))
+
+    await act(() => user.click(screen.getByText('logout')))
+
+    expect(screen.getByTestId('authenticated').textContent).toBe('false')
+  })
+})

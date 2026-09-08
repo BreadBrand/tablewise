@@ -35,10 +35,11 @@ Target: PostgreSQL, normalized to 3NF. Types are Postgres-flavored; adjust to ta
 |---|---|---|
 | ingredient_id | uuid, PK, FK → ingredients.id | one density row per ingredient, only present for ingredients that need cross-type (volume↔weight) merging |
 | grams_per_milliliter | numeric, not null | density factor: convert a volume quantity to base volume (ml) via `units.conversion_to_base`, multiply by this to get grams, then convert grams to the target weight unit via its own `conversion_to_base` |
+| preferred_unit_id | uuid, FK → units.id, nullable | the unit a cross-type merge should target instead of always collapsing to grams; set when a user resolves a unit conflict (or left null to keep the grams default) |
 
 This table is what allows "2 cups flour" and "240g flour" to merge into one grocery-list line despite being different `unit_type`s — without a row here for an ingredient, volume and weight quantities for it stay as separate line items (FR20's fallback), since there's no safe way to convert between them.
 
-**Seeding**: users should never be expected to know or enter a density value themselves. This table needs to ship pre-populated with common ingredients (flour, sugar, butter, milk, oil, etc.) alongside the starter recipe set — any ingredient without a seeded row simply falls back to FR20's separate-line behavior until a density is added for it.
+**Seeding**: users should never be expected to know or enter a density value themselves for common ingredients. This table ships pre-populated with common ingredients (flour, sugar, butter, milk, oil, etc.) alongside the starter recipe set. For anything not seeded, a user can supply a density themselves via a friendly "1 [volume unit] weighs ___ grams" prompt surfaced when their list has that FR20 split (see "Unit conflict resolution" in `api-contract.md`); the row this writes is global/shared (not per-user), same as the seeded rows, so it benefits every user from then on.
 
 ### ingredients
 | column | type | notes |
@@ -55,8 +56,15 @@ This table is what allows "2 cups flour" and "240g flour" to merge into one groc
 | instructions | text, not null | |
 | servings | integer, not null | |
 | source_type | text, not null | enum-like: 'starter' \| 'manual' \| 'imported' |
-| source_url | text, nullable | populated when source_type = 'imported' |
+| source_url | text, nullable | populated when source_type = 'imported' — where the recipe was fetched from, not the same thing as attribution (a cookbook has no URL at all) |
+| attribution_name | text, nullable | display credit for where the recipe originally came from — a cookbook title or a website/publisher name (FR7b) |
+| attribution_url | text, nullable | link to the source if one exists; null for physical cookbooks (FR7b) |
 | created_at | timestamptz, not null, default now() | |
+
+**`attribution_name` format by source kind** — it's free text, but keep it consistent within each kind when seeding starter recipes:
+- **Published cookbooks**: `"<Book Title> by <Author>"` — e.g. `"Sip & Feast: Family Favorite Recipes by Dan Pelosi"`
+- **Websites**: `"<Site/Publication Name>"`, or `"<Site Name> (<Author>)"` when the site itself credits a named author for the recipe — don't invent an author credit the source doesn't give
+- **Family recipes**: `"<Person's Name>'s recipe"` (or however that person is naturally credited) — there's no "author" in the publishing sense here, so don't force book-style phrasing onto it
 
 ### recipe_meal_types
 | column | type | notes |
@@ -102,17 +110,32 @@ This table is what allows "2 cups flour" and "240g flour" to merge into one groc
 | weekly_plan_id | uuid, FK → weekly_plans.id, not null, unique | one generated list per plan |
 | generated_at | timestamptz, not null, default now() | |
 
-### grocery_list_items
+### grocery_lists
 | column | type | notes |
 |---|---|---|
 | id | uuid, PK | |
-| grocery_list_id | uuid, FK → grocery_lists.id, not null | |
-| ingredient_id | uuid, FK → ingredients.id, nullable | null for manually-added items |
-| custom_name | text, nullable | used when ingredient_id is null (FR22) |
-| quantity | numeric, not null | |
-| unit_id | uuid, FK → units.id, nullable | nullable for manual items with no unit |
-| is_checked | boolean, not null, default false | |
-| is_manual | boolean, not null, default false | |
+| weekly_plan_id | uuid, FK → weekly_plans.id, not null, unique | one generated list per plan |
+| generated_at | timestamptz, not null, default now() | |
+| status | text, not null, default 'unresolved' | enum-like: 'unresolved' \| 'approved' — see FR20a–FR20d |
+| approved_at | timestamptz, nullable | set when the user approves the list (FR20d) |
+
+### ingredient_merge_decisions
+| column | type | notes |
+|---|---|---|
+| id | uuid, PK | |
+| user_id | uuid, FK → users.id, not null | decisions are per-user, not global |
+| ingredient_a_id | uuid, FK → ingredients.id, not null | |
+| ingredient_b_id | uuid, FK → ingredients.id, not null | |
+| decision | text, not null | enum-like: 'merge' \| 'separate' |
+| keep_ingredient_id | uuid, FK → ingredients.id, nullable | which of the pair's two names survives the merge (must equal ingredient_a_id or ingredient_b_id); required when decision = 'merge', unused for 'separate' |
+| created_at | timestamptz, not null, default now() | |
+| | | check (ingredient_a_id < ingredient_b_id) |
+| | | check (keep_ingredient_id is null or keep_ingredient_id in (ingredient_a_id, ingredient_b_id)) |
+| | | unique (user_id, ingredient_a_id, ingredient_b_id) |
+
+The check constraint enforces canonical ordering (ingredient_a_id < ingredient_b_id) at the database level, so a pair can never be stored twice in reverse even if application code has a bug. This is what makes FR20a–FR20d work: when grocery-list generation finds two distinct ingredients that look like the same real-world item (e.g. via a similarity check — Postgres's pg_trgm trigram similarity is a reasonable MVP approach), it first sorts the pair into (lower id, higher id) order and checks this table for an existing decision. A stored 'merge' or 'separate' decision is applied automatically and silently. Only pairs with no stored decision yet get flagged as ambiguous for the user to resolve — once resolved, the decision is saved here and never asked again for that pair.
+
+`keep_ingredient_id` lets the user pick which of the two ingredient *names* survives a merge (e.g. "olive oil" vs. "extra virgin olive oil") rather than the system arbitrarily keeping whichever has the lower uuid. It's remembered the same way `decision` is — set once, applied silently on every future list that contains this pair.
 
 ### refresh_tokens
 | column | type | notes |
@@ -144,6 +167,7 @@ This table is what allows "2 cups flour" and "240g flour" to merge into one groc
 - `weekly_plans` 1—1 `grocery_lists`
 - `grocery_lists` 1—N `grocery_list_items`
 - `users` 1—N `refresh_tokens`
+- `users` 1—N `ingredient_merge_decisions`
 
 ## Suggested indexes
 
@@ -154,9 +178,10 @@ To keep the grocery-list generation query (see the API contract's query-strategy
 - `recipe_meal_types(recipe_id)`
 - `refresh_tokens(user_id)`
 - `grocery_list_items(grocery_list_id)`
+- `ingredient_merge_decisions(user_id)`
 
 Most of these are foreign-key columns Postgres doesn't index automatically — worth adding explicitly rather than assuming the FK constraint alone covers it.
 
 ## Enforcing data isolation (NFR4)
 
-Every query against `recipes` (owned ones), `weekly_plans`, `plan_slots`, `grocery_lists`, and `grocery_list_items` must be scoped by the requesting user's id — either via an application-layer `WHERE user_id = :current_user` on every query, or via Postgres Row-Level Security policies keyed on `owner_user_id` / `user_id`. Worth deciding which approach before writing the first query, since retrofitting RLS onto an app already relying on app-layer filtering is extra work later.
+Every query against `recipes` (owned ones), `weekly_plans`, `plan_slots`, `grocery_lists`, `grocery_list_items`, and `ingredient_merge_decisions` must be scoped by the requesting user's id — either via an application-layer `WHERE user_id = :current_user` on every query, or via Postgres Row-Level Security policies keyed on `owner_user_id` / `user_id`. Worth deciding which approach before writing the first query, since retrofitting RLS onto an app already relying on app-layer filtering is extra work later.

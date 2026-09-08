@@ -1,0 +1,309 @@
+// Thin typed client over the Tablewise API (see docs/api-contract.md).
+// Access tokens are kept in memory only (never localStorage) -- the
+// httpOnly refresh cookie is what survives a page reload; AuthContext
+// restores the in-memory token on boot by calling refresh().
+
+const API_BASE = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080/api/v1'
+
+let accessToken: string | null = null
+
+export function setAccessToken(token: string | null) {
+  accessToken = token
+}
+
+export function getAccessToken() {
+  return accessToken
+}
+
+export class ApiError extends Error {
+  status: number
+  code: string
+
+  constructor(status: number, code: string, message: string) {
+    super(message)
+    this.status = status
+    this.code = code
+  }
+}
+
+interface ErrorBody {
+  error?: { code: string; message: string }
+}
+
+async function request<T>(path: string, options: RequestInit = {}, retry = true): Promise<T> {
+  const headers = new Headers(options.headers)
+  if (options.body) headers.set('Content-Type', 'application/json')
+  if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`)
+
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...options,
+    headers,
+    credentials: 'include',
+  })
+
+  if (res.status === 401 && retry && path !== '/auth/refresh') {
+    const refreshed = await refresh().catch(() => null)
+    if (refreshed) {
+      return request<T>(path, options, false)
+    }
+  }
+
+  if (!res.ok) {
+    let body: ErrorBody = {}
+    try {
+      body = await res.json()
+    } catch {
+      // non-JSON error body; fall through with generic message
+    }
+    throw new ApiError(
+      res.status,
+      body.error?.code ?? 'unknown_error',
+      body.error?.message ?? `Request failed with status ${res.status}`,
+    )
+  }
+
+  if (res.status === 204) return undefined as T
+  return res.json() as Promise<T>
+}
+
+export interface User {
+  id: string
+  email: string
+}
+
+export interface AuthResult {
+  accessToken: string
+  user: User
+}
+
+export function signup(email: string, password: string) {
+  return request<AuthResult>('/auth/signup', {
+    method: 'POST',
+    body: JSON.stringify({ email, password }),
+  })
+}
+
+export function login(email: string, password: string) {
+  return request<AuthResult>('/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ email, password }),
+  })
+}
+
+export async function refresh(): Promise<string> {
+  const { accessToken: token } = await request<{ accessToken: string }>('/auth/refresh', {
+    method: 'POST',
+  })
+  setAccessToken(token)
+  return token
+}
+
+export function logout() {
+  return request<void>('/auth/logout', { method: 'POST' })
+}
+
+export interface Ingredient {
+  ingredientId?: string
+  ingredientName: string
+  quantity: number
+  unit: string
+}
+
+export interface Recipe {
+  id: string
+  title: string
+  instructions: string
+  servings: number
+  sourceType: 'starter' | 'manual' | 'imported'
+  sourceUrl: string | null
+  attributionName: string | null
+  attributionUrl: string | null
+  mealTypes: string[]
+  ingredients: Ingredient[]
+}
+
+export interface RecipeInput {
+  title: string
+  instructions: string
+  servings: number
+  mealTypes: string[]
+  ingredients: Ingredient[]
+  attributionName?: string | null
+  attributionUrl?: string | null
+}
+
+export function listRecipes(params: { mealType?: string; search?: string } = {}) {
+  const query = new URLSearchParams()
+  if (params.mealType) query.set('mealType', params.mealType)
+  if (params.search) query.set('search', params.search)
+  const qs = query.toString()
+  return request<Recipe[]>(`/recipes${qs ? `?${qs}` : ''}`)
+}
+
+export function getRecipe(id: string) {
+  return request<Recipe>(`/recipes/${id}`)
+}
+
+export function createRecipe(input: RecipeInput) {
+  return request<Recipe>('/recipes', { method: 'POST', body: JSON.stringify(input) })
+}
+
+export function updateRecipe(id: string, input: RecipeInput) {
+  return request<Recipe>(`/recipes/${id}`, { method: 'PUT', body: JSON.stringify(input) })
+}
+
+export function deleteRecipe(id: string) {
+  return request<void>(`/recipes/${id}`, { method: 'DELETE' })
+}
+
+export interface IngredientMatch {
+  id: string
+  name: string
+}
+
+export function searchIngredients(query: string) {
+  if (!query.trim()) return Promise.resolve<IngredientMatch[]>([])
+  return request<IngredientMatch[]>(`/ingredients/search?query=${encodeURIComponent(query)}`)
+}
+
+export interface PlanSlot {
+  id: string
+  dayOfWeek: number
+  mealType: string
+  slotOrder: number
+  recipe: { id: string; title: string }
+  servingsMultiplier: number
+}
+
+export interface WeeklyPlan {
+  id: string
+  weekStartDate: string
+  slots: PlanSlot[]
+}
+
+export interface WeeklyPlanSummary {
+  id: string
+  weekStartDate: string
+}
+
+export function getWeekPlan(weekStart: string) {
+  return request<WeeklyPlan>(`/plans?weekStart=${weekStart}`)
+}
+
+export function listWeeks() {
+  return request<WeeklyPlanSummary[]>('/plans')
+}
+
+export interface AddSlotInput {
+  dayOfWeek: number
+  mealType: string
+  slotOrder: number
+  recipeId: string
+  servingsMultiplier: number
+}
+
+export function addSlot(planId: string, input: AddSlotInput) {
+  return request<PlanSlot>(`/plans/${planId}/slots`, { method: 'POST', body: JSON.stringify(input) })
+}
+
+export function updateSlotServings(planId: string, slotId: string, servingsMultiplier: number) {
+  return request<PlanSlot>(`/plans/${planId}/slots/${slotId}`, {
+    method: 'PUT',
+    body: JSON.stringify({ servingsMultiplier }),
+  })
+}
+
+export function removeSlot(planId: string, slotId: string) {
+  return request<void>(`/plans/${planId}/slots/${slotId}`, { method: 'DELETE' })
+}
+
+export interface GroceryListItem {
+  id: string
+  ingredientName: string
+  quantity: number
+  unit: string
+  isChecked: boolean
+  isManual: boolean
+}
+
+export interface GroceryList {
+  id: string
+  generatedAt: string
+  status: 'unresolved' | 'approved'
+  approvedAt: string | null
+  items: GroceryListItem[]
+}
+
+export interface AmbiguousPair {
+  id: string
+  ingredientA: { id: string; name: string }
+  ingredientB: { id: string; name: string }
+}
+
+export function generateGroceryList(planId: string) {
+  return request<GroceryList>(`/plans/${planId}/grocery-list`, { method: 'POST' })
+}
+
+export function getGroceryList(planId: string) {
+  return request<GroceryList>(`/plans/${planId}/grocery-list`)
+}
+
+export function listAmbiguities(listId: string) {
+  return request<AmbiguousPair[]>(`/grocery-lists/${listId}/ambiguities`)
+}
+
+export function resolveAmbiguity(
+  listId: string,
+  pairId: string,
+  decision: 'merge' | 'separate',
+  keepIngredientId?: string,
+) {
+  return request<void>(`/grocery-lists/${listId}/ambiguities/${encodeURIComponent(pairId)}/resolve`, {
+    method: 'POST',
+    body: JSON.stringify({ decision, keepIngredientId }),
+  })
+}
+
+export interface UnitConflict {
+  ingredientId: string
+  ingredientName: string
+}
+
+export function listUnitConflicts(listId: string) {
+  return request<UnitConflict[]>(`/grocery-lists/${listId}/unit-conflicts`)
+}
+
+export function resolveUnitConflict(
+  listId: string,
+  ingredientId: string,
+  referenceUnit: string,
+  referenceGrams: number,
+  preferredUnit: string,
+) {
+  return request<void>(`/grocery-lists/${listId}/unit-conflicts/${encodeURIComponent(ingredientId)}/resolve`, {
+    method: 'POST',
+    body: JSON.stringify({ referenceUnit, referenceGrams, preferredUnit }),
+  })
+}
+
+export function approveGroceryList(listId: string) {
+  return request<GroceryList>(`/grocery-lists/${listId}/approve`, { method: 'POST' })
+}
+
+export function setGroceryItemChecked(itemId: string, isChecked: boolean) {
+  return request<GroceryListItem>(`/grocery-list-items/${itemId}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ isChecked }),
+  })
+}
+
+export function addManualGroceryItem(listId: string, customName: string, quantity: number, unit: string) {
+  return request<GroceryListItem>(`/grocery-lists/${listId}/items`, {
+    method: 'POST',
+    body: JSON.stringify({ customName, quantity, unit }),
+  })
+}
+
+export function removeGroceryItem(itemId: string) {
+  return request<void>(`/grocery-list-items/${itemId}`, { method: 'DELETE' })
+}

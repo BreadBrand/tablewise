@@ -67,6 +67,8 @@ func TestCreateHandler_ValidBodyReturns201(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("decoding response: %v", err)
 	}
+	cleanupRecipe(t, testPool(t), uuid.MustParse(resp.ID))
+
 	if resp.Title != "Pancakes" {
 		t.Errorf("Title = %q, want %q", resp.Title, "Pancakes")
 	}
@@ -127,7 +129,7 @@ func TestListHandler_FiltersByMealTypeQueryParam(t *testing.T) {
 	handler, svc, userID := newTestHandler(t)
 	pool := testPool(t)
 	breakfast := createTestRecipe(t, pool, svc, userID, []string{"breakfast"})
-	createTestRecipe(t, pool, svc, userID, []string{"dinner"})
+	dinner := createTestRecipe(t, pool, svc, userID, []string{"dinner"})
 
 	req := withUser(httptest.NewRequest(http.MethodGet, "/api/v1/recipes?mealType=breakfast", nil), userID)
 	rec := httptest.NewRecorder()
@@ -138,8 +140,23 @@ func TestListHandler_FiltersByMealTypeQueryParam(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("decoding response: %v", err)
 	}
-	if len(resp) != 1 || resp[0].ID != breakfast.ID.String() {
-		t.Errorf("List(mealType=breakfast) = %+v, want just the breakfast recipe", resp)
+
+	// The shared dev/test DB also has real starter recipes tagged
+	// breakfast, so assert membership rather than an exact count.
+	var foundBreakfast, foundDinner bool
+	for _, r := range resp {
+		if r.ID == breakfast.ID.String() {
+			foundBreakfast = true
+		}
+		if r.ID == dinner.ID.String() {
+			foundDinner = true
+		}
+	}
+	if !foundBreakfast {
+		t.Error("List(mealType=breakfast) missing the breakfast recipe")
+	}
+	if foundDinner {
+		t.Error("List(mealType=breakfast) should not include the dinner recipe")
 	}
 }
 

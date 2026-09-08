@@ -1,0 +1,116 @@
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it, vi } from 'vitest'
+import { PlanSlotCell } from './PlanSlotCell'
+import { RECIPE_DRAG_MIME } from './RecipePicker'
+import type { PlanSlot } from '../lib/api'
+
+function slot(overrides: Partial<PlanSlot> = {}): PlanSlot {
+  return {
+    id: 's1',
+    dayOfWeek: 1,
+    mealType: 'breakfast',
+    slotOrder: 0,
+    recipe: { id: 'r1', title: 'Oatmeal' },
+    servingsMultiplier: 1,
+    ...overrides,
+  }
+}
+
+// jsdom doesn't implement real HTML5 drag-and-drop, but React's onDrop
+// handler runs off a plain synthetic event with a dataTransfer object, so a
+// dispatched 'drop' DOM event carrying one exercises the real handler code.
+function dispatchDrop(el: Element, recipeId: string) {
+  const dataTransfer = {
+    getData: (type: string) => (type === RECIPE_DRAG_MIME ? recipeId : ''),
+    types: [RECIPE_DRAG_MIME],
+  }
+  const event = new Event('drop', { bubbles: true, cancelable: true }) as unknown as DragEvent
+  Object.defineProperty(event, 'dataTransfer', { value: dataTransfer })
+  el.dispatchEvent(event)
+}
+
+describe('PlanSlotCell', () => {
+  it('renders each assigned slot with its recipe title', () => {
+    render(
+      <PlanSlotCell
+        slots={[slot(), slot({ id: 's2', recipe: { id: 'r2', title: 'Toast' } })]}
+        onAssign={vi.fn()}
+        onUpdateServings={vi.fn()}
+        onRemove={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByText('Oatmeal')).toBeInTheDocument()
+    expect(screen.getByText('Toast')).toBeInTheDocument()
+  })
+
+  it('calls onAssign with the dropped recipe id', () => {
+    const onAssign = vi.fn()
+    const { container } = render(
+      <PlanSlotCell slots={[]} onAssign={onAssign} onUpdateServings={vi.fn()} onRemove={vi.fn()} />,
+    )
+
+    dispatchDrop(container.firstChild as Element, 'r5')
+
+    expect(onAssign).toHaveBeenCalledWith('r5')
+  })
+
+  it('commits the new multiplier on blur, not on every keystroke', async () => {
+    const onUpdateServings = vi.fn()
+    const user = userEvent.setup()
+    render(
+      <PlanSlotCell slots={[slot()]} onAssign={vi.fn()} onUpdateServings={onUpdateServings} onRemove={vi.fn()} />,
+    )
+
+    const input = screen.getByLabelText('Servings multiplier for Oatmeal')
+    await user.clear(input)
+    await user.type(input, '3')
+    expect(onUpdateServings).not.toHaveBeenCalled()
+
+    await user.tab()
+    expect(onUpdateServings).toHaveBeenCalledWith('s1', 3)
+  })
+
+  it('reverts to the last known value on blur if left invalid (e.g. empty)', async () => {
+    const onUpdateServings = vi.fn()
+    const user = userEvent.setup()
+    render(
+      <PlanSlotCell slots={[slot()]} onAssign={vi.fn()} onUpdateServings={onUpdateServings} onRemove={vi.fn()} />,
+    )
+
+    const input = screen.getByLabelText('Servings multiplier for Oatmeal')
+    await user.clear(input)
+    await user.tab()
+
+    expect(onUpdateServings).not.toHaveBeenCalled()
+    expect(input).toHaveValue(1)
+  })
+
+  it('calls onRemove when the remove button is clicked', async () => {
+    const onRemove = vi.fn()
+    const user = userEvent.setup()
+    render(<PlanSlotCell slots={[slot()]} onAssign={vi.fn()} onUpdateServings={vi.fn()} onRemove={onRemove} />)
+
+    await user.click(screen.getByLabelText('Remove Oatmeal'))
+
+    expect(onRemove).toHaveBeenCalledWith('s1')
+  })
+
+  it('supports rendering multiple slots (FR14: multiple snack assignments per day)', () => {
+    render(
+      <PlanSlotCell
+        slots={[
+          slot({ id: 's1', mealType: 'snack', recipe: { id: 'r1', title: 'Chips' } }),
+          slot({ id: 's2', mealType: 'snack', recipe: { id: 'r2', title: 'Fruit' } }),
+        ]}
+        onAssign={vi.fn()}
+        onUpdateServings={vi.fn()}
+        onRemove={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByText('Chips')).toBeInTheDocument()
+    expect(screen.getByText('Fruit')).toBeInTheDocument()
+  })
+})

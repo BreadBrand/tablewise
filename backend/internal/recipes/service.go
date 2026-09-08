@@ -29,14 +29,16 @@ var validMealTypes = map[string]bool{
 }
 
 type Recipe struct {
-	ID           uuid.UUID
-	Title        string
-	Instructions string
-	Servings     int
-	SourceType   string
-	SourceURL    *string
-	MealTypes    []string
-	Ingredients  []RecipeIngredient
+	ID              uuid.UUID
+	Title           string
+	Instructions    string
+	Servings        int
+	SourceType      string
+	SourceURL       *string
+	AttributionName *string
+	AttributionURL  *string
+	MealTypes       []string
+	Ingredients     []RecipeIngredient
 }
 
 type RecipeIngredient struct {
@@ -53,11 +55,13 @@ type IngredientInput struct {
 }
 
 type CreateInput struct {
-	Title        string
-	Instructions string
-	Servings     int
-	MealTypes    []string
-	Ingredients  []IngredientInput
+	Title           string
+	Instructions    string
+	Servings        int
+	MealTypes       []string
+	Ingredients     []IngredientInput
+	AttributionName *string
+	AttributionURL  *string
 }
 
 type Service struct {
@@ -108,6 +112,18 @@ func validateRecipeInput(title, instructions string, servings int, mealTypes []s
 }
 
 func (s *Service) Create(ctx context.Context, ownerUserID uuid.UUID, input CreateInput) (Recipe, error) {
+	return s.create(ctx, &ownerUserID, "manual", input)
+}
+
+// CreateStarter creates an ownerless, shared recipe (owner_user_id NULL,
+// source_type 'starter') visible to every user — used for seeding the
+// starter recipe set (FR6), never reachable through the authenticated
+// recipe-creation endpoints.
+func (s *Service) CreateStarter(ctx context.Context, input CreateInput) (Recipe, error) {
+	return s.create(ctx, nil, "starter", input)
+}
+
+func (s *Service) create(ctx context.Context, ownerUserID *uuid.UUID, sourceType string, input CreateInput) (Recipe, error) {
 	if err := validateRecipeInput(input.Title, input.Instructions, input.Servings, input.MealTypes, input.Ingredients); err != nil {
 		return Recipe{}, err
 	}
@@ -120,11 +136,11 @@ func (s *Service) Create(ctx context.Context, ownerUserID uuid.UUID, input Creat
 
 	var recipe Recipe
 	err = tx.QueryRow(ctx,
-		`INSERT INTO recipes (owner_user_id, title, instructions, servings, source_type)
-		 VALUES ($1, $2, $3, $4, 'manual')
-		 RETURNING id, title, instructions, servings, source_type, source_url`,
-		ownerUserID, input.Title, input.Instructions, input.Servings,
-	).Scan(&recipe.ID, &recipe.Title, &recipe.Instructions, &recipe.Servings, &recipe.SourceType, &recipe.SourceURL)
+		`INSERT INTO recipes (owner_user_id, title, instructions, servings, source_type, attribution_name, attribution_url)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7)
+		 RETURNING id, title, instructions, servings, source_type, source_url, attribution_name, attribution_url`,
+		ownerUserID, input.Title, input.Instructions, input.Servings, sourceType, input.AttributionName, input.AttributionURL,
+	).Scan(&recipe.ID, &recipe.Title, &recipe.Instructions, &recipe.Servings, &recipe.SourceType, &recipe.SourceURL, &recipe.AttributionName, &recipe.AttributionURL)
 	if err != nil {
 		return Recipe{}, err
 	}
@@ -147,13 +163,22 @@ func (s *Service) Create(ctx context.Context, ownerUserID uuid.UUID, input Creat
 	return recipe, nil
 }
 
+// ListFilter narrows List's results. Both fields are optional; the zero
+// value (empty strings) applies no filtering.
+type ListFilter struct {
+	MealType string
+	Search   string
+}
+
 // List returns recipes visible to userID: their own plus the shared starter
-// set, optionally filtered to a single meal type. Ingredients are fetched in
-// one follow-up query keyed on the resulting recipe ids rather than per
-// recipe, avoiding an N+1 pattern for a library of any size.
-func (s *Service) List(ctx context.Context, userID uuid.UUID, mealType string) ([]Recipe, error) {
+// set, optionally filtered to a single meal type and/or a case-insensitive
+// title substring. Ingredients are fetched in one follow-up query keyed on
+// the resulting recipe ids rather than per recipe, avoiding an N+1 pattern
+// for a library of any size.
+func (s *Service) List(ctx context.Context, userID uuid.UUID, filter ListFilter) ([]Recipe, error) {
 	rows, err := s.pool.Query(ctx,
 		`SELECT r.id, r.title, r.instructions, r.servings, r.source_type, r.source_url,
+		        r.attribution_name, r.attribution_url,
 		        COALESCE(array_agg(DISTINCT mt.meal_type) FILTER (WHERE mt.meal_type IS NOT NULL), '{}')
 		 FROM recipes r
 		 LEFT JOIN recipe_meal_types mt ON mt.recipe_id = r.id
@@ -162,9 +187,10 @@ func (s *Service) List(ctx context.Context, userID uuid.UUID, mealType string) (
 		         SELECT 1 FROM recipe_meal_types mt2
 		         WHERE mt2.recipe_id = r.id AND mt2.meal_type = $2
 		       ))
+		   AND ($3 = '' OR r.title ILIKE '%' || $3 || '%')
 		 GROUP BY r.id
 		 ORDER BY r.created_at DESC`,
-		userID, mealType,
+		userID, filter.MealType, filter.Search,
 	)
 	if err != nil {
 		return nil, err
@@ -174,7 +200,7 @@ func (s *Service) List(ctx context.Context, userID uuid.UUID, mealType string) (
 	var recipeList []Recipe
 	for rows.Next() {
 		var r Recipe
-		if err := rows.Scan(&r.ID, &r.Title, &r.Instructions, &r.Servings, &r.SourceType, &r.SourceURL, &r.MealTypes); err != nil {
+		if err := rows.Scan(&r.ID, &r.Title, &r.Instructions, &r.Servings, &r.SourceType, &r.SourceURL, &r.AttributionName, &r.AttributionURL, &r.MealTypes); err != nil {
 			return nil, err
 		}
 		recipeList = append(recipeList, r)
@@ -200,13 +226,14 @@ func (s *Service) Get(ctx context.Context, userID, recipeID uuid.UUID) (Recipe, 
 	var r Recipe
 	err := s.pool.QueryRow(ctx,
 		`SELECT r.id, r.title, r.instructions, r.servings, r.source_type, r.source_url,
+		        r.attribution_name, r.attribution_url,
 		        COALESCE(array_agg(DISTINCT mt.meal_type) FILTER (WHERE mt.meal_type IS NOT NULL), '{}')
 		 FROM recipes r
 		 LEFT JOIN recipe_meal_types mt ON mt.recipe_id = r.id
 		 WHERE r.id = $1 AND (r.owner_user_id = $2 OR r.source_type = 'starter')
 		 GROUP BY r.id`,
 		recipeID, userID,
-	).Scan(&r.ID, &r.Title, &r.Instructions, &r.Servings, &r.SourceType, &r.SourceURL, &r.MealTypes)
+	).Scan(&r.ID, &r.Title, &r.Instructions, &r.Servings, &r.SourceType, &r.SourceURL, &r.AttributionName, &r.AttributionURL, &r.MealTypes)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return Recipe{}, ErrNotFound
@@ -244,11 +271,12 @@ func (s *Service) Update(ctx context.Context, userID, recipeID uuid.UUID, input 
 
 	var recipe Recipe
 	err = tx.QueryRow(ctx,
-		`UPDATE recipes SET title = $1, instructions = $2, servings = $3
-		 WHERE id = $4
-		 RETURNING id, title, instructions, servings, source_type, source_url`,
-		input.Title, input.Instructions, input.Servings, recipeID,
-	).Scan(&recipe.ID, &recipe.Title, &recipe.Instructions, &recipe.Servings, &recipe.SourceType, &recipe.SourceURL)
+		`UPDATE recipes SET title = $1, instructions = $2, servings = $3,
+		        attribution_name = $4, attribution_url = $5
+		 WHERE id = $6
+		 RETURNING id, title, instructions, servings, source_type, source_url, attribution_name, attribution_url`,
+		input.Title, input.Instructions, input.Servings, input.AttributionName, input.AttributionURL, recipeID,
+	).Scan(&recipe.ID, &recipe.Title, &recipe.Instructions, &recipe.Servings, &recipe.SourceType, &recipe.SourceURL, &recipe.AttributionName, &recipe.AttributionURL)
 	if err != nil {
 		return Recipe{}, err
 	}
@@ -310,6 +338,41 @@ func (s *Service) checkOwnership(ctx context.Context, tx pgx.Tx, userID, recipeI
 		return ErrForbidden
 	}
 	return nil
+}
+
+type IngredientMatch struct {
+	ID   uuid.UUID
+	Name string
+}
+
+// SearchIngredients backs FR7a's "did you mean X?" suggestion: a
+// case-insensitive substring match against existing ingredient names, so a
+// user typing "flour" is offered "all-purpose flour" etc. to reuse rather
+// than creating a near-duplicate. An empty query returns no results rather
+// than the entire ingredients table.
+func (s *Service) SearchIngredients(ctx context.Context, query string) ([]IngredientMatch, error) {
+	if query == "" {
+		return []IngredientMatch{}, nil
+	}
+
+	rows, err := s.pool.Query(ctx,
+		`SELECT id, name FROM ingredients WHERE name ILIKE '%' || $1 || '%' ORDER BY name LIMIT 10`,
+		query,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	results := []IngredientMatch{}
+	for rows.Next() {
+		var m IngredientMatch
+		if err := rows.Scan(&m.ID, &m.Name); err != nil {
+			return nil, err
+		}
+		results = append(results, m)
+	}
+	return results, rows.Err()
 }
 
 func recipeIDs(recipes []Recipe) []uuid.UUID {

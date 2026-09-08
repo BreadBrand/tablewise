@@ -57,7 +57,7 @@ func TestList_ReturnsOwnRecipesAndStarterRecipesButNotOtherUsers(t *testing.T) {
 	starter := createStarterRecipe(t, pool, "lunch")
 	other := createTestRecipe(t, pool, svc, userB, []string{"lunch"})
 
-	recipes, err := svc.List(context.Background(), userA, "")
+	recipes, err := svc.List(context.Background(), userA, ListFilter{})
 	if err != nil {
 		t.Fatalf("List returned error: %v", err)
 	}
@@ -82,7 +82,7 @@ func TestList_FiltersByMealType(t *testing.T) {
 	breakfast := createTestRecipe(t, pool, svc, userA, []string{"breakfast"})
 	dinner := createTestRecipe(t, pool, svc, userA, []string{"dinner"})
 
-	recipes, err := svc.List(context.Background(), userA, "breakfast")
+	recipes, err := svc.List(context.Background(), userA, ListFilter{MealType: "breakfast"})
 	if err != nil {
 		t.Fatalf("List returned error: %v", err)
 	}
@@ -102,7 +102,7 @@ func TestList_IncludesIngredientsPerRecipe(t *testing.T) {
 	userA := createTestUser(t, pool)
 	recipe := createTestRecipe(t, pool, svc, userA, []string{"lunch"})
 
-	recipes, err := svc.List(context.Background(), userA, "")
+	recipes, err := svc.List(context.Background(), userA, ListFilter{})
 	if err != nil {
 		t.Fatalf("List returned error: %v", err)
 	}

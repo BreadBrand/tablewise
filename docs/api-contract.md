@@ -7,7 +7,7 @@ REST over JSON. Base path: `/api/v1`. Access token sent as `Authorization: Beare
 - All authenticated endpoints require a valid access token unless noted otherwise.
 - Error responses: `{ "error": { "code": string, "message": string } }` with an appropriate HTTP status (400 validation, 401 unauthenticated, 403 forbidden, 404 not found, 409 conflict).
 - Timestamps are ISO 8601. IDs are UUIDs.
-- Every endpoint below that touches `recipes`, `weekly_plans`, `plan_slots`, `grocery_lists`, or `grocery_list_items` is scoped server-side to the requesting user (NFR4) — request bodies never include a user id, it's always taken from the access token.
+- Every endpoint below that touches `recipes`, `weekly_plans`, `plan_slots`, `grocery_lists`, `grocery_list_items`, or `ingredient_merge_decisions` is scoped server-side to the requesting user (NFR4) — request bodies never include a user id, it's always taken from the access token.
 
 ## Auth
 
@@ -26,7 +26,7 @@ REST over JSON. Base path: `/api/v1`. Access token sent as `Authorization: Beare
 | GET | /recipes?mealType=&search= | — | `200` `[Recipe]` — returns recipes where `owner_user_id = current_user OR source_type = 'starter'`, filtered by `mealType` against `recipe_meal_types` if provided | FR6, FR11, FR13a |
 | GET | /recipes/:id | — | `200` `Recipe` (full detail incl. ingredients) | FR6 |
 | GET | /ingredients/search?query= | — | `200` `[{ id, name }]` — matches for the "did you mean X?" prompt during ingredient entry | FR7a |
-| POST | /recipes | `{ title, instructions, servings, mealTypes: string[], ingredients: [{ ingredientId?, ingredientName, quantity, unit }] }` | `201` `Recipe` — if `ingredientId` is present (user confirmed a suggestion), reuse that ingredient; otherwise create a new `ingredients` row from `ingredientName` | FR7, FR7a |
+| POST | /recipes | `{ title, instructions, servings, mealTypes: string[], ingredients: [{ ingredientId?, ingredientName, quantity, unit }], attributionName?, attributionUrl? }` | `201` `Recipe` — if `ingredientId` is present (user confirmed a suggestion), reuse that ingredient; otherwise create a new `ingredients` row from `ingredientName` | FR7, FR7a, FR7b |
 | PUT | /recipes/:id | same shape as POST | `200` `Recipe` — 403 if the recipe isn't owned by the caller (starter recipes are read-only) | FR8 |
 | DELETE | /recipes/:id | — | `204` — 403 if not owned by caller | FR8 |
 | POST | /recipes/import | `{ url }` | `201` `Recipe` (source_type = 'imported') or `422` `{ error }` if no parseable schema.org Recipe JSON-LD is found | FR9, FR10 |
@@ -40,6 +40,8 @@ REST over JSON. Base path: `/api/v1`. Access token sent as `Authorization: Beare
   "servings": 4,
   "sourceType": "starter | manual | imported",
   "sourceUrl": "string | null",
+  "attributionName": "string | null",
+  "attributionUrl": "string | null",
   "mealTypes": ["breakfast", "snack"],
   "ingredients": [
     { "ingredientName": "flour", "quantity": 2, "unit": "cup" }
@@ -79,17 +81,43 @@ REST over JSON. Base path: `/api/v1`. Access token sent as `Authorization: Beare
 
 | Method | Path | Request body | Response | Covers |
 |---|---|---|---|---|
-| POST | /plans/:id/grocery-list | — | `201` `GroceryList` — (re)generates from the plan's current slots, merging into any existing list per the rules below rather than replacing it wholesale | FR18, FR19, FR20 |
+| POST | /plans/:id/grocery-list | — | `201` `GroceryList` — (re)generates from the plan's current slots, auto-merging only exact ingredient+unit matches, then merging into any existing list per the rules below rather than replacing it wholesale. Response includes any newly-flagged ambiguous pairs | FR18, FR19, FR20 |
 | GET | /plans/:id/grocery-list | — | `200` `GroceryList` — 404 if not yet generated | FR18 |
+| GET | /grocery-lists/:id/ambiguities | — | `200` `[AmbiguousPair]` — pairs of distinct ingredients on this list flagged as possibly-the-same, with no stored decision yet for this user | FR20a |
+| POST | /grocery-lists/:id/ambiguities/:pairId/resolve | `{ decision: "merge" \| "separate", keepIngredientId?: uuid }` | `204` — writes a row to `ingredient_merge_decisions` for this user/pair; `keepIngredientId` is required when `decision = "merge"` and must be one of the pair's two ingredient ids (which name survives); the list's items are recombined accordingly | FR20b, FR20c |
+| GET | /grocery-lists/:id/unit-conflicts | — | `200` `[UnitConflict]` — ingredients on this list currently split across a volume line and a weight line because no density is on file to merge them | FR20 (gap) |
+| POST | /grocery-lists/:id/unit-conflicts/:ingredientId/resolve | `{ referenceUnit: string, referenceGrams: number, preferredUnit: string }` | `204` — a friendly density entry ("1 `referenceUnit` weighs `referenceGrams` grams"); `referenceUnit` must name a volume unit, `preferredUnit` a volume or weight unit (matched by name/abbreviation, same lookup as the manual-item form). Computes `grams_per_milliliter` and upserts `ingredient_densities` globally (shared across users, like seeded data), then immediately recombines this list's split lines for that ingredient into `preferredUnit` | FR20 (gap) |
+| POST | /grocery-lists/:id/approve | — | `200` `GroceryList` — sets `status = 'approved'`, `approved_at = now()`; `409` if unresolved ambiguous pairs remain | FR20d |
 | PATCH | /grocery-list-items/:id | `{ isChecked }` | `200` `GroceryListItem` | FR21 |
 | POST | /grocery-lists/:id/items | `{ customName, quantity, unit }` | `201` `GroceryListItem` (is_manual = true) | FR22 |
 | DELETE | /grocery-list-items/:id | — | `204` | FR22 (removing a manually-added item) |
+
+**Implementation note for the resolve endpoint:** before inserting into `ingredient_merge_decisions`, the server must sort the pair so the lower UUID is `ingredient_a_id` and the higher is `ingredient_b_id`, matching the table's `check (ingredient_a_id < ingredient_b_id)` constraint. If the insert is attempted with the pair in the wrong order, Postgres rejects it outright rather than silently reordering — so the sort has to happen in application code before the write, not be treated as something the database handles for you.
+
+`AmbiguousPair` shape:
+```json
+{
+  "id": "uuid",
+  "ingredientA": { "id": "uuid", "name": "olive oil" },
+  "ingredientB": { "id": "uuid", "name": "extra virgin olive oil" }
+}
+```
+
+`UnitConflict` shape:
+```json
+{
+  "ingredientId": "uuid",
+  "ingredientName": "milk"
+}
+```
 
 `GroceryList` shape (response):
 ```json
 {
   "id": "uuid",
   "generatedAt": "2026-09-06T12:00:00Z",
+  "status": "unresolved | approved",
+  "approvedAt": "2026-09-06T12:00:00Z | null",
   "items": [
     {
       "id": "uuid",
@@ -100,8 +128,7 @@ REST over JSON. Base path: `/api/v1`. Access token sent as `Authorization: Beare
       "isManual": false
     }
   ]
-}
-```
+}```
 
 ## Grocery list generation: query strategy
 
@@ -119,7 +146,29 @@ LEFT JOIN ingredient_densities idens ON idens.ingredient_id = ri.ingredient_id
 WHERE ps.weekly_plan_id = :planId
 ```
 
-One round-trip regardless of how many slots/recipes are in the plan. Group the returned rows by `ingredient_id`, convert quantities to a common base unit (via `conversion_to_base`, and via `grams_per_milliliter` for cross-type merges), sum, and only then apply the regenerate-merge rules above against existing `grocery_list_items` rows.
+One round-trip regardless of how many slots/recipes are in the plan. Group the returned rows by `ingredient_id` (exact match only — this is the automatic merge, per FR19), convert quantities to a common base unit (via `conversion_to_base`, and via `grams_per_milliliter` for cross-type merges), sum, and only then apply the regenerate-merge rules below against existing `grocery_list_items` rows.
+
+## Ambiguity detection
+
+After the exact-match aggregation above produces the list's distinct ingredients, run a separate pass to catch likely-duplicate ingredients that *aren't* exact matches (e.g. "olive oil" vs. "extra virgin olive oil") — a name-similarity check (Postgres `pg_trgm` trigram similarity is a reasonable MVP approach) over the list's distinct ingredient names. For each candidate pair:
+
+- Check `ingredient_merge_decisions` for an existing decision for this user and pair (sorted into (lower id, higher id) order to match the table's constraint before checking).
+- If a decision exists, apply it silently — 'merge' recombines the two items' quantities into one line (converting units the same way exact matches do); 'separate' leaves them as-is and the pair is never surfaced again.
+- If no decision exists yet, leave the items separate on the list but include the pair in the ambiguities response (`GET /grocery-lists/:id/ambiguities`) for the user to resolve.
+
+This runs on every generate/regenerate, not just the first — new ingredients introduced by a plan edit get checked against existing merge decisions too, so a user who already said "yes, merge these" for a pair won't be asked again just because the plan changed.
+
+**Choosing which name survives a merge:** unlike a stored 'separate' decision (nothing to combine), a 'merge' decision has to pick one of the two ingredient identities to keep going forward — `keepIngredientId` on the resolve request is that choice, stored on the decision row and reused silently on every future list containing the pair, the same way the decision itself is.
+
+## Unit conflict resolution (the other half of FR20)
+
+Ambiguity detection (above) catches two *distinct* ingredients that are probably the same thing. It doesn't catch the other FR20 case: *one* ingredient whose plan-derived lines split across a volume unit and a weight unit with no `ingredient_densities` row to convert between them (aggregateLines' separate-line fallback). Those lines sit on the list looking like two unrelated items with no ambiguity to resolve — until the user is offered a way to teach the app that ingredient's density.
+
+`GET /grocery-lists/:id/unit-conflicts` surfaces exactly this: ingredients currently split across a volume line and a weight line on this list. The resolution (`POST .../unit-conflicts/:ingredientId/resolve`) asks for a density in the most approachable form available — "1 [volume unit] weighs [x] grams" — rather than a raw grams-per-milliliter figure, since no user should be expected to know or estimate that number directly. The server converts that into `grams_per_milliliter` and stores it (plus the chosen `preferredUnit`) in `ingredient_densities`, globally rather than per-user, matching the app's existing pattern of shared/seeded reference data — one user teaching the app "a cup of milk is about 240g" benefits every user's future lists, the same way a seeded density does. The current list's split lines for that ingredient are then immediately recombined into the chosen unit.
+
+## Grocery list approval
+
+A list starts `status = 'unresolved'`. It can only move to `'approved'` (via `POST /grocery-lists/:id/approve`) once `GET .../ambiguities` returns empty for that list — i.e. every flagged pair has been explicitly resolved as merge or separate. Editing the underlying plan and regenerating resets nothing by itself, but if regeneration introduces a *new* ambiguous pair with no stored decision, an already-approved list's status should revert to `'unresolved'` until that new pair is resolved too.
 
 ## Grocery list regeneration: merge strategy
 

@@ -10,7 +10,9 @@ import (
 	"tablewise/backend/internal/auth"
 	"tablewise/backend/internal/config"
 	"tablewise/backend/internal/db"
+	"tablewise/backend/internal/grocery"
 	"tablewise/backend/internal/httpapi"
+	"tablewise/backend/internal/plans"
 	"tablewise/backend/internal/recipes"
 )
 
@@ -30,12 +32,18 @@ func main() {
 	defer pool.Close()
 
 	authService := auth.NewService(pool, cfg.JWTSigningSecret, cfg.AccessTokenTTL, cfg.RefreshTokenTTL)
-	authHandler := auth.NewHandler(authService)
+	authHandler := auth.NewHandler(authService, auth.WithSecureCookies(cfg.IsProduction()))
 
 	recipesService := recipes.NewService(pool)
 	recipesHandler := recipes.NewHandler(recipesService)
 
-	router := httpapi.NewRouter(cfg.JWTSigningSecret, authHandler, recipesHandler)
+	plansService := plans.NewService(pool)
+	plansHandler := plans.NewHandler(plansService)
+
+	groceryService := grocery.NewService(pool)
+	groceryHandler := grocery.NewHandler(groceryService)
+
+	router := httpapi.NewRouter(cfg.JWTSigningSecret, cfg.FrontendOrigin, authHandler, recipesHandler, plansHandler, groceryHandler)
 
 	addr := ":" + cfg.Port
 	log.Printf("listening on %s", addr)

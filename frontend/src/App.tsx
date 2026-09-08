@@ -1,39 +1,39 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import './App.css'
-
-const logo = '/logo-1.svg'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { AuthProvider } from './lib/AuthContext'
+import { ProtectedRoute } from './components/ProtectedRoute'
+import { Layout } from './components/Layout'
+import { SignupPage } from './pages/SignupPage'
+import { LoginPage } from './pages/LoginPage'
+import { RecipeListPage } from './pages/RecipeListPage'
+import { RecipeDetailPage } from './pages/RecipeDetailPage'
+import { RecipeFormPage } from './pages/RecipeFormPage'
+import { PlannerPage } from './pages/PlannerPage'
+import { GroceryListPage } from './pages/GroceryListPage'
 
 function App() {
-  const [count, setCount] = useState(0)
-
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={logo} className="vite" alt="Tablewise logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
+    <AuthProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route element={<Layout />}>
+            <Route path="/signup" element={<SignupPage />} />
+            <Route path="/login" element={<LoginPage />} />
 
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
+            <Route element={<ProtectedRoute />}>
+              <Route path="/recipes" element={<RecipeListPage />} />
+              <Route path="/recipes/new" element={<RecipeFormPage />} />
+              <Route path="/recipes/:id" element={<RecipeDetailPage />} />
+              <Route path="/recipes/:id/edit" element={<RecipeFormPage />} />
+              <Route path="/planner" element={<PlannerPage />} />
+              <Route path="/grocery-list/:planId" element={<GroceryListPage />} />
+            </Route>
+
+            <Route path="/" element={<Navigate to="/recipes" replace />} />
+            <Route path="*" element={<Navigate to="/recipes" replace />} />
+          </Route>
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
   )
 }
 
