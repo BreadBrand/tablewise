@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addWeeks, formatDate, startOfWeek } from './week'
+import { addWeeks, formatDate, formatDayLabel, startOfWeek } from './week'
 
 describe('startOfWeek', () => {
   it('returns the same date when given a Sunday (day_of_week 0)', () => {
@@ -32,5 +32,18 @@ describe('addWeeks', () => {
 describe('formatDate', () => {
   it('formats as YYYY-MM-DD regardless of local timezone', () => {
     expect(formatDate(new Date('2026-01-05T23:00:00Z'))).toBe('2026-01-05')
+  })
+})
+
+describe('formatDayLabel', () => {
+  it('names the day of the week and its calendar date, for a given offset from a week start', () => {
+    // 2026-09-06 is a Sunday.
+    expect(formatDayLabel('2026-09-06', 0)).toBe('Sunday, Sep 6')
+    expect(formatDayLabel('2026-09-06', 2)).toBe('Tuesday, Sep 8')
+  })
+
+  it('crosses a month boundary correctly', () => {
+    // 2026-09-27 is a Sunday; day offset 5 (Friday) lands in October.
+    expect(formatDayLabel('2026-09-27', 5)).toBe('Friday, Oct 2')
   })
 })

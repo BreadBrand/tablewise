@@ -79,7 +79,7 @@
   vertical-align: top;
   padding: var(--space-2) var(--space-2) 0 0;
   font-weight: 700;
-  color: var(--color-olive);
+  color: var(--color-olive-text);
   text-transform: capitalize;
   white-space: nowrap;
 }

@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { PlanSlot } from '../lib/api'
 import { RECIPE_DRAG_MIME, type SelectedRecipe } from './RecipePicker'
+import { ServingsInput } from './ServingsInput'
 import styles from './PlanSlotCell.module.css'
 
 interface Props {
@@ -16,47 +17,6 @@ interface Props {
   onAssign: (recipeId: string) => void
   onUpdateServings: (slotId: string, multiplier: number) => void
   onRemove: (slotId: string) => void
-}
-
-// A plain input wired straight to server-derived data with onChange firing
-// an API call per keystroke has a race: while the request (and the parent's
-// reload) is in flight, the displayed value doesn't yet reflect what was
-// just typed, so fast typing produces garbled values. Buffer edits locally
-// and only commit (and re-sync from the prop) on blur.
-function ServingsInput({
-  slot,
-  onUpdateServings,
-}: {
-  slot: PlanSlot
-  onUpdateServings: (slotId: string, multiplier: number) => void
-}) {
-  const [value, setValue] = useState(String(slot.servingsMultiplier))
-
-  useEffect(() => {
-    setValue(String(slot.servingsMultiplier))
-  }, [slot.servingsMultiplier])
-
-  function commit() {
-    const parsed = parseFloat(value)
-    if (!Number.isNaN(parsed) && parsed > 0) {
-      onUpdateServings(slot.id, parsed)
-    } else {
-      setValue(String(slot.servingsMultiplier))
-    }
-  }
-
-  return (
-    <input
-      type="number"
-      min={0.25}
-      step="any"
-      value={value}
-      onChange={(e) => setValue(e.target.value)}
-      onBlur={commit}
-      className={styles.servingsInput}
-      aria-label={`Servings multiplier for ${slot.recipe.title}`}
-    />
-  )
 }
 
 // A single day/meal-type cell in the planner grid. It's a drop target for
@@ -99,7 +59,7 @@ export function PlanSlotCell({
           <div className={styles.slotControls}>
             <label className={styles.servingsLabel}>
               &times;
-              <ServingsInput slot={slot} onUpdateServings={onUpdateServings} />
+              <ServingsInput slot={slot} onUpdateServings={onUpdateServings} className={styles.servingsInput} />
             </label>
             <button
               type="button"

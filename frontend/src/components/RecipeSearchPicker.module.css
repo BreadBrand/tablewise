@@ -1,0 +1,36 @@
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.filters input {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.item {
+  width: 100%;
+  text-align: left;
+  background: var(--color-oat-light);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0.7rem 0.9rem;
+  font-weight: 600;
+  color: var(--text);
+  box-shadow: none;
+}
+
+.item:hover {
+  border-color: var(--accent);
+  box-shadow: none;
+  background: var(--color-oat-light);
+  transform: none;
+}

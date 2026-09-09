@@ -33,3 +33,15 @@ export function addWeeks(dateStr: string, weeks: number): string {
 export function todayWeekStart(): string {
   return formatDate(startOfWeek(new Date()))
 }
+
+const MONTH_NAMES = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+]
+
+// "Sunday, Sep 6" for the given day offset (0-6) within the week starting
+// on weekStart -- used by the mobile planner's day-section headings.
+export function formatDayLabel(weekStart: string, dayOfWeek: number): string {
+  const date = parseDate(weekStart)
+  date.setUTCDate(date.getUTCDate() + dayOfWeek)
+  return `${DAY_NAMES[dayOfWeek]}, ${MONTH_NAMES[date.getUTCMonth()]} ${date.getUTCDate()}`
+}

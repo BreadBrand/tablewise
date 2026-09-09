@@ -4,6 +4,8 @@ import * as api from '../lib/api'
 import { addWeeks, DAY_NAMES, todayWeekStart } from '../lib/week'
 import { RecipePicker, type SelectedRecipe } from '../components/RecipePicker'
 import { PlanSlotCell } from '../components/PlanSlotCell'
+import { MobilePlannerView } from '../components/MobilePlannerView'
+import { useMediaQuery } from '../lib/useMediaQuery'
 import styles from './PlannerPage.module.css'
 
 const MEAL_TYPES = ['breakfast', 'lunch', 'dinner', 'snack']
@@ -19,6 +21,7 @@ function slotsFor(plan: api.WeeklyPlan | null, dayOfWeek: number, mealType: stri
 // navigation so past and future weeks are reachable, not just the current
 // one.
 export function PlannerPage() {
+  const isMobile = useMediaQuery('(max-width: 768px)')
   const [weekStart, setWeekStart] = useState(todayWeekStart)
   const [plan, setPlan] = useState<api.WeeklyPlan | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -83,51 +86,63 @@ export function PlannerPage() {
 
       {error && <p className="error-text">{error}</p>}
 
-      {selectedRecipe && (
-        <p className={styles.selectionBar}>
-          Selected &ldquo;{selectedRecipe.title}&rdquo; &mdash; activate a slot&rsquo;s Add button to place it.{' '}
-          <button type="button" className="secondary" onClick={() => setSelectedRecipe(null)}>
-            Cancel
-          </button>
-        </p>
-      )}
+      {isMobile ? (
+        <MobilePlannerView
+          plan={plan}
+          weekStart={weekStart}
+          onAssign={handleAssign}
+          onUpdateServings={handleUpdateServings}
+          onRemove={handleRemove}
+        />
+      ) : (
+        <>
+          {selectedRecipe && (
+            <p className={styles.selectionBar}>
+              Selected &ldquo;{selectedRecipe.title}&rdquo; &mdash; activate a slot&rsquo;s Add button to place it.{' '}
+              <button type="button" className="secondary" onClick={() => setSelectedRecipe(null)}>
+                Cancel
+              </button>
+            </p>
+          )}
 
-      <div className={styles.layout}>
-        <RecipePicker selectedRecipeId={selectedRecipe?.id ?? null} onSelect={setSelectedRecipe} />
+          <div className={styles.layout}>
+            <RecipePicker selectedRecipeId={selectedRecipe?.id ?? null} onSelect={setSelectedRecipe} />
 
-        <div className={styles.tableWrap}>
-          <table className={styles.table}>
-            <thead>
-              <tr>
-                <th></th>
-                {DAY_NAMES.map((name) => (
-                  <th key={name}>{name}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {MEAL_TYPES.map((mealType) => (
-                <tr key={mealType}>
-                  <th>{mealType}</th>
-                  {DAY_NAMES.map((dayName, dayOfWeek) => (
-                    <td key={dayOfWeek}>
-                      <PlanSlotCell
-                        slots={slotsFor(plan, dayOfWeek, mealType)}
-                        selectedRecipe={selectedRecipe}
-                        dayLabel={dayName}
-                        mealTypeLabel={mealType}
-                        onAssign={(recipeId) => handleAssign(dayOfWeek, mealType, recipeId)}
-                        onUpdateServings={handleUpdateServings}
-                        onRemove={handleRemove}
-                      />
-                    </td>
+            <div className={styles.tableWrap}>
+              <table className={styles.table}>
+                <thead>
+                  <tr>
+                    <th></th>
+                    {DAY_NAMES.map((name) => (
+                      <th key={name}>{name}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {MEAL_TYPES.map((mealType) => (
+                    <tr key={mealType}>
+                      <th>{mealType}</th>
+                      {DAY_NAMES.map((dayName, dayOfWeek) => (
+                        <td key={dayOfWeek}>
+                          <PlanSlotCell
+                            slots={slotsFor(plan, dayOfWeek, mealType)}
+                            selectedRecipe={selectedRecipe}
+                            dayLabel={dayName}
+                            mealTypeLabel={mealType}
+                            onAssign={(recipeId) => handleAssign(dayOfWeek, mealType, recipeId)}
+                            onUpdateServings={handleUpdateServings}
+                            onRemove={handleRemove}
+                          />
+                        </td>
+                      ))}
+                    </tr>
                   ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </>
+      )}
     </div>
   )
 }

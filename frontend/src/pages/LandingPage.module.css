@@ -332,6 +332,7 @@
 
 .featureIcon.olive {
   background: var(--color-olive);
+  color: var(--color-walnut);
 }
 
 .featureIcon.moss {

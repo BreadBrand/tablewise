@@ -8,7 +8,14 @@
   --color-walnut-light: #6b5343;
   --color-rust: #b5502d;
   --color-rust-dark: #99401f;
-  --color-olive: #6b7a3a;
+  /* --color-olive is the raw swatch -- use it for backgrounds/fills only.
+     As text or a small icon on our light oat/surface backgrounds it fails
+     WCAG contrast (as low as 1.8:1), so --color-olive-text is a darker
+     derived shade for anywhere olive needs to read as text (4.5:1). Same
+     hue/saturation family, just darker -- same pattern as the moss shades
+     below. */
+  --color-olive: #d9a441;
+  --color-olive-text: #815d1a;
   /* --color-moss is the brand-guide value: designed for contrast against
      the dark walnut background (decorative accents there only). It fails
      WCAG contrast on our light oat/surface backgrounds, so two darker
@@ -26,7 +33,7 @@
   --accent: var(--color-rust);
   --accent-hover: var(--color-rust-dark);
   --accent-contrast: #fff;
-  --secondary: var(--color-olive);
+  --secondary: var(--color-olive-text);
   --border: #ddceb4;
   --success: var(--color-moss-text);
   --danger: #a6412b;

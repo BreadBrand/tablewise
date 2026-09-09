@@ -4,8 +4,11 @@ import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { PlannerPage } from './PlannerPage'
 import { RECIPE_DRAG_MIME } from '../components/RecipePicker'
+import { useMediaQuery } from '../lib/useMediaQuery'
 import * as api from '../lib/api'
 import type { WeeklyPlan } from '../lib/api'
+
+const mockedUseMediaQuery = vi.mocked(useMediaQuery)
 
 vi.mock('../lib/api', async () => {
   const actual = await vi.importActual<typeof api>('../lib/api')
@@ -18,6 +21,8 @@ vi.mock('../lib/api', async () => {
     listRecipes: vi.fn(),
   }
 })
+
+vi.mock('../lib/useMediaQuery', () => ({ useMediaQuery: vi.fn().mockReturnValue(false) }))
 
 const mockedGetWeekPlan = vi.mocked(api.getWeekPlan)
 const mockedAddSlot = vi.mocked(api.addSlot)
@@ -50,6 +55,7 @@ describe('PlannerPage', () => {
     mockedAddSlot.mockReset()
     mockedRemoveSlot.mockReset()
     mockedListRecipes.mockReset().mockResolvedValue([])
+    mockedUseMediaQuery.mockReset().mockReturnValue(false)
   })
 
   it('loads the current week on mount and shows the week label', async () => {
@@ -205,5 +211,15 @@ describe('PlannerPage', () => {
 
     await waitFor(() => expect(mockedRemoveSlot).toHaveBeenCalledWith('p1', 's1'))
     await waitFor(() => expect(screen.queryByText('Oatmeal')).not.toBeInTheDocument())
+  })
+
+  it('renders the mobile day-stack view instead of the desktop grid on a narrow viewport', async () => {
+    mockedUseMediaQuery.mockReturnValue(true)
+    mockedGetWeekPlan.mockResolvedValue(emptyPlan('2026-09-06'))
+
+    render(<MemoryRouter><PlannerPage /></MemoryRouter>)
+
+    expect(await screen.findByText('Sunday, Sep 6')).toBeInTheDocument()
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
   })
 })
