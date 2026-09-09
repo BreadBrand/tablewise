@@ -33,12 +33,15 @@ func checkItemOwnership(ctx context.Context, q queryer, userID, itemID uuid.UUID
 
 func scanItem(row pgx.Row) (Item, error) {
 	var item Item
-	err := row.Scan(&item.ID, &item.IngredientName, &item.Quantity, &item.Unit, &item.IsChecked, &item.IsManual)
+	err := row.Scan(&item.ID, &item.IngredientName, &item.Quantity, &item.Unit, &item.IsChecked, &item.IsManual, &item.QuantityUpdatedSinceChecked)
 	return item, err
 }
 
 // SetItemChecked implements FR21 -- checked state is just a column, so
 // "persists across page reloads" falls out of it being stored server-side.
+// Toggling either direction also clears quantity_updated_since_checked: the
+// user has now seen the item's current quantity, whether they're
+// acknowledging a drift (checking again) or resetting it (unchecking).
 func (s *Service) SetItemChecked(ctx context.Context, userID, itemID uuid.UUID, isChecked bool) (Item, error) {
 	if _, err := checkItemOwnership(ctx, s.pool, userID, itemID); err != nil {
 		return Item{}, err
@@ -46,7 +49,10 @@ func (s *Service) SetItemChecked(ctx context.Context, userID, itemID uuid.UUID, 
 
 	// UPDATE ... RETURNING can't reach the joined ingredients/units names
 	// directly, so update first and re-fetch the fully-joined row.
-	if _, err := s.pool.Exec(ctx, `UPDATE grocery_list_items SET is_checked = $1 WHERE id = $2`, isChecked, itemID); err != nil {
+	if _, err := s.pool.Exec(ctx,
+		`UPDATE grocery_list_items SET is_checked = $1, quantity_updated_since_checked = false WHERE id = $2`,
+		isChecked, itemID,
+	); err != nil {
 		return Item{}, err
 	}
 	return s.getItem(ctx, itemID)
@@ -54,7 +60,7 @@ func (s *Service) SetItemChecked(ctx context.Context, userID, itemID uuid.UUID, 
 
 func (s *Service) getItem(ctx context.Context, itemID uuid.UUID) (Item, error) {
 	row := s.pool.QueryRow(ctx,
-		`SELECT gli.id, COALESCE(i.name, gli.custom_name), gli.quantity, COALESCE(u.name, ''), gli.is_checked, gli.is_manual
+		`SELECT gli.id, COALESCE(i.name, gli.custom_name), gli.quantity, COALESCE(u.name, ''), gli.is_checked, gli.is_manual, gli.quantity_updated_since_checked
 		 FROM grocery_list_items gli
 		 LEFT JOIN ingredients i ON i.id = gli.ingredient_id
 		 LEFT JOIN units u ON u.id = gli.unit_id

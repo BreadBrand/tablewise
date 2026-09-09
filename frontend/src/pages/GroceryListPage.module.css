@@ -152,6 +152,20 @@
   color: var(--text-muted);
 }
 
+.updatedBadge {
+  display: inline-block;
+  margin-left: var(--space-2);
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background: rgba(181, 80, 45, 0.12);
+  color: var(--color-rust-dark);
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  text-decoration: none;
+  vertical-align: middle;
+}
+
 .itemRemove {
   background: transparent;
   color: var(--text-muted);

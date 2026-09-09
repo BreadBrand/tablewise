@@ -71,13 +71,21 @@ export function GroceryListPage() {
   }
 
   async function handleToggleChecked(item: api.GroceryListItem) {
-    await api.setGroceryItemChecked(item.id, !item.isChecked)
-    load()
+    try {
+      await api.setGroceryItemChecked(item.id, !item.isChecked)
+      load()
+    } catch {
+      setError('Could not update that item. Try again.')
+    }
   }
 
   async function handleRemoveItem(itemId: string) {
-    await api.removeGroceryItem(itemId)
-    load()
+    try {
+      await api.removeGroceryItem(itemId)
+      load()
+    } catch {
+      setError('Could not remove that item. Try again.')
+    }
   }
 
   async function handleAddManual(e: FormEvent) {
@@ -92,8 +100,12 @@ export function GroceryListPage() {
 
   async function handleResolve(pair: api.AmbiguousPair, decision: 'merge' | 'separate', keepIngredientId?: string) {
     if (!list) return
-    await api.resolveAmbiguity(list.id, pair.id, decision, keepIngredientId)
-    load()
+    try {
+      await api.resolveAmbiguity(list.id, pair.id, decision, keepIngredientId)
+      load()
+    } catch {
+      setError('Could not save that decision. Try again.')
+    }
   }
 
   function densityFormFor(ingredientId: string) {
@@ -108,13 +120,17 @@ export function GroceryListPage() {
     if (!list) return
     const form = densityFormFor(conflict.ingredientId)
     if (!form.referenceUnit.trim() || !form.preferredUnit.trim() || form.referenceGrams <= 0) return
-    await api.resolveUnitConflict(list.id, conflict.ingredientId, form.referenceUnit.trim(), form.referenceGrams, form.preferredUnit.trim())
-    setDensityForms((prev) => {
-      const next = { ...prev }
-      delete next[conflict.ingredientId]
-      return next
-    })
-    load()
+    try {
+      await api.resolveUnitConflict(list.id, conflict.ingredientId, form.referenceUnit.trim(), form.referenceGrams, form.preferredUnit.trim())
+      setDensityForms((prev) => {
+        const next = { ...prev }
+        delete next[conflict.ingredientId]
+        return next
+      })
+      load()
+    } catch {
+      setError('Could not save that conversion. Try again.')
+    }
   }
 
   async function handleApprove() {
@@ -252,6 +268,11 @@ export function GroceryListPage() {
             <span className={`${styles.itemLabel} ${item.isChecked ? styles.itemChecked : ''}`}>
               {formatIngredientLine(item.quantity, item.unit, item.ingredientName)}
               {item.isManual && <em> (added manually)</em>}
+              {item.quantityUpdatedSinceChecked && (
+                <span className={styles.updatedBadge} title="The amount needed changed after you checked this off">
+                  updated
+                </span>
+              )}
             </span>
             <button
               type="button"

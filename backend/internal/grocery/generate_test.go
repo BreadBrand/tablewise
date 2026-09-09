@@ -204,6 +204,55 @@ func TestRegenerate_UpdatesQuantityInPlaceAndKeepsCheckedState(t *testing.T) {
 	}
 }
 
+func TestRegenerate_FlagsQuantityChangeOnCheckedItemWithoutUnchecking(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	planID := createTestWeek(t, pool, userID)
+	cupID := ensureUnit(t, pool, "cup", "c", "volume", 236.588)
+	ingredientID := createTestIngredient(t, pool, "flour-"+uuid.New().String())
+	recipe := createTestRecipeWithIngredient(t, pool, userID, ingredientID, cupID, 1)
+	slotID := addPlanSlot(t, pool, planID, recipe, 0, "breakfast", 1)
+
+	list, err := svc.Generate(context.Background(), userID, planID)
+	if err != nil {
+		t.Fatalf("Generate returned error: %v", err)
+	}
+	if list.Items[0].QuantityUpdatedSinceChecked {
+		t.Fatal("a freshly generated item should not start flagged")
+	}
+	checked, err := svc.SetItemChecked(context.Background(), userID, list.Items[0].ID, true)
+	if err != nil {
+		t.Fatalf("SetItemChecked returned error: %v", err)
+	}
+	if checked.QuantityUpdatedSinceChecked {
+		t.Fatal("checking an item should not flag it")
+	}
+
+	if _, err := pool.Exec(context.Background(), `UPDATE plan_slots SET servings_multiplier = 3 WHERE id = $1`, slotID); err != nil {
+		t.Fatalf("bumping servings multiplier: %v", err)
+	}
+
+	regenerated, err := svc.Generate(context.Background(), userID, planID)
+	if err != nil {
+		t.Fatalf("Generate (regenerate) returned error: %v", err)
+	}
+	if !regenerated.Items[0].IsChecked {
+		t.Error("quantity change should still not un-check the item")
+	}
+	if !regenerated.Items[0].QuantityUpdatedSinceChecked {
+		t.Error("a quantity change on a checked item should set QuantityUpdatedSinceChecked")
+	}
+
+	acknowledged, err := svc.SetItemChecked(context.Background(), userID, regenerated.Items[0].ID, true)
+	if err != nil {
+		t.Fatalf("SetItemChecked (re-check) returned error: %v", err)
+	}
+	if acknowledged.QuantityUpdatedSinceChecked {
+		t.Error("re-checking the item should clear QuantityUpdatedSinceChecked")
+	}
+}
+
 func TestRegenerate_DeletesNoLongerNeededUncheckedItem(t *testing.T) {
 	pool := testPool(t)
 	svc := NewService(pool)

@@ -108,6 +108,7 @@ func fetchRawLines(ctx context.Context, q queryer, planID uuid.UUID) ([]rawLine,
 type existingRow struct {
 	id        uuid.UUID
 	quantity  float64
+	unitID    uuid.UUID
 	isChecked bool
 }
 
@@ -116,9 +117,18 @@ type existingRow struct {
 // or detach (is_manual = true) if no-longer-needed but checked. Rows with
 // is_manual = true are never read or written here -- they aren't part of
 // the diff at all.
+//
+// Per docs/api-contract.md, a quantity change never un-checks an
+// already-checked item -- reverting that (discussed and rejected) would make
+// routine plan edits during an in-progress shop erase checked-off progress,
+// which is worse than the alternative. Instead, an update that changes the
+// quantity or unit of an already-checked row flags
+// quantity_updated_since_checked so the UI can surface "this changed since
+// you checked it" without touching is_checked; SetItemChecked clears the
+// flag whenever the user next interacts with the item.
 func applyDiff(ctx context.Context, tx queryer, listID uuid.UUID, needed []mergedLine) error {
 	rows, err := tx.Query(ctx,
-		`SELECT gli.id, gli.ingredient_id, u.unit_type, gli.quantity, gli.is_checked
+		`SELECT gli.id, gli.ingredient_id, u.unit_type, gli.quantity, gli.unit_id, gli.is_checked
 		 FROM grocery_list_items gli
 		 JOIN units u ON u.id = gli.unit_id
 		 WHERE gli.grocery_list_id = $1 AND gli.is_manual = false`,
@@ -131,7 +141,7 @@ func applyDiff(ctx context.Context, tx queryer, listID uuid.UUID, needed []merge
 	for rows.Next() {
 		var key lineKey
 		var row existingRow
-		if err := rows.Scan(&row.id, &key.IngredientID, &key.UnitType, &row.quantity, &row.isChecked); err != nil {
+		if err := rows.Scan(&row.id, &key.IngredientID, &key.UnitType, &row.quantity, &row.unitID, &row.isChecked); err != nil {
 			rows.Close()
 			return err
 		}
@@ -146,9 +156,12 @@ func applyDiff(ctx context.Context, tx queryer, listID uuid.UUID, needed []merge
 	for _, line := range needed {
 		seen[line.LineKey] = true
 		if row, ok := existing[line.LineKey]; ok {
+			changed := row.isChecked && (line.Quantity != row.quantity || line.UnitID != row.unitID)
 			if _, err := tx.Exec(ctx,
-				`UPDATE grocery_list_items SET quantity = $1, unit_id = $2 WHERE id = $3`,
-				line.Quantity, line.UnitID, row.id,
+				`UPDATE grocery_list_items
+				 SET quantity = $1, unit_id = $2, quantity_updated_since_checked = quantity_updated_since_checked OR $3
+				 WHERE id = $4`,
+				line.Quantity, line.UnitID, changed, row.id,
 			); err != nil {
 				return err
 			}

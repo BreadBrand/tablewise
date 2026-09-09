@@ -41,7 +41,9 @@ function list(overrides: Partial<GroceryList> = {}): GroceryList {
     generatedAt: '2026-09-06T12:00:00Z',
     status: 'unresolved',
     approvedAt: null,
-    items: [{ id: 'i1', ingredientName: 'flour', quantity: 2, unit: 'cup', isChecked: false, isManual: false }],
+    items: [
+      { id: 'i1', ingredientName: 'flour', quantity: 2, unit: 'cup', isChecked: false, isManual: false, quantityUpdatedSinceChecked: false },
+    ],
     ...overrides,
   }
 }
@@ -117,6 +119,27 @@ describe('GroceryListPage', () => {
     expect(mockedGet).toHaveBeenCalledTimes(2)
   })
 
+  it('shows an "updated" badge when a checked item\'s quantity changed since it was checked off', async () => {
+    mockedGet.mockResolvedValue(list({ items: [{ ...list().items[0], isChecked: true, quantityUpdatedSinceChecked: true }] }))
+    renderAt('p1')
+
+    await screen.findByText('2 cups flour')
+    expect(screen.getByText('updated')).toBeInTheDocument()
+  })
+
+  it('shows an error and does not lose state if toggling checked state fails', async () => {
+    mockedGet.mockResolvedValue(list())
+    mockedSetChecked.mockRejectedValue(new Error('boom'))
+    const user = userEvent.setup()
+    renderAt('p1')
+
+    await screen.findByText('2 cups flour')
+    await user.click(screen.getByLabelText('Check off flour'))
+
+    expect(await screen.findByText('Could not update that item. Try again.')).toBeInTheDocument()
+    expect(screen.getByText('2 cups flour')).toBeInTheDocument()
+  })
+
   it('removes an item', async () => {
     mockedGet.mockResolvedValue(list())
     const user = userEvent.setup()
@@ -130,7 +153,15 @@ describe('GroceryListPage', () => {
 
   it('adds a manual item via the form', async () => {
     mockedGet.mockResolvedValue(list())
-    mockedAddManual.mockResolvedValue({ id: 'i2', ingredientName: 'Napkins', quantity: 1, unit: '', isChecked: false, isManual: true })
+    mockedAddManual.mockResolvedValue({
+      id: 'i2',
+      ingredientName: 'Napkins',
+      quantity: 1,
+      unit: '',
+      isChecked: false,
+      isManual: true,
+      quantityUpdatedSinceChecked: false,
+    })
     const user = userEvent.setup()
     renderAt('p1')
 

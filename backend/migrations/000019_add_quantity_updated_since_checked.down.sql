@@ -1,0 +1,1 @@
+ALTER TABLE grocery_list_items DROP COLUMN quantity_updated_since_checked;

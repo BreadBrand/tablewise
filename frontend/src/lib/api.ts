@@ -224,6 +224,7 @@ export interface GroceryListItem {
   unit: string
   isChecked: boolean
   isManual: boolean
+  quantityUpdatedSinceChecked: boolean
 }
 
 export interface GroceryList {

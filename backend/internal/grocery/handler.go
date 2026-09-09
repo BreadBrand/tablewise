@@ -19,18 +19,20 @@ func NewHandler(svc *Service) *Handler {
 }
 
 type itemResponse struct {
-	ID             string  `json:"id"`
-	IngredientName string  `json:"ingredientName"`
-	Quantity       float64 `json:"quantity"`
-	Unit           string  `json:"unit"`
-	IsChecked      bool    `json:"isChecked"`
-	IsManual       bool    `json:"isManual"`
+	ID                          string  `json:"id"`
+	IngredientName              string  `json:"ingredientName"`
+	Quantity                    float64 `json:"quantity"`
+	Unit                        string  `json:"unit"`
+	IsChecked                   bool    `json:"isChecked"`
+	IsManual                    bool    `json:"isManual"`
+	QuantityUpdatedSinceChecked bool    `json:"quantityUpdatedSinceChecked"`
 }
 
 func toItemResponse(i Item) itemResponse {
 	return itemResponse{
 		ID: i.ID.String(), IngredientName: i.IngredientName, Quantity: i.Quantity,
 		Unit: i.Unit, IsChecked: i.IsChecked, IsManual: i.IsManual,
+		QuantityUpdatedSinceChecked: i.QuantityUpdatedSinceChecked,
 	}
 }
 

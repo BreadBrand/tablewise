@@ -19,12 +19,13 @@ var (
 )
 
 type Item struct {
-	ID             uuid.UUID
-	IngredientName string
-	Quantity       float64
-	Unit           string
-	IsChecked      bool
-	IsManual       bool
+	ID                          uuid.UUID
+	IngredientName              string
+	Quantity                    float64
+	Unit                        string
+	IsChecked                   bool
+	IsManual                    bool
+	QuantityUpdatedSinceChecked bool
 }
 
 type List struct {
@@ -116,7 +117,7 @@ func (s *Service) loadList(ctx context.Context, listID uuid.UUID) (List, error) 
 	}
 
 	rows, err := s.pool.Query(ctx,
-		`SELECT gli.id, COALESCE(i.name, gli.custom_name), gli.quantity, COALESCE(u.name, ''), gli.is_checked, gli.is_manual
+		`SELECT gli.id, COALESCE(i.name, gli.custom_name), gli.quantity, COALESCE(u.name, ''), gli.is_checked, gli.is_manual, gli.quantity_updated_since_checked
 		 FROM grocery_list_items gli
 		 LEFT JOIN ingredients i ON i.id = gli.ingredient_id
 		 LEFT JOIN units u ON u.id = gli.unit_id
@@ -132,7 +133,7 @@ func (s *Service) loadList(ctx context.Context, listID uuid.UUID) (List, error) 
 	items := []Item{}
 	for rows.Next() {
 		var item Item
-		if err := rows.Scan(&item.ID, &item.IngredientName, &item.Quantity, &item.Unit, &item.IsChecked, &item.IsManual); err != nil {
+		if err := rows.Scan(&item.ID, &item.IngredientName, &item.Quantity, &item.Unit, &item.IsChecked, &item.IsManual, &item.QuantityUpdatedSinceChecked); err != nil {
 			return List{}, err
 		}
 		items = append(items, item)
