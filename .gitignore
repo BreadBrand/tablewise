@@ -36,3 +36,4 @@ tags
 .idea
 .DS_Store
 *.local
+.superpowers/

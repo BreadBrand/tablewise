@@ -6,11 +6,13 @@ Captures the brand decisions made during planning, so they live alongside the sp
 
 | name | hex | usage |
 |---|---|---|
-| olive | #6B7A3A | secondary accent |
+| olive | #D9A441 | secondary accent |
 | rust | #B5502D | primary accent (wordmark color on light backgrounds) |
 | walnut | #4E3A2E | dark background variant (logo lockup, possibly headers/nav) |
 | oat | #EDE3D0 | light background / off-white text on dark backgrounds |
 | moss | #8A9B6E | checkmark accent — chosen over olive for better contrast against the dark walnut background |
+
+**Accessibility note:** olive (#D9A441) and moss (#8A9B6E) are both too light to pass WCAG text-contrast on the light oat/off-white backgrounds used through the app — as low as 1.8:1 for olive text on oat, well under the 4.5:1 minimum for normal text. Both are implemented as two-tier tokens: the swatch value above for backgrounds/fills, plus a darker same-hue derived shade (`--color-olive-text` #815D1A, `--color-moss-text` #5D6A49) for anywhere the color needs to read as actual text or a small icon on a light background. Where olive or moss is used as a *background* with foreground content on top (badges, feature icons), the foreground uses walnut or white — whichever passes — rather than the family's own light text/light-icon shade.
 
 ## Typography
 
