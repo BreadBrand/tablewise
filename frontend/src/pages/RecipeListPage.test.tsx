@@ -116,6 +116,26 @@ describe('RecipeListPage', () => {
     await waitFor(() => expect(screen.queryByText('Oatmeal')).not.toBeInTheDocument())
   })
 
+  it('shows the server error and keeps the recipe listed when delete fails (e.g. still planned)', async () => {
+    mockedList.mockResolvedValue([recipe()])
+    mockedDelete.mockRejectedValue(
+      new api.ApiError(409, 'recipe_in_use', 'This recipe is used in a weekly plan. Remove it from your plan before deleting it.'),
+    )
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const user = userEvent.setup()
+    render(
+      <MemoryRouter>
+        <RecipeListPage />
+      </MemoryRouter>,
+    )
+
+    await screen.findByText('Oatmeal')
+    await user.click(screen.getByText('Delete'))
+
+    expect(await screen.findByText(/used in a weekly plan/)).toBeInTheDocument()
+    expect(screen.getByText('Oatmeal')).toBeInTheDocument()
+  })
+
   it('does not delete when the user cancels the confirmation', async () => {
     mockedList.mockResolvedValue([recipe()])
     vi.spyOn(window, 'confirm').mockReturnValue(false)

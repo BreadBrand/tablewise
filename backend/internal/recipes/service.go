@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -19,6 +20,10 @@ var (
 	ErrValidation = errors.New("validation failed")
 	ErrNotFound   = errors.New("recipe not found")
 	ErrForbidden  = errors.New("not permitted to modify this recipe")
+	// ErrInUse means the recipe couldn't be deleted because a plan_slots
+	// row still references it (FK RESTRICT) -- the caller must remove it
+	// from any weekly plan first.
+	ErrInUse = errors.New("recipe is used in a weekly plan")
 )
 
 var validMealTypes = map[string]bool{
@@ -319,6 +324,10 @@ func (s *Service) Delete(ctx context.Context, userID, recipeID uuid.UUID) error 
 	}
 
 	if _, err := tx.Exec(ctx, `DELETE FROM recipes WHERE id = $1`, recipeID); err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23503" {
+			return ErrInUse
+		}
 		return err
 	}
 

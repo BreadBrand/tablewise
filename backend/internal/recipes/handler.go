@@ -271,6 +271,8 @@ func writeRecipeError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusNotFound, "not_found", err.Error())
 	case errors.Is(err, ErrForbidden):
 		writeError(w, http.StatusForbidden, "forbidden", err.Error())
+	case errors.Is(err, ErrInUse):
+		writeError(w, http.StatusConflict, "recipe_in_use", "This recipe is used in a weekly plan. Remove it from your plan before deleting it.")
 	default:
 		writeError(w, http.StatusInternalServerError, "internal_error", "something went wrong")
 	}

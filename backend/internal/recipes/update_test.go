@@ -132,6 +132,38 @@ func TestDelete_OwnerCanDeleteAndCascadesRelatedRows(t *testing.T) {
 	}
 }
 
+func TestDelete_RecipePlannedInAWeekReturnsErrInUse(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userA := createTestUser(t, pool)
+	recipe := createTestRecipe(t, pool, svc, userA, []string{"lunch"})
+
+	var planID uuid.UUID
+	err := pool.QueryRow(context.Background(),
+		`INSERT INTO weekly_plans (user_id, week_start_date) VALUES ($1, '2026-01-05') RETURNING id`,
+		userA,
+	).Scan(&planID)
+	if err != nil {
+		t.Fatalf("seeding weekly plan: %v", err)
+	}
+	_, err = pool.Exec(context.Background(),
+		`INSERT INTO plan_slots (weekly_plan_id, day_of_week, meal_type, recipe_id) VALUES ($1, 0, 'lunch', $2)`,
+		planID, recipe.ID,
+	)
+	if err != nil {
+		t.Fatalf("seeding plan slot: %v", err)
+	}
+
+	err = svc.Delete(context.Background(), userA, recipe.ID)
+	if !errors.Is(err, ErrInUse) {
+		t.Fatalf("Delete error = %v, want ErrInUse", err)
+	}
+
+	if _, getErr := svc.Get(context.Background(), userA, recipe.ID); getErr != nil {
+		t.Errorf("recipe should still exist after a blocked delete, Get returned: %v", getErr)
+	}
+}
+
 func TestDelete_NonOwnerReturnsErrForbidden(t *testing.T) {
 	pool := testPool(t)
 	svc := NewService(pool)

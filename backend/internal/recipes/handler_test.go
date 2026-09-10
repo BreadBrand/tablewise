@@ -265,6 +265,42 @@ func TestDeleteHandler_OwnerReturns204(t *testing.T) {
 	}
 }
 
+func TestDeleteHandler_RecipeInUseReturns409(t *testing.T) {
+	handler, svc, userID := newTestHandler(t)
+	pool := testPool(t)
+	recipe := createTestRecipe(t, pool, svc, userID, []string{"lunch"})
+
+	var planID uuid.UUID
+	err := pool.QueryRow(context.Background(),
+		`INSERT INTO weekly_plans (user_id, week_start_date) VALUES ($1, '2026-01-05') RETURNING id`,
+		userID,
+	).Scan(&planID)
+	if err != nil {
+		t.Fatalf("seeding weekly plan: %v", err)
+	}
+	_, err = pool.Exec(context.Background(),
+		`INSERT INTO plan_slots (weekly_plan_id, day_of_week, meal_type, recipe_id) VALUES ($1, 0, 'lunch', $2)`,
+		planID, recipe.ID,
+	)
+	if err != nil {
+		t.Fatalf("seeding plan slot: %v", err)
+	}
+
+	req := withUser(httptest.NewRequest(http.MethodDelete, "/api/v1/recipes/"+recipe.ID.String(), nil), userID)
+	req.SetPathValue("id", recipe.ID.String())
+	rec := httptest.NewRecorder()
+
+	handler.Delete(rec, req)
+
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("status = %d, want 409; body = %s", rec.Code, rec.Body.String())
+	}
+
+	if _, err := svc.Get(context.Background(), userID, recipe.ID); err != nil {
+		t.Errorf("recipe should still exist after a blocked delete, Get returned: %v", err)
+	}
+}
+
 func TestDeleteHandler_NonOwnerReturns403(t *testing.T) {
 	handler, svc, userA := newTestHandler(t)
 	pool := testPool(t)

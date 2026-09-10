@@ -29,8 +29,13 @@ export function RecipeListPage() {
 
   async function handleDelete(id: string) {
     if (!confirm('Delete this recipe?')) return
-    await api.deleteRecipe(id)
-    setRecipes((current) => current.filter((r) => r.id !== id))
+    setError(null)
+    try {
+      await api.deleteRecipe(id)
+      setRecipes((current) => current.filter((r) => r.id !== id))
+    } catch (err) {
+      setError(err instanceof api.ApiError ? err.message : 'Could not delete that recipe.')
+    }
   }
 
   return (

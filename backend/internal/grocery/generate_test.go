@@ -161,6 +161,58 @@ func TestGetForPlan_ReturnsGeneratedList(t *testing.T) {
 
 // --- Regenerate diff rules ---
 
+// Regression coverage for an already-planned week reflecting an edit made
+// to the *recipe itself* afterward (as opposed to a plan_slots-level change
+// like servings_multiplier, which the other Regenerate_* tests exercise).
+// Generate's fetchRawLines joins recipe_ingredients live rather than
+// snapshotting it at assign-time, so editing a recipe already on this
+// week's plan should show up on the next Generate/regenerate call.
+func TestRegenerate_ReflectsRecipeIngredientQuantityEditedAfterPlanning(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	planID := createTestWeek(t, pool, userID)
+	cupID := ensureUnit(t, pool, "cup", "c", "volume", 236.588)
+	ingredientID := createTestIngredient(t, pool, "flour-"+uuid.New().String())
+	recipe := createTestRecipeWithIngredient(t, pool, userID, ingredientID, cupID, 1)
+	addPlanSlot(t, pool, planID, recipe, 0, "breakfast", 1)
+
+	list, err := svc.Generate(context.Background(), userID, planID)
+	if err != nil {
+		t.Fatalf("Generate returned error: %v", err)
+	}
+	if list.Items[0].Quantity != 1 {
+		t.Fatalf("initial Quantity = %v, want 1", list.Items[0].Quantity)
+	}
+
+	// Simulate editing the recipe (not the plan slot) the way
+	// recipes.Service.Update does: delete and re-insert its ingredient
+	// lines with the new quantity.
+	if _, err := pool.Exec(context.Background(), `DELETE FROM recipe_ingredients WHERE recipe_id = $1`, recipe); err != nil {
+		t.Fatalf("clearing recipe ingredients: %v", err)
+	}
+	if _, err := pool.Exec(context.Background(),
+		`INSERT INTO recipe_ingredients (recipe_id, ingredient_id, quantity, unit_id, display_order) VALUES ($1, $2, $3, $4, 0)`,
+		recipe, ingredientID, 5.0, cupID,
+	); err != nil {
+		t.Fatalf("re-inserting edited recipe ingredient: %v", err)
+	}
+
+	regenerated, err := svc.Generate(context.Background(), userID, planID)
+	if err != nil {
+		t.Fatalf("Generate (regenerate) returned error: %v", err)
+	}
+	if len(regenerated.Items) != 1 {
+		t.Fatalf("Items = %+v, want 1 (updated in place, not duplicated)", regenerated.Items)
+	}
+	if regenerated.Items[0].ID != list.Items[0].ID {
+		t.Error("regenerate should update the existing row, not create a new one")
+	}
+	if regenerated.Items[0].Quantity != 5 {
+		t.Errorf("Quantity = %v, want 5 to reflect the recipe edit", regenerated.Items[0].Quantity)
+	}
+}
+
 func TestRegenerate_UpdatesQuantityInPlaceAndKeepsCheckedState(t *testing.T) {
 	pool := testPool(t)
 	svc := NewService(pool)
