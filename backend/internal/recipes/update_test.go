@@ -153,6 +153,15 @@ func TestDelete_RecipePlannedInAWeekReturnsErrInUse(t *testing.T) {
 	if err != nil {
 		t.Fatalf("seeding plan slot: %v", err)
 	}
+	// Registered after createTestRecipe's own cleanupRecipe, so t.Cleanup's
+	// LIFO order runs this first -- otherwise cleanupRecipe's delete hits
+	// the same FK-restrict this test exists to prove, and silently (its
+	// error is discarded) leaves the recipe orphaned in the dev database.
+	t.Cleanup(func() {
+		ctx := context.Background()
+		_, _ = pool.Exec(ctx, `DELETE FROM plan_slots WHERE weekly_plan_id = $1`, planID)
+		_, _ = pool.Exec(ctx, `DELETE FROM weekly_plans WHERE id = $1`, planID)
+	})
 
 	err = svc.Delete(context.Background(), userA, recipe.ID)
 	if !errors.Is(err, ErrInUse) {
