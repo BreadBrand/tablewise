@@ -29,7 +29,13 @@
   --bg: var(--color-oat);
   --surface: #fffdf9;
   --text: var(--color-walnut);
-  --text-muted: #7d6a5c;
+  /* Darkened from the original #7d6a5c, which measured 4.04:1 on --bg --
+     under the 4.5:1 WCAG AA minimum for normal text (this token is used as
+     real body copy -- recipe "Serves N" meta lines, empty states, hints --
+     not decorative/large text, so it doesn't get the relaxed 3:1 bar). Same
+     hue/saturation family, just darker, matching the olive/moss pattern
+     above. See src/lib/contrast.test.ts. */
+  --text-muted: #6a5a4e;
   --accent: var(--color-rust);
   --accent-hover: var(--color-rust-dark);
   --accent-contrast: #fff;
