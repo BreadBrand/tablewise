@@ -56,14 +56,22 @@ export function PlannerPage() {
 
   async function handleUpdateServings(slotId: string, multiplier: number) {
     if (!plan) return
-    await api.updateSlotServings(plan.id, slotId, multiplier)
-    reload()
+    try {
+      await api.updateSlotServings(plan.id, slotId, multiplier)
+      reload()
+    } catch {
+      setError('Could not update servings for that slot.')
+    }
   }
 
   async function handleRemove(slotId: string) {
     if (!plan) return
-    await api.removeSlot(plan.id, slotId)
-    reload()
+    try {
+      await api.removeSlot(plan.id, slotId)
+      reload()
+    } catch {
+      setError('Could not remove that slot.')
+    }
   }
 
   return (

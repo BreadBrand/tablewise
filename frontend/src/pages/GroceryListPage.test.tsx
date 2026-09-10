@@ -172,6 +172,19 @@ describe('GroceryListPage', () => {
     expect(mockedAddManual).toHaveBeenCalledWith('l1', 'Napkins', 1, '')
   })
 
+  it('shows an error and keeps the form input if adding a manual item fails', async () => {
+    mockedGet.mockResolvedValue(list())
+    mockedAddManual.mockRejectedValue(new Error('network error'))
+    const user = userEvent.setup()
+    renderAt('p1')
+
+    await screen.findByText('2 cups flour')
+    await user.type(screen.getByPlaceholderText('Add an item…'), 'Napkins')
+    await user.click(screen.getByText('Add'))
+
+    expect(await screen.findByText('Could not add that item. Try again.')).toBeInTheDocument()
+  })
+
   it('shows ambiguities and resolves one as merge, keeping the chosen name', async () => {
     mockedGet.mockResolvedValue(list())
     const pair: AmbiguousPair = {

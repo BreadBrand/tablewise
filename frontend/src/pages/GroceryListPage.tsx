@@ -91,11 +91,15 @@ export function GroceryListPage() {
   async function handleAddManual(e: FormEvent) {
     e.preventDefault()
     if (!list || !manualName.trim()) return
-    await api.addManualGroceryItem(list.id, manualName.trim(), manualQuantity, manualUnit)
-    setManualName('')
-    setManualQuantity(1)
-    setManualUnit('')
-    load()
+    try {
+      await api.addManualGroceryItem(list.id, manualName.trim(), manualQuantity, manualUnit)
+      setManualName('')
+      setManualQuantity(1)
+      setManualUnit('')
+      load()
+    } catch {
+      setError('Could not add that item. Try again.')
+    }
   }
 
   async function handleResolve(pair: api.AmbiguousPair, decision: 'merge' | 'separate', keepIngredientId?: string) {

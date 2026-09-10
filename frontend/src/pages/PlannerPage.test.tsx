@@ -27,6 +27,7 @@ vi.mock('../lib/useMediaQuery', () => ({ useMediaQuery: vi.fn().mockReturnValue(
 const mockedGetWeekPlan = vi.mocked(api.getWeekPlan)
 const mockedAddSlot = vi.mocked(api.addSlot)
 const mockedRemoveSlot = vi.mocked(api.removeSlot)
+const mockedUpdateSlotServings = vi.mocked(api.updateSlotServings)
 const mockedListRecipes = vi.mocked(api.listRecipes)
 
 function recipe(overrides: Partial<api.Recipe> = {}): api.Recipe {
@@ -54,6 +55,7 @@ describe('PlannerPage', () => {
     mockedGetWeekPlan.mockReset()
     mockedAddSlot.mockReset()
     mockedRemoveSlot.mockReset()
+    mockedUpdateSlotServings.mockReset()
     mockedListRecipes.mockReset().mockResolvedValue([])
     mockedUseMediaQuery.mockReset().mockReturnValue(false)
   })
@@ -211,6 +213,63 @@ describe('PlannerPage', () => {
 
     await waitFor(() => expect(mockedRemoveSlot).toHaveBeenCalledWith('p1', 's1'))
     await waitFor(() => expect(screen.queryByText('Oatmeal')).not.toBeInTheDocument())
+  })
+
+  it('shows an error and keeps the slot if removing it fails', async () => {
+    const planWithSlot: WeeklyPlan = {
+      id: 'p1',
+      weekStartDate: '2026-09-06',
+      slots: [
+        {
+          id: 's1',
+          dayOfWeek: 0,
+          mealType: 'breakfast',
+          slotOrder: 0,
+          recipe: { id: 'r1', title: 'Oatmeal' },
+          servingsMultiplier: 1,
+        },
+      ],
+    }
+    mockedGetWeekPlan.mockResolvedValue(planWithSlot)
+    mockedRemoveSlot.mockRejectedValue(new Error('network error'))
+
+    const user = userEvent.setup()
+    render(<MemoryRouter><PlannerPage /></MemoryRouter>)
+
+    await screen.findByText('Oatmeal')
+    await user.click(screen.getByLabelText('Remove Oatmeal'))
+
+    expect(await screen.findByText('Could not remove that slot.')).toBeInTheDocument()
+    expect(screen.getByText('Oatmeal')).toBeInTheDocument()
+  })
+
+  it('shows an error if updating servings fails', async () => {
+    const planWithSlot: WeeklyPlan = {
+      id: 'p1',
+      weekStartDate: '2026-09-06',
+      slots: [
+        {
+          id: 's1',
+          dayOfWeek: 0,
+          mealType: 'breakfast',
+          slotOrder: 0,
+          recipe: { id: 'r1', title: 'Oatmeal' },
+          servingsMultiplier: 1,
+        },
+      ],
+    }
+    mockedGetWeekPlan.mockResolvedValue(planWithSlot)
+    mockedUpdateSlotServings.mockRejectedValue(new Error('network error'))
+
+    const user = userEvent.setup()
+    render(<MemoryRouter><PlannerPage /></MemoryRouter>)
+
+    const input = await screen.findByLabelText('Servings multiplier for Oatmeal')
+    await user.clear(input)
+    await user.type(input, '2')
+    await user.tab()
+
+    expect(await screen.findByText('Could not update servings for that slot.')).toBeInTheDocument()
   })
 
   it('renders the mobile day-stack view instead of the desktop grid on a narrow viewport', async () => {
