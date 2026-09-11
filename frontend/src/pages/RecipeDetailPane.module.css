@@ -1,0 +1,79 @@
+.root {
+  max-width: 640px;
+}
+
+.meta {
+  color: var(--text-muted);
+  font-size: 1rem;
+}
+
+.attribution {
+  color: var(--text-muted);
+  font-style: italic;
+  margin-top: -0.5rem;
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+  padding: var(--space-6);
+  margin-top: var(--space-4);
+}
+
+.card h2 {
+  font-size: 1.1rem;
+}
+
+.card h2:not(:first-child) {
+  margin-top: var(--space-6);
+}
+
+.ingredientList {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.ingredientList li {
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-oat-light);
+  border-radius: var(--radius-sm);
+}
+
+.instructions {
+  line-height: 1.6;
+  margin-bottom: 0;
+  padding-left: var(--space-4);
+}
+
+.instructions li + li {
+  margin-top: var(--space-2);
+}
+
+.actions {
+  margin-top: var(--space-6);
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+}
+
+.editLink {
+  font-weight: 700;
+}
+
+.delete {
+  background: transparent;
+  color: var(--danger);
+  box-shadow: none;
+  padding: 0.2rem 0;
+  font-weight: 700;
+}
+
+.delete:hover {
+  background: transparent;
+  color: #7a301f;
+  text-decoration: underline;
+  transform: none;
+  box-shadow: none;
+}
