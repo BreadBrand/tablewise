@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as api from '../lib/api'
 import { addWeeks, DAY_NAMES, todayWeekStart } from '../lib/week'
 import { RecipePicker, type SelectedRecipe } from '../components/RecipePicker'
@@ -23,55 +24,69 @@ function slotsFor(plan: api.WeeklyPlan | null, dayOfWeek: number, mealType: stri
 export function PlannerPage() {
   const isMobile = useMediaQuery('(max-width: 768px)')
   const [weekStart, setWeekStart] = useState(todayWeekStart)
-  const [plan, setPlan] = useState<api.WeeklyPlan | null>(null)
   const [error, setError] = useState<string | null>(null)
   // Drag-and-drop (native HTML5 DnD) has no keyboard equivalent, so a
   // selected recipe here + a PlanSlotCell's Add button is the
   // keyboard-accessible alternative path for FR13.
   const [selectedRecipe, setSelectedRecipe] = useState<SelectedRecipe | null>(null)
 
-  useEffect(() => {
-    setError(null)
-    api
-      .getWeekPlan(weekStart)
-      .then(setPlan)
-      .catch(() => setError('Could not load this week.'))
-  }, [weekStart])
+  const queryClient = useQueryClient()
+  const { data: plan = null } = useQuery({
+    queryKey: ['weeklyPlan', weekStart],
+    queryFn: () => api.getWeekPlan(weekStart),
+  })
 
-  function reload() {
-    api.getWeekPlan(weekStart).then(setPlan)
+  function invalidatePlan() {
+    queryClient.invalidateQueries({ queryKey: ['weeklyPlan', weekStart] })
   }
 
-  async function handleAssign(dayOfWeek: number, mealType: string, recipeId: string) {
-    if (!plan) return
-    const slotOrder = slotsFor(plan, dayOfWeek, mealType).length
-    try {
-      await api.addSlot(plan.id, { dayOfWeek, mealType, slotOrder, recipeId, servingsMultiplier: 1 })
+  const assignMutation = useMutation({
+    mutationFn: (vars: { dayOfWeek: number; mealType: string; recipeId: string }) => {
+      if (!plan) throw new Error('no plan loaded')
+      const slotOrder = slotsFor(plan, vars.dayOfWeek, vars.mealType).length
+      return api.addSlot(plan.id, {
+        dayOfWeek: vars.dayOfWeek,
+        mealType: vars.mealType,
+        slotOrder,
+        recipeId: vars.recipeId,
+        servingsMultiplier: 1,
+      })
+    },
+    onSuccess: () => {
       setSelectedRecipe(null)
-      reload()
-    } catch {
-      setError('Could not assign that recipe.')
-    }
+      invalidatePlan()
+    },
+    onError: () => setError('Could not assign that recipe.'),
+  })
+
+  const updateServingsMutation = useMutation({
+    mutationFn: (vars: { slotId: string; multiplier: number }) => {
+      if (!plan) throw new Error('no plan loaded')
+      return api.updateSlotServings(plan.id, vars.slotId, vars.multiplier)
+    },
+    onSuccess: invalidatePlan,
+    onError: () => setError('Could not update servings for that slot.'),
+  })
+
+  const removeMutation = useMutation({
+    mutationFn: (slotId: string) => {
+      if (!plan) throw new Error('no plan loaded')
+      return api.removeSlot(plan.id, slotId)
+    },
+    onSuccess: invalidatePlan,
+    onError: () => setError('Could not remove that slot.'),
+  })
+
+  function handleAssign(dayOfWeek: number, mealType: string, recipeId: string) {
+    assignMutation.mutate({ dayOfWeek, mealType, recipeId })
   }
 
-  async function handleUpdateServings(slotId: string, multiplier: number) {
-    if (!plan) return
-    try {
-      await api.updateSlotServings(plan.id, slotId, multiplier)
-      reload()
-    } catch {
-      setError('Could not update servings for that slot.')
-    }
+  function handleUpdateServings(slotId: string, multiplier: number) {
+    updateServingsMutation.mutate({ slotId, multiplier })
   }
 
-  async function handleRemove(slotId: string) {
-    if (!plan) return
-    try {
-      await api.removeSlot(plan.id, slotId)
-      reload()
-    } catch {
-      setError('Could not remove that slot.')
-    }
+  function handleRemove(slotId: string) {
+    removeMutation.mutate(slotId)
   }
 
   return (

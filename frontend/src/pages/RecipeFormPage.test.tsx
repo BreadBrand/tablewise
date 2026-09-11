@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { RecipeFormPage } from './RecipeFormPage'
+import { TestQueryProvider } from '../test/TestQueryProvider'
 import * as api from '../lib/api'
 import type { Recipe } from '../lib/api'
 
@@ -39,23 +40,27 @@ function existingRecipe(): Recipe {
 
 function renderCreate() {
   return render(
-    <MemoryRouter initialEntries={['/recipes/new']}>
-      <Routes>
-        <Route path="/recipes/new" element={<RecipeFormPage />} />
-        <Route path="/recipes/:id" element={<p>detail page</p>} />
-      </Routes>
-    </MemoryRouter>,
+    <TestQueryProvider>
+      <MemoryRouter initialEntries={['/recipes/new']}>
+        <Routes>
+          <Route path="/recipes/new" element={<RecipeFormPage />} />
+          <Route path="/recipes/:id" element={<p>detail page</p>} />
+        </Routes>
+      </MemoryRouter>
+    </TestQueryProvider>,
   )
 }
 
 function renderEdit(id: string) {
   return render(
-    <MemoryRouter initialEntries={[`/recipes/${id}/edit`]}>
-      <Routes>
-        <Route path="/recipes/:id/edit" element={<RecipeFormPage />} />
-        <Route path="/recipes/:id" element={<p>detail page</p>} />
-      </Routes>
-    </MemoryRouter>,
+    <TestQueryProvider>
+      <MemoryRouter initialEntries={[`/recipes/${id}/edit`]}>
+        <Routes>
+          <Route path="/recipes/:id/edit" element={<RecipeFormPage />} />
+          <Route path="/recipes/:id" element={<p>detail page</p>} />
+        </Routes>
+      </MemoryRouter>
+    </TestQueryProvider>,
   )
 }
 

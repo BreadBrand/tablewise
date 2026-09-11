@@ -1,18 +1,36 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as api from '../lib/api'
 import { ApiError } from '../lib/api'
 import { formatIngredientLine } from '../lib/formatIngredient'
 import styles from './GroceryListPage.module.css'
+
+// No list exists yet for a freshly-created plan (404) -- generate it
+// immediately as part of loading rather than making the user click a
+// separate "Generate" button first. A failure to generate is tagged
+// distinctly from a genuine load failure so the two render different
+// messages.
+async function loadOrGenerateGroceryList(planId: string): Promise<api.GroceryList> {
+  try {
+    return await api.getGroceryList(planId)
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) {
+      try {
+        return await api.generateGroceryList(planId)
+      } catch {
+        throw new Error('generate-failed')
+      }
+    }
+    throw err
+  }
+}
 
 // FR18-22: generate/view a plan's grocery list, resolve FR20a-d ambiguities,
 // check items off, and add/remove manual items. Functional-not-final --
 // same spirit as the planner and recipe screens.
 export function GroceryListPage() {
   const { planId } = useParams<{ planId: string }>()
-  const [list, setList] = useState<api.GroceryList | null>(null)
-  const [ambiguities, setAmbiguities] = useState<api.AmbiguousPair[]>([])
-  const [unitConflicts, setUnitConflicts] = useState<api.UnitConflict[]>([])
   const [error, setError] = useState<string | null>(null)
   const [manualName, setManualName] = useState('')
   const [manualQuantity, setManualQuantity] = useState(1)
@@ -21,95 +39,139 @@ export function GroceryListPage() {
     Record<string, { referenceUnit: string; referenceGrams: number; preferredUnit: string }>
   >({})
 
-  useEffect(() => {
-    if (!planId) return
-    load()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [planId])
+  const queryClient = useQueryClient()
+
+  const { data: list, error: loadError } = useQuery({
+    queryKey: ['groceryList', planId],
+    queryFn: () => loadOrGenerateGroceryList(planId!),
+    enabled: Boolean(planId),
+  })
 
   // Fetching ambiguities/unit-conflicts is best-effort and independent of
   // whether the list itself loaded -- a failure here must never be
-  // misattributed to "the list doesn't exist" (that's load()'s job, driven
-  // only by getGroceryList's own outcome), which previously bounced the
-  // user back to a "not generated" screen any time either of these two
-  // secondary fetches failed after an otherwise-successful load/resolve.
-  function loadExtras(listId: string) {
-    api.listAmbiguities(listId).then(setAmbiguities).catch(() => {})
-    api.listUnitConflicts(listId).then(setUnitConflicts).catch(() => {})
-  }
+  // misattributed to "the list doesn't exist" (driven only by the list
+  // query's own outcome), which previously bounced the user back to a
+  // "not generated" screen any time either of these two secondary fetches
+  // failed after an otherwise-successful load/resolve.
+  const { data: ambiguities = [] } = useQuery({
+    queryKey: ['ambiguities', list?.id],
+    queryFn: () => api.listAmbiguities(list!.id),
+    enabled: Boolean(list?.id),
+  })
+  const { data: unitConflicts = [] } = useQuery({
+    queryKey: ['unitConflicts', list?.id],
+    queryFn: () => api.listUnitConflicts(list!.id),
+    enabled: Boolean(list?.id),
+  })
 
-  function load() {
-    if (!planId) return
-    setError(null)
-    api
-      .getGroceryList(planId)
-      .then((l) => {
-        setList(l)
-        loadExtras(l.id)
-      })
-      .catch((err) => {
-        if (err instanceof ApiError && err.status === 404) {
-          // No list yet for this plan -- generate it immediately rather
-          // than making the user click a separate "Generate" button first.
-          handleGenerate()
-        } else {
-          setError('Could not load the grocery list.')
-        }
-      })
-  }
-
-  async function handleGenerate() {
-    if (!planId) return
-    setError(null)
-    try {
-      const generated = await api.generateGroceryList(planId)
-      setList(generated)
-      loadExtras(generated.id)
-    } catch {
-      setError('Could not generate the grocery list.')
+  function invalidateList() {
+    queryClient.invalidateQueries({ queryKey: ['groceryList', planId] })
+    if (list) {
+      queryClient.invalidateQueries({ queryKey: ['ambiguities', list.id] })
+      queryClient.invalidateQueries({ queryKey: ['unitConflicts', list.id] })
     }
   }
 
-  async function handleToggleChecked(item: api.GroceryListItem) {
-    try {
-      await api.setGroceryItemChecked(item.id, !item.isChecked)
-      load()
-    } catch {
-      setError('Could not update that item. Try again.')
-    }
-  }
+  const generateMutation = useMutation({
+    mutationFn: () => api.generateGroceryList(planId!),
+    onSuccess: (generated) => {
+      setError(null)
+      queryClient.setQueryData(['groceryList', planId], generated)
+      queryClient.invalidateQueries({ queryKey: ['ambiguities', generated.id] })
+      queryClient.invalidateQueries({ queryKey: ['unitConflicts', generated.id] })
+    },
+    onError: () => setError('Could not generate the grocery list.'),
+  })
 
-  async function handleRemoveItem(itemId: string) {
-    try {
-      await api.removeGroceryItem(itemId)
-      load()
-    } catch {
-      setError('Could not remove that item. Try again.')
-    }
-  }
+  const toggleCheckedMutation = useMutation({
+    mutationFn: (item: api.GroceryListItem) => api.setGroceryItemChecked(item.id, !item.isChecked),
+    onSuccess: invalidateList,
+    onError: () => setError('Could not update that item. Try again.'),
+  })
 
-  async function handleAddManual(e: FormEvent) {
-    e.preventDefault()
-    if (!list || !manualName.trim()) return
-    try {
-      await api.addManualGroceryItem(list.id, manualName.trim(), manualQuantity, manualUnit)
+  const removeItemMutation = useMutation({
+    mutationFn: (itemId: string) => api.removeGroceryItem(itemId),
+    onSuccess: invalidateList,
+    onError: () => setError('Could not remove that item. Try again.'),
+  })
+
+  const addManualMutation = useMutation({
+    mutationFn: (vars: { name: string; quantity: number; unit: string }) => {
+      if (!list) return Promise.reject(new Error('no list loaded'))
+      return api.addManualGroceryItem(list.id, vars.name, vars.quantity, vars.unit)
+    },
+    onSuccess: () => {
       setManualName('')
       setManualQuantity(1)
       setManualUnit('')
-      load()
-    } catch {
-      setError('Could not add that item. Try again.')
-    }
+      invalidateList()
+    },
+    onError: () => setError('Could not add that item. Try again.'),
+  })
+
+  const resolveAmbiguityMutation = useMutation({
+    mutationFn: (vars: { pair: api.AmbiguousPair; decision: 'merge' | 'separate'; keepIngredientId?: string }) => {
+      if (!list) return Promise.reject(new Error('no list loaded'))
+      return api.resolveAmbiguity(list.id, vars.pair.id, vars.decision, vars.keepIngredientId)
+    },
+    onSuccess: invalidateList,
+    onError: () => setError('Could not save that decision. Try again.'),
+  })
+
+  const resolveUnitConflictMutation = useMutation({
+    mutationFn: (vars: { ingredientId: string; referenceUnit: string; referenceGrams: number; preferredUnit: string }) => {
+      if (!list) return Promise.reject(new Error('no list loaded'))
+      return api.resolveUnitConflict(list.id, vars.ingredientId, vars.referenceUnit, vars.referenceGrams, vars.preferredUnit)
+    },
+    onSuccess: (_data, vars) => {
+      setDensityForms((prev) => {
+        const next = { ...prev }
+        delete next[vars.ingredientId]
+        return next
+      })
+      invalidateList()
+    },
+    onError: () => setError('Could not save that conversion. Try again.'),
+  })
+
+  const approveMutation = useMutation({
+    mutationFn: () => {
+      if (!list) return Promise.reject(new Error('no list loaded'))
+      return api.approveGroceryList(list.id)
+    },
+    onSuccess: (approved) => {
+      setError(null)
+      queryClient.setQueryData(['groceryList', planId], approved)
+    },
+    onError: (err) => {
+      if (err instanceof ApiError && err.status === 409) {
+        setError('Resolve all flagged ambiguous ingredients before approving.')
+      } else {
+        setError('Could not approve the list.')
+      }
+    },
+  })
+
+  function handleGenerate() {
+    generateMutation.mutate()
   }
 
-  async function handleResolve(pair: api.AmbiguousPair, decision: 'merge' | 'separate', keepIngredientId?: string) {
-    if (!list) return
-    try {
-      await api.resolveAmbiguity(list.id, pair.id, decision, keepIngredientId)
-      load()
-    } catch {
-      setError('Could not save that decision. Try again.')
-    }
+  function handleToggleChecked(item: api.GroceryListItem) {
+    toggleCheckedMutation.mutate(item)
+  }
+
+  function handleRemoveItem(itemId: string) {
+    removeItemMutation.mutate(itemId)
+  }
+
+  function handleAddManual(e: FormEvent) {
+    e.preventDefault()
+    if (!manualName.trim()) return
+    addManualMutation.mutate({ name: manualName.trim(), quantity: manualQuantity, unit: manualUnit })
+  }
+
+  function handleResolve(pair: api.AmbiguousPair, decision: 'merge' | 'separate', keepIngredientId?: string) {
+    resolveAmbiguityMutation.mutate({ pair, decision, keepIngredientId })
   }
 
   function densityFormFor(ingredientId: string) {
@@ -120,45 +182,33 @@ export function GroceryListPage() {
     setDensityForms((prev) => ({ ...prev, [ingredientId]: { ...densityFormFor(ingredientId), ...patch } }))
   }
 
-  async function handleResolveUnitConflict(conflict: api.UnitConflict) {
-    if (!list) return
+  function handleResolveUnitConflict(conflict: api.UnitConflict) {
     const form = densityFormFor(conflict.ingredientId)
     if (!form.referenceUnit.trim() || !form.preferredUnit.trim() || form.referenceGrams <= 0) return
-    try {
-      await api.resolveUnitConflict(list.id, conflict.ingredientId, form.referenceUnit.trim(), form.referenceGrams, form.preferredUnit.trim())
-      setDensityForms((prev) => {
-        const next = { ...prev }
-        delete next[conflict.ingredientId]
-        return next
-      })
-      load()
-    } catch {
-      setError('Could not save that conversion. Try again.')
-    }
+    resolveUnitConflictMutation.mutate({
+      ingredientId: conflict.ingredientId,
+      referenceUnit: form.referenceUnit.trim(),
+      referenceGrams: form.referenceGrams,
+      preferredUnit: form.preferredUnit.trim(),
+    })
   }
 
-  async function handleApprove() {
-    if (!list) return
-    setError(null)
-    try {
-      const approved = await api.approveGroceryList(list.id)
-      setList(approved)
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 409) {
-        setError('Resolve all flagged ambiguous ingredients before approving.')
-      } else {
-        setError('Could not approve the list.')
-      }
-    }
+  function handleApprove() {
+    approveMutation.mutate()
   }
 
   if (!list) {
+    const message = loadError
+      ? loadError instanceof Error && loadError.message === 'generate-failed'
+        ? 'Could not generate the grocery list.'
+        : 'Could not load the grocery list.'
+      : 'Generating your grocery list…'
     return (
       <div className={styles.root}>
         <Link to="/planner" className={styles.back}>
           &larr; Back to planner
         </Link>
-        <p>{error ?? 'Generating your grocery list…'}</p>
+        <p>{message}</p>
       </div>
     )
   }

@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { RecipeDetailPage } from './RecipeDetailPage'
+import { TestQueryProvider } from '../test/TestQueryProvider'
 import * as api from '../lib/api'
 import type { Recipe } from '../lib/api'
 
@@ -30,11 +31,13 @@ function recipe(overrides: Partial<Recipe> = {}): Recipe {
 
 function renderAt(id: string) {
   return render(
-    <MemoryRouter initialEntries={[`/recipes/${id}`]}>
-      <Routes>
-        <Route path="/recipes/:id" element={<RecipeDetailPage />} />
-      </Routes>
-    </MemoryRouter>,
+    <TestQueryProvider>
+      <MemoryRouter initialEntries={[`/recipes/${id}`]}>
+        <Routes>
+          <Route path="/recipes/:id" element={<RecipeDetailPage />} />
+        </Routes>
+      </MemoryRouter>
+    </TestQueryProvider>,
   )
 }
 

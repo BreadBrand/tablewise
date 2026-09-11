@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import * as api from '../lib/api'
 import styles from './RecipePicker.module.css'
 
@@ -29,21 +30,19 @@ interface Props {
 // meant to be the foundation that screen was built on top of, not a
 // separate implementation.
 export function RecipePicker({ selectedRecipeId = null, onSelect }: Props) {
-  const [recipes, setRecipes] = useState<api.Recipe[]>([])
   const [search, setSearch] = useState('')
   const [mealType, setMealType] = useState('')
-  const [isLoading, setIsLoading] = useState(true)
+  const [debouncedSearch, setDebouncedSearch] = useState('')
 
   useEffect(() => {
-    const timeout = setTimeout(() => {
-      setIsLoading(true)
-      api
-        .listRecipes({ search, mealType })
-        .then(setRecipes)
-        .finally(() => setIsLoading(false))
-    }, 250)
+    const timeout = setTimeout(() => setDebouncedSearch(search), 250)
     return () => clearTimeout(timeout)
-  }, [search, mealType])
+  }, [search])
+
+  const { data: recipes = [], isLoading } = useQuery({
+    queryKey: ['recipes', { search: debouncedSearch, mealType }],
+    queryFn: () => api.listRecipes({ search: debouncedSearch, mealType }),
+  })
 
   function toggleSelect(recipe: api.Recipe) {
     if (!onSelect) return

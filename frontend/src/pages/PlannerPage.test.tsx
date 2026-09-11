@@ -5,8 +5,19 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { PlannerPage } from './PlannerPage'
 import { RECIPE_DRAG_MIME } from '../components/RecipePicker'
 import { useMediaQuery } from '../lib/useMediaQuery'
+import { TestQueryProvider } from '../test/TestQueryProvider'
 import * as api from '../lib/api'
 import type { WeeklyPlan } from '../lib/api'
+
+function renderPage() {
+  return render(
+    <TestQueryProvider>
+      <MemoryRouter>
+        <PlannerPage />
+      </MemoryRouter>
+    </TestQueryProvider>,
+  )
+}
 
 const mockedUseMediaQuery = vi.mocked(useMediaQuery)
 
@@ -62,7 +73,7 @@ describe('PlannerPage', () => {
 
   it('loads the current week on mount and shows the week label', async () => {
     mockedGetWeekPlan.mockImplementation((weekStart) => Promise.resolve(emptyPlan(weekStart)))
-    render(<MemoryRouter><PlannerPage /></MemoryRouter>)
+    renderPage()
 
     await waitFor(() => expect(mockedGetWeekPlan).toHaveBeenCalled())
     const requestedWeek = mockedGetWeekPlan.mock.calls[0][0]
@@ -72,7 +83,7 @@ describe('PlannerPage', () => {
   it('navigating to the next/previous week re-fetches with the shifted date', async () => {
     mockedGetWeekPlan.mockImplementation((weekStart) => Promise.resolve(emptyPlan(weekStart)))
     const user = userEvent.setup()
-    render(<MemoryRouter><PlannerPage /></MemoryRouter>)
+    renderPage()
 
     await waitFor(() => expect(mockedGetWeekPlan).toHaveBeenCalledTimes(1))
     const firstWeek = mockedGetWeekPlan.mock.calls[0][0]
@@ -113,8 +124,8 @@ describe('PlannerPage', () => {
       servingsMultiplier: 1,
     })
 
-    render(<MemoryRouter><PlannerPage /></MemoryRouter>)
-    await waitFor(() => expect(mockedGetWeekPlan).toHaveBeenCalledTimes(1))
+    renderPage()
+    await waitFor(() => expect(mockedGetWeekPlan).toHaveResolvedTimes(1))
 
     // First row is the header, second is "breakfast"; first data cell is Sunday.
     const breakfastRow = screen.getAllByRole('row')[1]
@@ -167,7 +178,7 @@ describe('PlannerPage', () => {
     })
 
     const user = userEvent.setup()
-    render(<MemoryRouter><PlannerPage /></MemoryRouter>)
+    renderPage()
     await waitFor(() => expect(mockedGetWeekPlan).toHaveBeenCalledTimes(1))
 
     const card = await screen.findByText('Oatmeal', { selector: '[draggable]' })
@@ -206,7 +217,7 @@ describe('PlannerPage', () => {
     mockedRemoveSlot.mockResolvedValue(undefined)
 
     const user = userEvent.setup()
-    render(<MemoryRouter><PlannerPage /></MemoryRouter>)
+    renderPage()
 
     await screen.findByText('Oatmeal')
     await user.click(screen.getByLabelText('Remove Oatmeal'))
@@ -234,7 +245,7 @@ describe('PlannerPage', () => {
     mockedRemoveSlot.mockRejectedValue(new Error('network error'))
 
     const user = userEvent.setup()
-    render(<MemoryRouter><PlannerPage /></MemoryRouter>)
+    renderPage()
 
     await screen.findByText('Oatmeal')
     await user.click(screen.getByLabelText('Remove Oatmeal'))
@@ -262,7 +273,7 @@ describe('PlannerPage', () => {
     mockedUpdateSlotServings.mockRejectedValue(new Error('network error'))
 
     const user = userEvent.setup()
-    render(<MemoryRouter><PlannerPage /></MemoryRouter>)
+    renderPage()
 
     const input = await screen.findByLabelText('Servings multiplier for Oatmeal')
     await user.clear(input)
@@ -276,7 +287,7 @@ describe('PlannerPage', () => {
     mockedUseMediaQuery.mockReturnValue(true)
     mockedGetWeekPlan.mockResolvedValue(emptyPlan('2026-09-06'))
 
-    render(<MemoryRouter><PlannerPage /></MemoryRouter>)
+    renderPage()
 
     expect(await screen.findByText('Sunday, Sep 6')).toBeInTheDocument()
     expect(screen.queryByRole('table')).not.toBeInTheDocument()

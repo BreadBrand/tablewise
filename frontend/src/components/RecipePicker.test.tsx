@@ -1,9 +1,15 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ReactElement } from 'react'
 import { RecipePicker, RECIPE_DRAG_MIME } from './RecipePicker'
+import { TestQueryProvider } from '../test/TestQueryProvider'
 import * as api from '../lib/api'
 import type { Recipe } from '../lib/api'
+
+function renderPicker(ui: ReactElement) {
+  return render(<TestQueryProvider>{ui}</TestQueryProvider>)
+}
 
 vi.mock('../lib/api', async () => {
   const actual = await vi.importActual<typeof api>('../lib/api')
@@ -35,7 +41,7 @@ describe('RecipePicker', () => {
 
   it('renders recipes returned by the API as draggable cards', async () => {
     mockedList.mockResolvedValue([recipe()])
-    render(<RecipePicker />)
+    renderPicker(<RecipePicker />)
 
     const card = await screen.findByText('Oatmeal')
     expect(card.closest('[draggable]')).toHaveAttribute('draggable', 'true')
@@ -43,7 +49,7 @@ describe('RecipePicker', () => {
 
   it('sets the recipe id as the drag payload on dragstart', async () => {
     mockedList.mockResolvedValue([recipe({ id: 'r42' })])
-    render(<RecipePicker />)
+    renderPicker(<RecipePicker />)
 
     const card = (await screen.findByText('Oatmeal')).closest('[draggable]') as Element
     const setData = vi.fn()
@@ -56,7 +62,7 @@ describe('RecipePicker', () => {
     mockedList.mockResolvedValue([recipe({ id: 'r42', title: 'Oatmeal' })])
     const onSelect = vi.fn()
     const user = userEvent.setup()
-    render(<RecipePicker selectedRecipeId={null} onSelect={onSelect} />)
+    renderPicker(<RecipePicker selectedRecipeId={null} onSelect={onSelect} />)
 
     const card = await screen.findByText('Oatmeal')
     await user.click(card)
@@ -68,7 +74,7 @@ describe('RecipePicker', () => {
     mockedList.mockResolvedValue([recipe({ id: 'r42', title: 'Oatmeal' })])
     const onSelect = vi.fn()
     const user = userEvent.setup()
-    render(<RecipePicker selectedRecipeId="r42" onSelect={onSelect} />)
+    renderPicker(<RecipePicker selectedRecipeId="r42" onSelect={onSelect} />)
 
     await user.click(await screen.findByText('Oatmeal'))
 
@@ -79,7 +85,7 @@ describe('RecipePicker', () => {
     mockedList.mockResolvedValue([recipe({ id: 'r42', title: 'Oatmeal' })])
     const onSelect = vi.fn()
     const user = userEvent.setup()
-    render(<RecipePicker selectedRecipeId={null} onSelect={onSelect} />)
+    renderPicker(<RecipePicker selectedRecipeId={null} onSelect={onSelect} />)
 
     const card = (await screen.findByText('Oatmeal')).closest('[draggable]') as HTMLElement
     card.focus()
@@ -90,7 +96,7 @@ describe('RecipePicker', () => {
 
   it('marks the selected card with aria-pressed', async () => {
     mockedList.mockResolvedValue([recipe({ id: 'r42', title: 'Oatmeal' })])
-    render(<RecipePicker selectedRecipeId="r42" onSelect={vi.fn()} />)
+    renderPicker(<RecipePicker selectedRecipeId="r42" onSelect={vi.fn()} />)
 
     const card = (await screen.findByText('Oatmeal')).closest('[draggable]') as HTMLElement
     expect(card).toHaveAttribute('aria-pressed', 'true')
@@ -99,7 +105,7 @@ describe('RecipePicker', () => {
   it('re-queries with the search and meal-type filters (FR13a)', async () => {
     mockedList.mockResolvedValue([])
     const user = userEvent.setup()
-    render(<RecipePicker />)
+    renderPicker(<RecipePicker />)
 
     await waitFor(() => expect(mockedList).toHaveBeenCalledWith({ search: '', mealType: '' }))
     mockedList.mockClear()

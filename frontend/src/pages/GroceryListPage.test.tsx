@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { GroceryListPage } from './GroceryListPage'
+import { TestQueryProvider } from '../test/TestQueryProvider'
 import * as api from '../lib/api'
 import { ApiError } from '../lib/api'
 import type { AmbiguousPair, GroceryList, UnitConflict } from '../lib/api'
@@ -50,12 +51,14 @@ function list(overrides: Partial<GroceryList> = {}): GroceryList {
 
 function renderAt(planId: string) {
   return render(
-    <MemoryRouter initialEntries={[`/grocery-list/${planId}`]}>
-      <Routes>
-        <Route path="/grocery-list/:planId" element={<GroceryListPage />} />
-        <Route path="/planner" element={<p>planner page</p>} />
-      </Routes>
-    </MemoryRouter>,
+    <TestQueryProvider>
+      <MemoryRouter initialEntries={[`/grocery-list/${planId}`]}>
+        <Routes>
+          <Route path="/grocery-list/:planId" element={<GroceryListPage />} />
+          <Route path="/planner" element={<p>planner page</p>} />
+        </Routes>
+      </MemoryRouter>
+    </TestQueryProvider>,
   )
 }
 
@@ -244,7 +247,8 @@ describe('GroceryListPage', () => {
     ])
     renderAt('p1')
 
-    expect(await screen.findByText('Approve')).toBeDisabled()
+    await screen.findByText('Approve')
+    await waitFor(() => expect(screen.getByText('Approve')).toBeDisabled())
   })
 
   it('enables the Approve button once no conflicts remain', async () => {

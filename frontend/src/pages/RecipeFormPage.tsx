@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as api from '../lib/api'
 import { ApiError } from '../lib/api'
 import { IngredientRow } from '../components/IngredientRow'
@@ -24,25 +25,38 @@ export function RecipeFormPage() {
   const [attributionName, setAttributionName] = useState('')
   const [attributionUrl, setAttributionUrl] = useState('')
   const [error, setError] = useState<string | null>(null)
-  const [submitting, setSubmitting] = useState(false)
-  const [loading, setLoading] = useState(isEdit)
+
+  const queryClient = useQueryClient()
+  const {
+    data: existingRecipe,
+    isLoading: loading,
+    error: loadError,
+  } = useQuery({
+    queryKey: ['recipe', id],
+    queryFn: () => api.getRecipe(id!),
+    enabled: isEdit,
+  })
 
   useEffect(() => {
-    if (!id) return
-    api
-      .getRecipe(id)
-      .then((recipe) => {
-        setTitle(recipe.title)
-        setInstructions(recipe.instructions.length ? recipe.instructions : [''])
-        setServings(recipe.servings)
-        setMealTypes(recipe.mealTypes)
-        setIngredients(recipe.ingredients.length ? recipe.ingredients : [emptyIngredient()])
-        setAttributionName(recipe.attributionName ?? '')
-        setAttributionUrl(recipe.attributionUrl ?? '')
-      })
-      .catch(() => setError('Could not load recipe.'))
-      .finally(() => setLoading(false))
-  }, [id])
+    if (!existingRecipe) return
+    setTitle(existingRecipe.title)
+    setInstructions(existingRecipe.instructions.length ? existingRecipe.instructions : [''])
+    setServings(existingRecipe.servings)
+    setMealTypes(existingRecipe.mealTypes)
+    setIngredients(existingRecipe.ingredients.length ? existingRecipe.ingredients : [emptyIngredient()])
+    setAttributionName(existingRecipe.attributionName ?? '')
+    setAttributionUrl(existingRecipe.attributionUrl ?? '')
+  }, [existingRecipe])
+
+  const saveMutation = useMutation({
+    mutationFn: (input: api.RecipeInput) => (isEdit && id ? api.updateRecipe(id, input) : api.createRecipe(input)),
+    onSuccess: (recipe) => {
+      queryClient.invalidateQueries({ queryKey: ['recipes'] })
+      queryClient.invalidateQueries({ queryKey: ['recipe', recipe.id] })
+      navigate(`/recipes/${recipe.id}`)
+    },
+    onError: (err) => setError(err instanceof ApiError ? err.message : 'Something went wrong.'),
+  })
 
   function toggleMealType(mt: string) {
     setMealTypes((current) =>
@@ -66,10 +80,9 @@ export function RecipeFormPage() {
     setInstructions((current) => current.filter((_, i) => i !== index))
   }
 
-  async function handleSubmit(e: FormEvent) {
+  function handleSubmit(e: FormEvent) {
     e.preventDefault()
     setError(null)
-    setSubmitting(true)
 
     const input: api.RecipeInput = {
       title,
@@ -81,17 +94,11 @@ export function RecipeFormPage() {
       attributionUrl: attributionUrl.trim() || null,
     }
 
-    try {
-      const recipe = isEdit && id ? await api.updateRecipe(id, input) : await api.createRecipe(input)
-      navigate(`/recipes/${recipe.id}`)
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Something went wrong.')
-    } finally {
-      setSubmitting(false)
-    }
+    saveMutation.mutate(input)
   }
 
   if (loading) return <p>Loading…</p>
+  if (loadError) return <p className="error-text">Could not load recipe.</p>
 
   return (
     <div className={styles.root}>
@@ -203,8 +210,8 @@ export function RecipeFormPage() {
 
         {error && <p className="error-text">{error}</p>}
         <div className={styles.submitRow}>
-          <button type="submit" disabled={submitting}>
-            {submitting ? 'Saving…' : isEdit ? 'Save changes' : 'Create recipe'}
+          <button type="submit" disabled={saveMutation.isPending}>
+            {saveMutation.isPending ? 'Saving…' : isEdit ? 'Save changes' : 'Create recipe'}
           </button>
         </div>
       </form>

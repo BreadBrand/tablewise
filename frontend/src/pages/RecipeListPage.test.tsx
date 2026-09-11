@@ -3,8 +3,19 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RecipeListPage } from './RecipeListPage'
+import { TestQueryProvider } from '../test/TestQueryProvider'
 import * as api from '../lib/api'
 import type { Recipe } from '../lib/api'
+
+function renderPage() {
+  return render(
+    <TestQueryProvider>
+      <MemoryRouter>
+        <RecipeListPage />
+      </MemoryRouter>
+    </TestQueryProvider>,
+  )
+}
 
 vi.mock('../lib/api', async () => {
   const actual = await vi.importActual<typeof api>('../lib/api')
@@ -42,11 +53,7 @@ describe('RecipeListPage', () => {
 
   it('renders the recipes returned by the API', async () => {
     mockedList.mockResolvedValue([recipe()])
-    render(
-      <MemoryRouter>
-        <RecipeListPage />
-      </MemoryRouter>,
-    )
+    renderPage()
 
     expect(await screen.findByText('Oatmeal')).toBeInTheDocument()
   })
@@ -55,11 +62,7 @@ describe('RecipeListPage', () => {
     mockedList.mockResolvedValue([
       recipe({ attributionName: 'EatingWell', attributionUrl: 'https://example.com/oatmeal' }),
     ])
-    render(
-      <MemoryRouter>
-        <RecipeListPage />
-      </MemoryRouter>,
-    )
+    renderPage()
 
     const link = await screen.findByRole('link', { name: 'EatingWell' })
     expect(link).toHaveAttribute('href', 'https://example.com/oatmeal')
@@ -67,11 +70,7 @@ describe('RecipeListPage', () => {
 
   it('does not show edit/delete controls for starter recipes', async () => {
     mockedList.mockResolvedValue([recipe({ sourceType: 'starter' })])
-    render(
-      <MemoryRouter>
-        <RecipeListPage />
-      </MemoryRouter>,
-    )
+    renderPage()
 
     await screen.findByText('Oatmeal')
     expect(screen.queryByText('Edit')).not.toBeInTheDocument()
@@ -82,11 +81,7 @@ describe('RecipeListPage', () => {
   it('re-fetches with the search term after the debounce', async () => {
     mockedList.mockResolvedValue([])
     const user = userEvent.setup()
-    render(
-      <MemoryRouter>
-        <RecipeListPage />
-      </MemoryRouter>,
-    )
+    renderPage()
 
     await waitFor(() => expect(mockedList).toHaveBeenCalledWith({ search: '', mealType: '' }))
     mockedList.mockClear()
@@ -103,11 +98,7 @@ describe('RecipeListPage', () => {
     mockedDelete.mockResolvedValue(undefined)
     vi.spyOn(window, 'confirm').mockReturnValue(true)
     const user = userEvent.setup()
-    render(
-      <MemoryRouter>
-        <RecipeListPage />
-      </MemoryRouter>,
-    )
+    renderPage()
 
     await screen.findByText('Oatmeal')
     await user.click(screen.getByText('Delete'))
@@ -123,11 +114,7 @@ describe('RecipeListPage', () => {
     )
     vi.spyOn(window, 'confirm').mockReturnValue(true)
     const user = userEvent.setup()
-    render(
-      <MemoryRouter>
-        <RecipeListPage />
-      </MemoryRouter>,
-    )
+    renderPage()
 
     await screen.findByText('Oatmeal')
     await user.click(screen.getByText('Delete'))
@@ -140,11 +127,7 @@ describe('RecipeListPage', () => {
     mockedList.mockResolvedValue([recipe()])
     vi.spyOn(window, 'confirm').mockReturnValue(false)
     const user = userEvent.setup()
-    render(
-      <MemoryRouter>
-        <RecipeListPage />
-      </MemoryRouter>,
-    )
+    renderPage()
 
     await screen.findByText('Oatmeal')
     await user.click(screen.getByText('Delete'))

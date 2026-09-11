@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as api from '../lib/api'
 import styles from './RecipeListPage.module.css'
 
@@ -9,33 +10,42 @@ const MEAL_TYPES = ['breakfast', 'lunch', 'dinner', 'snack']
 // planner's recipe picker will later embed (search + meal-type filter +
 // cards), so it's built functional-not-final rather than styled now.
 export function RecipeListPage() {
-  const [recipes, setRecipes] = useState<api.Recipe[]>([])
   const [search, setSearch] = useState('')
   const [mealType, setMealType] = useState('')
-  const [isLoading, setIsLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const [debouncedSearch, setDebouncedSearch] = useState('')
 
   useEffect(() => {
-    const timeout = setTimeout(() => {
-      setIsLoading(true)
-      api
-        .listRecipes({ search, mealType })
-        .then(setRecipes)
-        .catch(() => setError('Could not load recipes.'))
-        .finally(() => setIsLoading(false))
-    }, 250) // debounce search-as-you-type
+    const timeout = setTimeout(() => setDebouncedSearch(search), 250) // debounce search-as-you-type
     return () => clearTimeout(timeout)
-  }, [search, mealType])
+  }, [search])
+
+  const queryClient = useQueryClient()
+  const {
+    data: recipes = [],
+    isLoading,
+    error: queryError,
+  } = useQuery({
+    queryKey: ['recipes', { search: debouncedSearch, mealType }],
+    queryFn: () => api.listRecipes({ search: debouncedSearch, mealType }),
+  })
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => api.deleteRecipe(id),
+    onSuccess: (_data, id) => {
+      queryClient.setQueriesData<api.Recipe[]>({ queryKey: ['recipes'] }, (old) => old?.filter((r) => r.id !== id))
+    },
+  })
+
+  const error = queryError
+    ? 'Could not load recipes.'
+    : deleteMutation.error
+      ? deleteMutation.error instanceof api.ApiError
+        ? deleteMutation.error.message
+        : 'Could not delete that recipe.'
+      : null
 
   async function handleDelete(id: string) {
     if (!confirm('Delete this recipe?')) return
-    setError(null)
-    try {
-      await api.deleteRecipe(id)
-      setRecipes((current) => current.filter((r) => r.id !== id))
-    } catch (err) {
-      setError(err instanceof api.ApiError ? err.message : 'Could not delete that recipe.')
-    }
+    deleteMutation.mutate(id)
   }
 
   return (

@@ -1,23 +1,21 @@
-import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
 import * as api from '../lib/api'
 import { formatIngredientLine } from '../lib/formatIngredient'
 import styles from './RecipeDetailPage.module.css'
 
 export function RecipeDetailPage() {
   const { id } = useParams<{ id: string }>()
-  const [recipe, setRecipe] = useState<api.Recipe | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const {
+    data: recipe,
+    error,
+  } = useQuery({
+    queryKey: ['recipe', id],
+    queryFn: () => api.getRecipe(id!),
+    enabled: Boolean(id),
+  })
 
-  useEffect(() => {
-    if (!id) return
-    api
-      .getRecipe(id)
-      .then(setRecipe)
-      .catch(() => setError('Recipe not found.'))
-  }, [id])
-
-  if (error) return <p className="error-text">{error}</p>
+  if (error) return <p className="error-text">Recipe not found.</p>
   if (!recipe) return <p>Loading…</p>
 
   return (
