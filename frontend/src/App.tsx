@@ -5,8 +5,9 @@ import { HomeRoute } from './components/HomeRoute'
 import { Layout } from './components/Layout'
 import { SignupPage } from './pages/SignupPage'
 import { LoginPage } from './pages/LoginPage'
-import { RecipeListPage } from './pages/RecipeListPage'
-import { RecipeDetailPage } from './pages/RecipeDetailPage'
+import { RecipesLayout } from './pages/RecipesLayout'
+import { RecipesEmptyState } from './pages/RecipesEmptyState'
+import { RecipeDetailPane } from './pages/RecipeDetailPane'
 import { RecipeFormPage } from './pages/RecipeFormPage'
 import { PlannerPage } from './pages/PlannerPage'
 import { GroceryListPage } from './pages/GroceryListPage'
@@ -26,9 +27,11 @@ function App() {
             <Route path="/login" element={<LoginPage />} />
 
             <Route element={<ProtectedRoute />}>
-              <Route path="/recipes" element={<RecipeListPage />} />
+              <Route path="/recipes" element={<RecipesLayout />}>
+                <Route index element={<RecipesEmptyState />} />
+                <Route path=":id" element={<RecipeDetailPane />} />
+              </Route>
               <Route path="/recipes/new" element={<RecipeFormPage />} />
-              <Route path="/recipes/:id" element={<RecipeDetailPage />} />
               <Route path="/recipes/:id/edit" element={<RecipeFormPage />} />
               <Route path="/planner" element={<PlannerPage />} />
               <Route path="/grocery-list/:planId" element={<GroceryListPage />} />
