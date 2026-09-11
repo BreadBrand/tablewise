@@ -74,9 +74,9 @@ export function RecipesLayout() {
   }
 
   return (
-    <>
+    <div className={styles.desktopRoot}>
       <h1>Recipes</h1>
-      <div className={styles.desktopRoot}>
+      <div className={styles.desktopBody}>
         <aside className={styles.sidebar}>
           <RecipeBrowserList {...listProps} />
         </aside>
@@ -84,6 +84,6 @@ export function RecipesLayout() {
           <Outlet />
         </div>
       </div>
-    </>
+    </div>
   )
 }

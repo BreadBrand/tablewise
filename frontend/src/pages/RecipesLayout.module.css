@@ -1,4 +1,9 @@
 .desktopRoot {
+  max-width: 1080px;
+  margin: 0 auto;
+}
+
+.desktopBody {
   display: flex;
   gap: var(--space-6);
   align-items: flex-start;
@@ -7,8 +12,7 @@
 .sidebar {
   flex: 0 0 320px;
   min-width: 0;
-  max-height: calc(100vh - 160px);
-  overflow-y: auto;
+  height: calc(100vh - 160px);
   position: sticky;
   top: var(--space-4);
 }
