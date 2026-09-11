@@ -1,0 +1,45 @@
+.desktopRoot {
+  max-width: 1080px;
+  margin: 0 auto;
+}
+
+.desktopBody {
+  display: flex;
+  gap: var(--space-6);
+  align-items: flex-start;
+}
+
+.sidebar {
+  flex: 0 0 320px;
+  min-width: 0;
+  height: calc(100vh - 160px);
+  position: sticky;
+  top: var(--space-4);
+}
+
+.detail {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.mobileRoot {
+  position: relative;
+}
+
+.browseButton {
+  position: fixed;
+  bottom: var(--space-6);
+  right: var(--space-6);
+  width: 3.2rem;
+  height: 3.2rem;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--surface);
+  font-size: 1.4rem;
+  box-shadow: var(--shadow-md);
+  z-index: 40;
+}
+
+.mobileDetail {
+  min-height: 0;
+}

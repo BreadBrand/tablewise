@@ -3,12 +3,6 @@
   margin: 0 auto;
 }
 
-.back {
-  display: inline-block;
-  margin-bottom: var(--space-4);
-  font-weight: 600;
-}
-
 .meta {
   color: var(--text-muted);
   font-size: 1rem;
@@ -58,8 +52,29 @@
   margin-top: var(--space-2);
 }
 
-.editLink {
-  display: inline-block;
+.actions {
   margin-top: var(--space-6);
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+}
+
+.editLink {
   font-weight: 700;
+}
+
+.delete {
+  background: transparent;
+  color: var(--danger);
+  box-shadow: none;
+  padding: 0.2rem 0;
+  font-weight: 700;
+}
+
+.delete:hover {
+  background: transparent;
+  color: #7a301f;
+  text-decoration: underline;
+  transform: none;
+  box-shadow: none;
 }
