@@ -1,6 +1,7 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { RecipeDetailPane } from './RecipeDetailPane'
 import { TestQueryProvider } from '../test/TestQueryProvider'
@@ -121,6 +122,30 @@ describe('RecipeDetailPane', () => {
 
     expect(await screen.findByText(/used in a weekly plan/)).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Chicken Francese' })).toBeInTheDocument()
+  })
+
+  it('keeps showing an already-loaded recipe through a transient revalidation error', async () => {
+    // A background refetch failure shouldn't blank out a recipe that's
+    // already rendered from a prior successful fetch -- only a failure with
+    // no data at all (e.g. a bad id) should show "Recipe not found."
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    client.setQueryData(['recipe', 'r1'], recipe())
+    mockedGet.mockRejectedValue(new Error('network blip'))
+
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={['/recipes/r1']}>
+          <Routes>
+            <Route path="/recipes/:id" element={<RecipeDetailPane />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    expect(screen.getByRole('heading', { name: 'Chicken Francese' })).toBeInTheDocument()
+    await waitFor(() => expect(mockedGet).toHaveBeenCalled())
+    expect(screen.getByRole('heading', { name: 'Chicken Francese' })).toBeInTheDocument()
+    expect(screen.queryByText('Recipe not found.')).not.toBeInTheDocument()
   })
 
   it('does not delete when the user cancels the confirmation', async () => {

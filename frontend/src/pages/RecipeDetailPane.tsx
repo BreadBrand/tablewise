@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as api from '../lib/api'
@@ -27,6 +28,15 @@ export function RecipeDetailPane() {
     },
   })
 
+  // React Router reuses this component instance across sibling /recipes/:id
+  // matches (no remount), so the delete mutation's error/isPending state
+  // would otherwise leak from a previously-viewed recipe onto whichever one
+  // is now selected. Reset it whenever the viewed recipe changes.
+  useEffect(() => {
+    deleteMutation.reset()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id])
+
   const deleteError = deleteMutation.error
     ? deleteMutation.error instanceof api.ApiError
       ? deleteMutation.error.message
@@ -39,7 +49,7 @@ export function RecipeDetailPane() {
     deleteMutation.mutate(id)
   }
 
-  if (error) return <p className="error-text">Recipe not found.</p>
+  if (error && !recipe) return <p className="error-text">Recipe not found.</p>
   if (!recipe) return <p>Loading…</p>
 
   return (

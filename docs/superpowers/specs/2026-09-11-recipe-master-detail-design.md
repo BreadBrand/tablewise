@@ -78,11 +78,16 @@ New/changed components:
   current `:id` param gets an active/highlighted style. Selecting a
   different row is a normal client-side navigation — no custom click
   handlers or local "selected" state duplicating the URL.
-- `RecipeDetailPane` remounts on param change and fetches via
-  `useQuery(['recipe', id])`. Already-viewed recipes render instantly
-  from the React Query cache while revalidating in the background;
-  only a first-ever view shows a brief loading state, and only inside
-  the pane — the sidebar never re-renders.
+- `RecipeDetailPane` persists across param changes (React Router does
+  not remount a component on a sibling dynamic-segment match) and
+  fetches via `useQuery(['recipe', id])`, whose id-keyed query key
+  correctly re-fetches for the new id. Already-viewed recipes render
+  instantly from the React Query cache while revalidating in the
+  background; only a first-ever view shows a brief loading state, and
+  only inside the pane — the sidebar never re-renders. Any other
+  component state that shouldn't persist across selections (e.g. the
+  delete mutation's error/pending state) must be explicitly reset on
+  id change, since the component instance itself is not recreated.
 - Deleting the currently-viewed recipe (button now in
   `RecipeDetailPane`) navigates to `/recipes` (the empty state) on
   success. The list query gets the same optimistic

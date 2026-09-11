@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Outlet, useMatch } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import * as api from '../lib/api'
 import { RecipeBrowserList } from '../components/RecipeBrowserList'
 import { BottomSheet } from '../components/BottomSheet'
@@ -30,6 +30,7 @@ export function RecipesLayout() {
   } = useQuery({
     queryKey: ['recipes', { search: debouncedSearch, mealType }],
     queryFn: () => api.listRecipes({ search: debouncedSearch, mealType }),
+    placeholderData: keepPreviousData,
   })
   const error = queryError ? 'Could not load recipes.' : null
 
@@ -50,33 +51,39 @@ export function RecipesLayout() {
 
   if (isMobile) {
     return (
-      <div className={styles.mobileRoot}>
-        <button
-          type="button"
-          className={styles.browseButton}
-          onClick={() => setIsDrawerOpen(true)}
-          aria-label="Browse recipes"
-        >
-          ☰
-        </button>
-        <div className={styles.mobileDetail}>
-          <Outlet />
+      <>
+        <h1>Recipes</h1>
+        <div className={styles.mobileRoot}>
+          <button
+            type="button"
+            className={styles.browseButton}
+            onClick={() => setIsDrawerOpen(true)}
+            aria-label="Browse recipes"
+          >
+            ☰
+          </button>
+          <div className={styles.mobileDetail}>
+            <Outlet />
+          </div>
+          <BottomSheet isOpen={isDrawerOpen} onClose={() => setIsDrawerOpen(false)} title="Recipes">
+            <RecipeBrowserList {...listProps} onSelect={() => setIsDrawerOpen(false)} />
+          </BottomSheet>
         </div>
-        <BottomSheet isOpen={isDrawerOpen} onClose={() => setIsDrawerOpen(false)} title="Recipes">
-          <RecipeBrowserList {...listProps} onSelect={() => setIsDrawerOpen(false)} />
-        </BottomSheet>
-      </div>
+      </>
     )
   }
 
   return (
-    <div className={styles.desktopRoot}>
-      <aside className={styles.sidebar}>
-        <RecipeBrowserList {...listProps} />
-      </aside>
-      <div className={styles.detail}>
-        <Outlet />
+    <>
+      <h1>Recipes</h1>
+      <div className={styles.desktopRoot}>
+        <aside className={styles.sidebar}>
+          <RecipeBrowserList {...listProps} />
+        </aside>
+        <div className={styles.detail}>
+          <Outlet />
+        </div>
       </div>
-    </div>
+    </>
   )
 }
