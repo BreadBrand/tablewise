@@ -28,7 +28,7 @@ type seedFile struct {
 
 type seedRecipe struct {
 	Title           string           `json:"title"`
-	Instructions    string           `json:"instructions"`
+	Instructions    []string         `json:"instructions"`
 	Servings        int              `json:"servings"`
 	MealTypes       []string         `json:"mealTypes"`
 	AttributionName *string          `json:"attributionName"`

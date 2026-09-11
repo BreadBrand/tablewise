@@ -36,7 +36,7 @@ REST over JSON. Base path: `/api/v1`. Access token sent as `Authorization: Beare
 {
   "id": "uuid",
   "title": "string",
-  "instructions": "string",
+  "instructions": ["string", "..."],
   "servings": 4,
   "sourceType": "starter | manual | imported",
   "sourceUrl": "string | null",

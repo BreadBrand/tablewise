@@ -16,7 +16,7 @@ function recipe(overrides: Partial<Recipe> = {}): Recipe {
   return {
     id: 'r1',
     title: 'Chicken Francese',
-    instructions: 'Dredge and fry.',
+    instructions: ['Dredge and fry.'],
     servings: 4,
     sourceType: 'starter',
     sourceUrl: null,

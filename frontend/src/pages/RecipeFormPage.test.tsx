@@ -26,7 +26,7 @@ function existingRecipe(): Recipe {
   return {
     id: 'r1',
     title: 'Oatmeal',
-    instructions: 'Cook it.',
+    instructions: ['Cook it.'],
     servings: 2,
     sourceType: 'manual',
     sourceUrl: null,
@@ -79,7 +79,7 @@ describe('RecipeFormPage', () => {
     await user.type(screen.getByPlaceholderText('Ingredient name'), 'flour')
     await user.type(screen.getByPlaceholderText('Qty'), '2')
     await user.type(screen.getByPlaceholderText('Unit (e.g. cup, tbsp, g)'), 'cup')
-    await user.type(screen.getByLabelText('Instructions'), 'Mix and fry.')
+    await user.type(screen.getByLabelText('Step 1'), 'Mix and fry.')
 
     await user.click(screen.getByRole('button', { name: /create recipe/i }))
 
@@ -89,7 +89,7 @@ describe('RecipeFormPage', () => {
         title: 'Pancakes',
         servings: 4,
         mealTypes: ['breakfast'],
-        instructions: 'Mix and fry.',
+        instructions: ['Mix and fry.'],
         ingredients: [expect.objectContaining({ ingredientName: 'flour', quantity: 2, unit: 'cup' })],
         attributionName: null,
         attributionUrl: null,
@@ -123,7 +123,7 @@ describe('RecipeFormPage', () => {
     // server still rejects it -- e.g. an unrecognized unit -- to exercise
     // the server-error display path independent of browser-level validation.
     await user.type(screen.getByLabelText('Title'), 'Some Recipe')
-    await user.type(screen.getByLabelText('Instructions'), 'N/A')
+    await user.type(screen.getByLabelText('Step 1'), 'N/A')
     await user.click(screen.getByLabelText('snack'))
     await user.type(screen.getByPlaceholderText('Ingredient name'), 'salt')
     await user.type(screen.getByPlaceholderText('Qty'), '1')

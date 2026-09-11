@@ -14,7 +14,7 @@ func createTestRecipe(t *testing.T, pool *pgxpool.Pool, svc *Service, ownerID uu
 
 	recipe, err := svc.Create(context.Background(), ownerID, CreateInput{
 		Title:        "Test Recipe " + uuid.New().String(),
-		Instructions: "Do the thing.",
+		Instructions: []string{"Do the thing."},
 		Servings:     1,
 		MealTypes:    mealTypes,
 		Ingredients:  []IngredientInput{{IngredientName: "test-ingredient-" + uuid.New().String(), Quantity: 1, Unit: "cup"}},
@@ -32,7 +32,7 @@ func createStarterRecipe(t *testing.T, pool *pgxpool.Pool, mealType string) Reci
 	var recipe Recipe
 	err := pool.QueryRow(context.Background(),
 		`INSERT INTO recipes (owner_user_id, title, instructions, servings, source_type)
-		 VALUES (NULL, $1, 'N/A', 1, 'starter')
+		 VALUES (NULL, $1, ARRAY['N/A'], 1, 'starter')
 		 RETURNING id, title, instructions, servings, source_type`,
 		"Starter Recipe "+uuid.New().String(),
 	).Scan(&recipe.ID, &recipe.Title, &recipe.Instructions, &recipe.Servings, &recipe.SourceType)

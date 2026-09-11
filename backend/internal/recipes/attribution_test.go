@@ -15,7 +15,7 @@ func TestCreate_PersistsAttributionNameAndURL(t *testing.T) {
 
 	recipe, err := svc.Create(context.Background(), userID, CreateInput{
 		Title:           "Attributed Recipe",
-		Instructions:    "Do the thing.",
+		Instructions:    []string{"Do the thing."},
 		Servings:        1,
 		MealTypes:       []string{"lunch"},
 		Ingredients:     []IngredientInput{{IngredientName: "salt", Quantity: 1, Unit: "cup"}},
@@ -51,7 +51,7 @@ func TestCreate_AttributionIsOptional(t *testing.T) {
 
 	recipe, err := svc.Create(context.Background(), userID, CreateInput{
 		Title:        "No Attribution",
-		Instructions: "Do the thing.",
+		Instructions: []string{"Do the thing."},
 		Servings:     1,
 		MealTypes:    []string{"lunch"},
 		Ingredients:  []IngredientInput{{IngredientName: "salt", Quantity: 1, Unit: "cup"}},
@@ -99,7 +99,7 @@ func TestCreateStarter_CreatesOwnerlessRecipeVisibleToAnyUser(t *testing.T) {
 
 	recipe, err := svc.CreateStarter(context.Background(), CreateInput{
 		Title:           "Starter Oatmeal",
-		Instructions:    "Cook oats.",
+		Instructions:    []string{"Cook oats."},
 		Servings:        2,
 		MealTypes:       []string{"breakfast"},
 		Ingredients:     []IngredientInput{{IngredientName: "oats", Quantity: 1, Unit: "cup"}},
@@ -137,7 +137,7 @@ func TestCreateStarter_InvalidInputReturnsValidationError(t *testing.T) {
 	svc := NewService(pool)
 
 	_, err := svc.CreateStarter(context.Background(), CreateInput{
-		Instructions: "N/A",
+		Instructions: []string{"N/A"},
 		Servings:     1,
 		MealTypes:    []string{"lunch"},
 		Ingredients:  []IngredientInput{{IngredientName: "salt", Quantity: 1, Unit: "cup"}},

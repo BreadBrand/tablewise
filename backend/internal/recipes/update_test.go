@@ -17,7 +17,7 @@ func TestUpdate_OwnerCanReplaceTitleMealTypesAndIngredients(t *testing.T) {
 
 	updated, err := svc.Update(context.Background(), userA, recipe.ID, CreateInput{
 		Title:        "Updated Title",
-		Instructions: "New instructions.",
+		Instructions: []string{"New instructions."},
 		Servings:     4,
 		MealTypes:    []string{"dinner", "snack"},
 		Ingredients: []IngredientInput{
@@ -59,7 +59,7 @@ func TestUpdate_NonOwnerReturnsErrForbidden(t *testing.T) {
 
 	_, err := svc.Update(context.Background(), userB, recipe.ID, CreateInput{
 		Title:        "Hijacked",
-		Instructions: "N/A",
+		Instructions: []string{"N/A"},
 		Servings:     1,
 		MealTypes:    []string{"lunch"},
 		Ingredients:  []IngredientInput{{IngredientName: "salt", Quantity: 1, Unit: "cup"}},
@@ -77,7 +77,7 @@ func TestUpdate_StarterRecipeReturnsErrForbidden(t *testing.T) {
 
 	_, err := svc.Update(context.Background(), userA, starter.ID, CreateInput{
 		Title:        "Hijacked Starter",
-		Instructions: "N/A",
+		Instructions: []string{"N/A"},
 		Servings:     1,
 		MealTypes:    []string{"lunch"},
 		Ingredients:  []IngredientInput{{IngredientName: "salt", Quantity: 1, Unit: "cup"}},
@@ -94,7 +94,7 @@ func TestUpdate_UnknownRecipeReturnsErrNotFound(t *testing.T) {
 
 	_, err := svc.Update(context.Background(), userA, uuid.New(), CreateInput{
 		Title:        "Ghost",
-		Instructions: "N/A",
+		Instructions: []string{"N/A"},
 		Servings:     1,
 		MealTypes:    []string{"lunch"},
 		Ingredients:  []IngredientInput{{IngredientName: "salt", Quantity: 1, Unit: "cup"}},

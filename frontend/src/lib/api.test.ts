@@ -123,7 +123,7 @@ describe('api client', () => {
       jsonResponse(400, { error: { code: 'validation_error', message: 'title is required' } }),
     )
 
-    const call = createRecipe({ title: '', instructions: '', servings: 1, mealTypes: [], ingredients: [] })
+    const call = createRecipe({ title: '', instructions: [''], servings: 1, mealTypes: [], ingredients: [] })
     await expect(call).rejects.toBeInstanceOf(ApiError)
     await expect(call).rejects.toMatchObject({
       status: 400,
@@ -169,7 +169,7 @@ describe('api client', () => {
 
   it('updateRecipe issues a PUT to /recipes/:id', async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse(200, { id: 'r1' }))
-    await updateRecipe('r1', { title: 't', instructions: 'i', servings: 1, mealTypes: [], ingredients: [] })
+    await updateRecipe('r1', { title: 't', instructions: ['i'], servings: 1, mealTypes: [], ingredients: [] })
 
     expect(fetchMock.mock.calls[0][0]).toContain('/recipes/r1')
     expect(fetchMock.mock.calls[0][1].method).toBe('PUT')

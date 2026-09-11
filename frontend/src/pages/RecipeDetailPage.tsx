@@ -52,7 +52,11 @@ export function RecipeDetailPage() {
         </ul>
 
         <h2>Instructions</h2>
-        <p className={styles.instructions}>{recipe.instructions}</p>
+        <ol className={styles.instructions}>
+          {recipe.instructions.map((step, i) => (
+            <li key={i}>{step}</li>
+          ))}
+        </ol>
       </div>
 
       {recipe.sourceType !== 'starter' && (

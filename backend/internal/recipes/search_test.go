@@ -13,7 +13,7 @@ func TestList_FiltersByTitleSearchCaseInsensitiveSubstring(t *testing.T) {
 
 	lemony, err := svc.Create(context.Background(), userA, CreateInput{
 		Title:        "Quick Lemony Chicken Soup",
-		Instructions: "N/A",
+		Instructions: []string{"N/A"},
 		Servings:     1,
 		MealTypes:    []string{"lunch"},
 		Ingredients:  []IngredientInput{{IngredientName: "salt", Quantity: 1, Unit: "cup"}},
@@ -25,7 +25,7 @@ func TestList_FiltersByTitleSearchCaseInsensitiveSubstring(t *testing.T) {
 
 	other, err := svc.Create(context.Background(), userA, CreateInput{
 		Title:        "Sheet-Pan Fajitas",
-		Instructions: "N/A",
+		Instructions: []string{"N/A"},
 		Servings:     1,
 		MealTypes:    []string{"lunch"},
 		Ingredients:  []IngredientInput{{IngredientName: "salt", Quantity: 1, Unit: "cup"}},
@@ -57,7 +57,7 @@ func TestList_SearchIsCaseInsensitive(t *testing.T) {
 
 	recipe, err := svc.Create(context.Background(), userA, CreateInput{
 		Title:        "Chicken Francese",
-		Instructions: "N/A",
+		Instructions: []string{"N/A"},
 		Servings:     1,
 		MealTypes:    []string{"dinner"},
 		Ingredients:  []IngredientInput{{IngredientName: "salt", Quantity: 1, Unit: "cup"}},
@@ -84,7 +84,7 @@ func TestList_SearchAndMealTypeCombine(t *testing.T) {
 
 	matchingBoth, err := svc.Create(context.Background(), userA, CreateInput{
 		Title:        "Chicken Salad",
-		Instructions: "N/A",
+		Instructions: []string{"N/A"},
 		Servings:     1,
 		MealTypes:    []string{"lunch"},
 		Ingredients:  []IngredientInput{{IngredientName: "salt", Quantity: 1, Unit: "cup"}},
@@ -96,7 +96,7 @@ func TestList_SearchAndMealTypeCombine(t *testing.T) {
 
 	wrongMealType, err := svc.Create(context.Background(), userA, CreateInput{
 		Title:        "Chicken Salad Dinner Version",
-		Instructions: "N/A",
+		Instructions: []string{"N/A"},
 		Servings:     1,
 		MealTypes:    []string{"dinner"},
 		Ingredients:  []IngredientInput{{IngredientName: "salt", Quantity: 1, Unit: "cup"}},

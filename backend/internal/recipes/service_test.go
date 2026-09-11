@@ -16,7 +16,7 @@ func TestCreate_ValidInputPersistsRecipeMealTypesAndIngredients(t *testing.T) {
 
 	input := CreateInput{
 		Title:        "Oatmeal",
-		Instructions: "Cook oats in water.",
+		Instructions: []string{"Cook oats in water."},
 		Servings:     2,
 		MealTypes:    []string{"breakfast", "snack"},
 		Ingredients: []IngredientInput{
@@ -73,7 +73,7 @@ func TestCreate_ReusesExistingIngredientWhenIngredientIDConfirmed(t *testing.T) 
 
 	recipe, err := svc.Create(context.Background(), userID, CreateInput{
 		Title:        "Bread",
-		Instructions: "Bake it.",
+		Instructions: []string{"Bake it."},
 		Servings:     1,
 		MealTypes:    []string{"lunch"},
 		Ingredients: []IngredientInput{
@@ -110,7 +110,7 @@ func TestCreate_UnknownIngredientNameCreatesNewIngredientRow(t *testing.T) {
 	ingredientName := "vanilla-extract-" + uuid.New().String()
 	recipe, err := svc.Create(context.Background(), userID, CreateInput{
 		Title:        "Cake",
-		Instructions: "Mix and bake.",
+		Instructions: []string{"Mix and bake."},
 		Servings:     8,
 		MealTypes:    []string{"dinner"},
 		Ingredients: []IngredientInput{
@@ -136,7 +136,7 @@ func TestCreate_MissingTitleReturnsValidationError(t *testing.T) {
 	ensureUnit(t, pool, "cup", "c", "volume", 236.588)
 
 	_, err := svc.Create(context.Background(), userID, CreateInput{
-		Instructions: "Do stuff.",
+		Instructions: []string{"Do stuff."},
 		Servings:     1,
 		MealTypes:    []string{"lunch"},
 		Ingredients:  []IngredientInput{{IngredientName: "salt", Quantity: 1, Unit: "cup"}},
@@ -153,7 +153,7 @@ func TestCreate_NoIngredientsReturnsValidationError(t *testing.T) {
 
 	_, err := svc.Create(context.Background(), userID, CreateInput{
 		Title:        "Empty",
-		Instructions: "N/A",
+		Instructions: []string{"N/A"},
 		Servings:     1,
 		MealTypes:    []string{"lunch"},
 		Ingredients:  nil,
@@ -171,7 +171,7 @@ func TestCreate_InvalidMealTypeReturnsValidationError(t *testing.T) {
 
 	_, err := svc.Create(context.Background(), userID, CreateInput{
 		Title:        "Bad Meal Type",
-		Instructions: "N/A",
+		Instructions: []string{"N/A"},
 		Servings:     1,
 		MealTypes:    []string{"brunch"},
 		Ingredients:  []IngredientInput{{IngredientName: "salt", Quantity: 1, Unit: "cup"}},
@@ -188,7 +188,7 @@ func TestCreate_UnknownUnitReturnsValidationError(t *testing.T) {
 
 	_, err := svc.Create(context.Background(), userID, CreateInput{
 		Title:        "Mystery Unit",
-		Instructions: "N/A",
+		Instructions: []string{"N/A"},
 		Servings:     1,
 		MealTypes:    []string{"lunch"},
 		Ingredients:  []IngredientInput{{IngredientName: "salt", Quantity: 1, Unit: "smidgen-" + uuid.New().String()}},

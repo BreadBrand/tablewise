@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -36,7 +37,7 @@ var validMealTypes = map[string]bool{
 type Recipe struct {
 	ID              uuid.UUID
 	Title           string
-	Instructions    string
+	Instructions    []string
 	Servings        int
 	SourceType      string
 	SourceURL       *string
@@ -61,7 +62,7 @@ type IngredientInput struct {
 
 type CreateInput struct {
 	Title           string
-	Instructions    string
+	Instructions    []string
 	Servings        int
 	MealTypes       []string
 	Ingredients     []IngredientInput
@@ -81,11 +82,23 @@ func validationErrorf(format string, args ...interface{}) error {
 	return fmt.Errorf("%w: %s", ErrValidation, fmt.Sprintf(format, args...))
 }
 
-func validateRecipeInput(title, instructions string, servings int, mealTypes []string, ingredients []IngredientInput) error {
+// nonBlankSteps filters out empty/whitespace-only instruction steps, so a
+// list of blank strings is treated the same as no instructions at all.
+func nonBlankSteps(steps []string) []string {
+	result := make([]string, 0, len(steps))
+	for _, s := range steps {
+		if strings.TrimSpace(s) != "" {
+			result = append(result, s)
+		}
+	}
+	return result
+}
+
+func validateRecipeInput(title string, instructions []string, servings int, mealTypes []string, ingredients []IngredientInput) error {
 	if title == "" {
 		return validationErrorf("title is required")
 	}
-	if instructions == "" {
+	if len(nonBlankSteps(instructions)) == 0 {
 		return validationErrorf("instructions are required")
 	}
 	if servings <= 0 {

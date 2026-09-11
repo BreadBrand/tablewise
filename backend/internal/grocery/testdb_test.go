@@ -140,7 +140,7 @@ func createTestRecipeWithIngredient(t *testing.T, pool *pgxpool.Pool, ownerID, i
 	var recipeID uuid.UUID
 	err := pool.QueryRow(ctx,
 		`INSERT INTO recipes (owner_user_id, title, instructions, servings, source_type)
-		 VALUES ($1, 'Test Recipe', 'N/A', 1, 'manual') RETURNING id`,
+		 VALUES ($1, 'Test Recipe', ARRAY['N/A'], 1, 'manual') RETURNING id`,
 		ownerID,
 	).Scan(&recipeID)
 	if err != nil {

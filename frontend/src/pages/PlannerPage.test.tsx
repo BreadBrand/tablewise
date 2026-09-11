@@ -34,7 +34,7 @@ function recipe(overrides: Partial<api.Recipe> = {}): api.Recipe {
   return {
     id: 'r1',
     title: 'Oatmeal',
-    instructions: 'N/A',
+    instructions: ['N/A'],
     servings: 1,
     sourceType: 'starter',
     sourceUrl: null,

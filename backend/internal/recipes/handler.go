@@ -27,7 +27,7 @@ type ingredientRequest struct {
 
 type recipeRequest struct {
 	Title           string              `json:"title"`
-	Instructions    string              `json:"instructions"`
+	Instructions    []string            `json:"instructions"`
 	Servings        int                 `json:"servings"`
 	MealTypes       []string            `json:"mealTypes"`
 	Ingredients     []ingredientRequest `json:"ingredients"`
@@ -74,7 +74,7 @@ type ingredientResponse struct {
 type recipeResponse struct {
 	ID              string               `json:"id"`
 	Title           string               `json:"title"`
-	Instructions    string               `json:"instructions"`
+	Instructions    []string             `json:"instructions"`
 	Servings        int                  `json:"servings"`
 	SourceType      string               `json:"sourceType"`
 	SourceURL       *string              `json:"sourceUrl"`
@@ -97,11 +97,15 @@ func toRecipeResponse(r Recipe) recipeResponse {
 	if mealTypes == nil {
 		mealTypes = []string{}
 	}
+	instructions := r.Instructions
+	if instructions == nil {
+		instructions = []string{}
+	}
 
 	return recipeResponse{
 		ID:              r.ID.String(),
 		Title:           r.Title,
-		Instructions:    r.Instructions,
+		Instructions:    instructions,
 		Servings:        r.Servings,
 		SourceType:      r.SourceType,
 		SourceURL:       r.SourceURL,

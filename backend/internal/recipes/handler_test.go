@@ -47,7 +47,7 @@ func TestCreateHandler_ValidBodyReturns201(t *testing.T) {
 
 	body, _ := json.Marshal(map[string]interface{}{
 		"title":        "Pancakes",
-		"instructions": "Mix and fry.",
+		"instructions": []string{"Mix and fry."},
 		"servings":     4,
 		"mealTypes":    []string{"breakfast"},
 		"ingredients": []map[string]interface{}{
@@ -81,7 +81,7 @@ func TestCreateHandler_ValidationErrorReturns400(t *testing.T) {
 	handler, _, userID := newTestHandler(t)
 
 	body, _ := json.Marshal(map[string]interface{}{
-		"instructions": "Mix and fry.",
+		"instructions": []string{"Mix and fry."},
 		"servings":     4,
 		"mealTypes":    []string{"breakfast"},
 		"ingredients":  []map[string]interface{}{{"ingredientName": "flour", "quantity": 2, "unit": "cup"}},
@@ -198,7 +198,7 @@ func TestUpdateHandler_NonOwnerReturns403(t *testing.T) {
 
 	body, _ := json.Marshal(map[string]interface{}{
 		"title":        "Hijacked",
-		"instructions": "N/A",
+		"instructions": []string{"N/A"},
 		"servings":     1,
 		"mealTypes":    []string{"lunch"},
 		"ingredients":  []map[string]interface{}{{"ingredientName": "salt", "quantity": 1, "unit": "cup"}},
@@ -221,7 +221,7 @@ func TestUpdateHandler_OwnerValidBodyReturns200(t *testing.T) {
 
 	body, _ := json.Marshal(map[string]interface{}{
 		"title":        "Renamed",
-		"instructions": "New steps.",
+		"instructions": []string{"New steps."},
 		"servings":     2,
 		"mealTypes":    []string{"dinner"},
 		"ingredients":  []map[string]interface{}{{"ingredientName": "pepper", "quantity": 1, "unit": "cup"}},

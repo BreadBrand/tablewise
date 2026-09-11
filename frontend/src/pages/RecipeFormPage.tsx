@@ -17,7 +17,7 @@ export function RecipeFormPage() {
   const navigate = useNavigate()
 
   const [title, setTitle] = useState('')
-  const [instructions, setInstructions] = useState('')
+  const [instructions, setInstructions] = useState<string[]>([''])
   const [servings, setServings] = useState(1)
   const [mealTypes, setMealTypes] = useState<string[]>([])
   const [ingredients, setIngredients] = useState<api.Ingredient[]>([emptyIngredient()])
@@ -33,7 +33,7 @@ export function RecipeFormPage() {
       .getRecipe(id)
       .then((recipe) => {
         setTitle(recipe.title)
-        setInstructions(recipe.instructions)
+        setInstructions(recipe.instructions.length ? recipe.instructions : [''])
         setServings(recipe.servings)
         setMealTypes(recipe.mealTypes)
         setIngredients(recipe.ingredients.length ? recipe.ingredients : [emptyIngredient()])
@@ -58,6 +58,14 @@ export function RecipeFormPage() {
     setIngredients((current) => current.filter((_, i) => i !== index))
   }
 
+  function updateInstruction(index: number, next: string) {
+    setInstructions((current) => current.map((step, i) => (i === index ? next : step)))
+  }
+
+  function removeInstruction(index: number) {
+    setInstructions((current) => current.filter((_, i) => i !== index))
+  }
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
     setError(null)
@@ -65,7 +73,7 @@ export function RecipeFormPage() {
 
     const input: api.RecipeInput = {
       title,
-      instructions,
+      instructions: instructions.map((step) => step.trim()).filter((step) => step !== ''),
       servings,
       mealTypes,
       ingredients,
@@ -139,16 +147,34 @@ export function RecipeFormPage() {
           </button>
         </fieldset>
 
-        <div className={styles.field}>
-          <label htmlFor="instructions">Instructions</label>
-          <textarea
-            id="instructions"
-            required
-            rows={6}
-            value={instructions}
-            onChange={(e) => setInstructions(e.target.value)}
-          />
-        </div>
+        <fieldset className={styles.fieldset}>
+          <legend>Instructions</legend>
+          <ol className={styles.instructionList}>
+            {instructions.map((step, i) => (
+              <li key={i} className={styles.instructionRow}>
+                <input
+                  type="text"
+                  aria-label={`Step ${i + 1}`}
+                  placeholder={`Step ${i + 1}`}
+                  required
+                  value={step}
+                  onChange={(e) => updateInstruction(i, e.target.value)}
+                />
+                <button
+                  type="button"
+                  className={styles.remove}
+                  onClick={() => removeInstruction(i)}
+                  aria-label={`Remove step ${i + 1}`}
+                >
+                  &times;
+                </button>
+              </li>
+            ))}
+          </ol>
+          <button type="button" className={styles.addIngredient} onClick={() => setInstructions((c) => [...c, ''])}>
+            + Add step
+          </button>
+        </fieldset>
 
         <fieldset className={styles.fieldset}>
           <legend>Attribution (optional)</legend>

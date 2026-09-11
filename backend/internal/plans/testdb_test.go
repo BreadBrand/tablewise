@@ -63,7 +63,7 @@ func createTestRecipe(t *testing.T, pool *pgxpool.Pool, ownerUserID *uuid.UUID, 
 	var id uuid.UUID
 	err := pool.QueryRow(context.Background(),
 		`INSERT INTO recipes (owner_user_id, title, instructions, servings, source_type)
-		 VALUES ($1, $2, 'N/A', 1, $3)
+		 VALUES ($1, $2, ARRAY['N/A'], 1, $3)
 		 RETURNING id`,
 		ownerUserID, title, sourceType,
 	).Scan(&id)

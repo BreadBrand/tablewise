@@ -15,7 +15,7 @@ func TestCreateHandler_PersistsAttributionNameAndURL(t *testing.T) {
 
 	body, _ := json.Marshal(map[string]interface{}{
 		"title":           "Pancakes",
-		"instructions":    "Mix and fry.",
+		"instructions":    []string{"Mix and fry."},
 		"servings":        4,
 		"mealTypes":       []string{"breakfast"},
 		"attributionName": "EatingWell",
@@ -52,7 +52,7 @@ func TestCreateHandler_AttributionOmittedIsNil(t *testing.T) {
 
 	body, _ := json.Marshal(map[string]interface{}{
 		"title":        "No Credit",
-		"instructions": "Mix and fry.",
+		"instructions": []string{"Mix and fry."},
 		"servings":     4,
 		"mealTypes":    []string{"breakfast"},
 		"ingredients": []map[string]interface{}{

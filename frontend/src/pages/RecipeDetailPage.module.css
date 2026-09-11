@@ -49,9 +49,13 @@
 }
 
 .instructions {
-  white-space: pre-wrap;
   line-height: 1.6;
   margin-bottom: 0;
+  padding-left: var(--space-4);
+}
+
+.instructions li + li {
+  margin-top: var(--space-2);
 }
 
 .editLink {
