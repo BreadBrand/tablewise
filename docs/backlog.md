@@ -11,9 +11,6 @@ holding place so requests don't get lost before they're picked up.
   the desktop drag now shipped below, but touch-friendly (tap a placed
   recipe, then tap the destination slot), since drag-and-drop doesn't
   translate well to mobile.
-- **Add-recipe button on the planner's recipe picker** — while planning
-  meals, let the user create a new recipe without leaving the planner
-  (currently requires navigating away to `/recipes/new`).
 - **Grams ↔ cups toggle on grocery list items** — a per-item, per-viewing
   display toggle to flip a merged line between its weight and volume form
   (using the ingredient's known density), without changing the stored
@@ -47,6 +44,16 @@ holding place so requests don't get lost before they're picked up.
   existing drop target can tell the two apart. Each placed slot is now
   `draggable`; dropping it on a different cell moves it there, appending to
   the end of that cell's slots.
+- **Add-recipe button on the planner's recipe picker**, opening an in-page
+  modal rather than navigating away (chosen over a new-tab or plain-link
+  approach so the planner grid is never left). Extracted the form itself
+  into `components/RecipeForm.tsx` (used by both `RecipeFormPage` and this
+  modal) and added a generic `components/Modal.tsx` — the desktop
+  counterpart to `BottomSheet`, same backdrop/Escape/close-button
+  interaction logic, centered instead of bottom-anchored. On save, the
+  modal closes and the new recipe is auto-selected in the picker
+  (`onSelect`), ready to drag/assign immediately — no need to search for it
+  afterward.
 
 ## Ingredient identity (spec already written, implementation on hold)
 

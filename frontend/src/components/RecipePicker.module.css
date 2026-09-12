@@ -14,6 +14,30 @@
   font-size: 1.05rem;
 }
 
+.headerRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.headerRow h2 {
+  margin: 0;
+}
+
+.addRecipeButton {
+  font-size: 0.8rem;
+  padding: 0.3rem 0.7rem;
+  background: transparent;
+  color: var(--accent);
+  box-shadow: inset 0 0 0 2px var(--border);
+}
+
+.addRecipeButton:hover {
+  background: var(--color-oat-light);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
 .hint {
   font-size: 0.85em;
   color: var(--text-muted);

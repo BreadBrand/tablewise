@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import * as api from '../lib/api'
+import { Modal } from './Modal'
+import { RecipeForm } from './RecipeForm'
 import styles from './RecipePicker.module.css'
 
 const MEAL_TYPES = ['breakfast', 'lunch', 'dinner', 'snack']
@@ -33,6 +35,8 @@ export function RecipePicker({ selectedRecipeId = null, onSelect }: Props) {
   const [search, setSearch] = useState('')
   const [mealType, setMealType] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
+  const [isAddingRecipe, setIsAddingRecipe] = useState(false)
+  const queryClient = useQueryClient()
 
   useEffect(() => {
     const timeout = setTimeout(() => setDebouncedSearch(search), 250)
@@ -49,12 +53,31 @@ export function RecipePicker({ selectedRecipeId = null, onSelect }: Props) {
     onSelect(selectedRecipeId === recipe.id ? null : { id: recipe.id, title: recipe.title })
   }
 
+  // Created recipes always match the current filters (search text can't be
+  // known in advance, but a brand-new recipe is exactly what's missing from
+  // the already-fetched list) -- refetch so it appears, then select it
+  // immediately since the whole point of creating it here was to place it
+  // in the plan right away, not to go find it in the list afterward.
+  function handleRecipeCreated(recipe: api.Recipe) {
+    queryClient.invalidateQueries({ queryKey: ['recipes'] })
+    setIsAddingRecipe(false)
+    onSelect?.({ id: recipe.id, title: recipe.title })
+  }
+
   return (
     <div className={styles.root}>
-      <h2>Recipes</h2>
+      <div className={styles.headerRow}>
+        <h2>Recipes</h2>
+        <button type="button" className={styles.addRecipeButton} onClick={() => setIsAddingRecipe(true)}>
+          + New recipe
+        </button>
+      </div>
       <p className={styles.hint}>
         Drag a recipe onto a slot in the grid to assign it, or select one and use a slot&rsquo;s Add button.
       </p>
+      <Modal isOpen={isAddingRecipe} onClose={() => setIsAddingRecipe(false)} title="New recipe">
+        <RecipeForm onSaved={handleRecipeCreated} />
+      </Modal>
       <div className={styles.filters}>
         <input
           type="search"
