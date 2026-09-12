@@ -19,6 +19,12 @@ holding place so requests don't get lost before they're picked up.
   destination slot), since drag-and-drop doesn't translate well to mobile.
 - **Delete grocery list button** on the grocery list view.
 - **Reset plan button** on the planner.
+- **Grams ↔ cups toggle on grocery list items** — a per-item, per-viewing
+  display toggle to flip a merged line between its weight and volume form
+  (using the ingredient's known density), without changing the stored
+  `preferred_unit_id` from BUG-3/`ResolveUnitConflict`. Distinct from that
+  one-time "which unit to keep" decision — this is "let me glance at it the
+  other way for this trip" rather than a permanent default change.
 
 ## Ingredient identity (spec already written, implementation on hold)
 
