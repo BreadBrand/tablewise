@@ -76,6 +76,36 @@
   box-sizing: border-box;
 }
 
+/* Applied globally (rather than per scrollable element) so every scrollbar
+   in the app -- the page itself, the recipe sidebar, a modal body, any
+   future overflow-y:auto region -- looks the same without each one having
+   to redeclare it. scrollbar-width/-color are inherited in Firefox, so
+   setting them here covers every descendant; ::-webkit-scrollbar has no
+   inheritance model, so it's targeted at the universal selector instead --
+   it only has a visible effect on elements that actually scroll. */
+html {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-walnut-light) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: var(--color-walnut-light);
+  border-radius: 999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background-color: var(--accent);
+}
+
 body {
   margin: 0;
   min-height: 100svh;
