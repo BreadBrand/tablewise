@@ -10,6 +10,46 @@ _(none open)_
 
 ## Fixed
 
+### BUG-4: Planner grid's "+ Add" buttons showed through the "New recipe" modal
+
+**Status:** fixed 2026-09-11
+**Found:** 2026-09-11, manual testing (add-recipe modal, just shipped)
+
+Root cause: `RecipePicker`'s `.root` has `position: sticky` (for the sidebar
+layout), and `position: sticky` always establishes a new CSS stacking
+context — regardless of its `z-index` value. The `Modal` component was
+rendered in place as a DOM child inside that sticky div, so its
+`position: fixed` backdrop, despite covering the full viewport for
+*layout* purposes, got its *stacking order* confined within that stacking
+context. `.tableWrap` (the planner grid), a later DOM sibling of
+`RecipePicker` at the outer `.layout` level, therefore painted over the
+entire stacking context box — modal included — no matter how high the
+modal's own z-index was set (confirmed: raising it to 100 had no effect,
+since z-index on a trapped descendant only reorders it *within* the
+context it's trapped in, not against the sibling that's trapping it).
+
+Confirmed live in the browser: `getComputedStyle` on the dialog showed
+`position: static` (so its z-index was inert anyway), and the backdrop's
+own `getBoundingClientRect()` did span the full viewport — the buttons
+bleeding through were real DOM elements from the grid table painting
+above it, at their normal on-page coordinates.
+
+**Fix:** `Modal` now renders via `ReactDOM.createPortal` into
+`document.body`, so it's always a direct DOM child of `body` — immune to
+any ancestor's stacking context, not just this one instance of it.
+Regression-tested in `Modal.test.tsx` by rendering into a `position:
+sticky` container and asserting the backdrop still lands as a direct child
+of `document.body`; confirmed the test fails (backdrop nested under the
+sticky container instead) against the pre-fix in-place-render version.
+
+**Related, not fixed here:** `BottomSheet` (the mobile equivalent) has the
+same latent risk — it renders in place, not via a portal — but isn't
+currently used anywhere nested under a stacking-context-creating ancestor,
+so it isn't exhibiting the bug. Worth portal-izing it too if that ever
+changes, for the same reason `Modal` was.
+
+## Fixed
+
 ### BUG-1: Density-conflict unit inputs only accept exact singular unit names
 
 **Status:** fixed 2026-09-11

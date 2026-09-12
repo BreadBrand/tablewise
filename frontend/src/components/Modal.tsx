@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import styles from './Modal.module.css'
 
 interface Props {
@@ -14,6 +15,15 @@ interface Props {
 // as-is here rather than duplicated, since the interaction logic is
 // identical). Has no planner-specific knowledge, so any future "do this in
 // a dialog" flow can reuse it.
+//
+// Rendered via a portal into document.body rather than in place: a caller
+// like RecipePicker has `position: sticky` on its own root (for the sidebar
+// layout), and `position: sticky` always creates a new stacking context --
+// a position:fixed descendant nested inside it gets trapped within that
+// context, so a later DOM sibling (the planner grid table) paints over the
+// entire modal no matter how high the modal's own z-index is set. Portaling
+// to body sidesteps the whole class of "some ancestor's stacking context
+// traps this" bug, not just this one instance of it.
 export function Modal({ isOpen, onClose, title, children }: Props) {
   useEffect(() => {
     if (!isOpen) return
@@ -34,7 +44,7 @@ export function Modal({ isOpen, onClose, title, children }: Props) {
 
   if (!isOpen) return null
 
-  return (
+  return createPortal(
     <div
       className={styles.backdrop}
       data-testid="modal-backdrop"
@@ -51,6 +61,7 @@ export function Modal({ isOpen, onClose, title, children }: Props) {
         </div>
         <div className={styles.body}>{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
