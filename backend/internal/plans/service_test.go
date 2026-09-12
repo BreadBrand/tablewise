@@ -325,6 +325,83 @@ func TestRemoveSlot_DeletesSlot(t *testing.T) {
 	}
 }
 
+func TestMoveSlot_UpdatesDayMealTypeAndOrder(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	plan, _ := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	recipeID := createTestRecipe(t, pool, &userID, "manual", "Oatmeal")
+	slot, err := svc.AddSlot(context.Background(), userID, plan.ID, AddSlotInput{
+		DayOfWeek: 1, MealType: "breakfast", SlotOrder: 0, RecipeID: recipeID, ServingsMultiplier: 1,
+	})
+	if err != nil {
+		t.Fatalf("AddSlot returned error: %v", err)
+	}
+
+	moved, err := svc.MoveSlot(context.Background(), userID, plan.ID, slot.ID, 5, "dinner", 2)
+	if err != nil {
+		t.Fatalf("MoveSlot returned error: %v", err)
+	}
+	if moved.DayOfWeek != 5 || moved.MealType != "dinner" || moved.SlotOrder != 2 {
+		t.Errorf("moved slot = %+v, want DayOfWeek=5 MealType=dinner SlotOrder=2", moved)
+	}
+	if moved.ServingsMultiplier != 1 {
+		t.Errorf("ServingsMultiplier = %v, want unchanged 1 (move shouldn't touch it)", moved.ServingsMultiplier)
+	}
+	if moved.Recipe.ID != recipeID {
+		t.Errorf("Recipe.ID = %v, want unchanged %v", moved.Recipe.ID, recipeID)
+	}
+}
+
+func TestMoveSlot_InvalidDayOfWeekReturnsValidationError(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	plan, _ := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	recipeID := createTestRecipe(t, pool, &userID, "manual", "Oatmeal")
+	slot, _ := svc.AddSlot(context.Background(), userID, plan.ID, AddSlotInput{
+		DayOfWeek: 1, MealType: "breakfast", RecipeID: recipeID, ServingsMultiplier: 1,
+	})
+
+	_, err := svc.MoveSlot(context.Background(), userID, plan.ID, slot.ID, 7, "dinner", 0)
+	if !errors.Is(err, ErrValidation) {
+		t.Errorf("MoveSlot error = %v, want ErrValidation", err)
+	}
+}
+
+func TestMoveSlot_InvalidMealTypeReturnsValidationError(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	plan, _ := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	recipeID := createTestRecipe(t, pool, &userID, "manual", "Oatmeal")
+	slot, _ := svc.AddSlot(context.Background(), userID, plan.ID, AddSlotInput{
+		DayOfWeek: 1, MealType: "breakfast", RecipeID: recipeID, ServingsMultiplier: 1,
+	})
+
+	_, err := svc.MoveSlot(context.Background(), userID, plan.ID, slot.ID, 1, "brunch", 0)
+	if !errors.Is(err, ErrValidation) {
+		t.Errorf("MoveSlot error = %v, want ErrValidation", err)
+	}
+}
+
+func TestMoveSlot_NotOwnedReturnsForbidden(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userA := createTestUser(t, pool)
+	userB := createTestUser(t, pool)
+	plan, _ := svc.GetOrCreateWeek(context.Background(), userA, mustDate(t, "2026-09-06"))
+	recipeID := createTestRecipe(t, pool, &userA, "manual", "Oatmeal")
+	slot, _ := svc.AddSlot(context.Background(), userA, plan.ID, AddSlotInput{
+		DayOfWeek: 1, MealType: "breakfast", RecipeID: recipeID, ServingsMultiplier: 1,
+	})
+
+	_, err := svc.MoveSlot(context.Background(), userB, plan.ID, slot.ID, 2, "dinner", 0)
+	if !errors.Is(err, ErrForbidden) {
+		t.Errorf("MoveSlot error = %v, want ErrForbidden", err)
+	}
+}
+
 func TestResetWeek_RemovesAllSlots(t *testing.T) {
 	pool := testPool(t)
 	svc := NewService(pool)

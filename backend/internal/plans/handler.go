@@ -204,6 +204,45 @@ func (h *Handler) UpdateSlot(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, toSlotResponse(slot))
 }
 
+type moveSlotRequest struct {
+	DayOfWeek int    `json:"dayOfWeek"`
+	MealType  string `json:"mealType"`
+	SlotOrder int    `json:"slotOrder"`
+}
+
+func (h *Handler) MoveSlot(w http.ResponseWriter, r *http.Request) {
+	userID, ok := auth.UserIDFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "unauthenticated", "missing authenticated user")
+		return
+	}
+
+	planID, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		writeError(w, http.StatusNotFound, "not_found", "plan not found")
+		return
+	}
+	slotID, err := uuid.Parse(r.PathValue("slotId"))
+	if err != nil {
+		writeError(w, http.StatusNotFound, "not_found", "slot not found")
+		return
+	}
+
+	var req moveSlotRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_body", "request body must be valid JSON")
+		return
+	}
+
+	slot, err := h.svc.MoveSlot(r.Context(), userID, planID, slotID, req.DayOfWeek, req.MealType, req.SlotOrder)
+	if err != nil {
+		writePlanError(w, err)
+		return
+	}
+
+	writeJSON(w, http.StatusOK, toSlotResponse(slot))
+}
+
 func (h *Handler) RemoveSlot(w http.ResponseWriter, r *http.Request) {
 	userID, ok := auth.UserIDFromContext(r.Context())
 	if !ok {

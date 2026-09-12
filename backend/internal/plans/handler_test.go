@@ -213,6 +213,60 @@ func TestUpdateSlotHandler_ValidBodyReturns200(t *testing.T) {
 	}
 }
 
+func TestMoveSlotHandler_ValidBodyReturns200(t *testing.T) {
+	handler, svc, userID := newTestHandler(t)
+	pool := testPool(t)
+	plan, _ := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	recipeID := createTestRecipe(t, pool, &userID, "manual", "Oatmeal")
+	slot, err := svc.AddSlot(context.Background(), userID, plan.ID, AddSlotInput{
+		DayOfWeek: 1, MealType: "breakfast", RecipeID: recipeID, ServingsMultiplier: 1,
+	})
+	if err != nil {
+		t.Fatalf("AddSlot returned error: %v", err)
+	}
+
+	body, _ := json.Marshal(map[string]interface{}{"dayOfWeek": 3, "mealType": "dinner", "slotOrder": 1})
+	req := withPathValues(
+		withUser(httptest.NewRequest(http.MethodPut, "/api/v1/plans/x/slots/y/move", bytes.NewReader(body)), userID),
+		map[string]string{"id": plan.ID.String(), "slotId": slot.ID.String()},
+	)
+	rec := httptest.NewRecorder()
+	handler.MoveSlot(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body = %s", rec.Code, rec.Body.String())
+	}
+	var resp slotResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decoding response: %v", err)
+	}
+	if resp.DayOfWeek != 3 || resp.MealType != "dinner" || resp.SlotOrder != 1 {
+		t.Errorf("resp = %+v, want DayOfWeek=3 MealType=dinner SlotOrder=1", resp)
+	}
+}
+
+func TestMoveSlotHandler_InvalidMealTypeReturns400(t *testing.T) {
+	handler, svc, userID := newTestHandler(t)
+	pool := testPool(t)
+	plan, _ := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	recipeID := createTestRecipe(t, pool, &userID, "manual", "Oatmeal")
+	slot, _ := svc.AddSlot(context.Background(), userID, plan.ID, AddSlotInput{
+		DayOfWeek: 1, MealType: "breakfast", RecipeID: recipeID, ServingsMultiplier: 1,
+	})
+
+	body, _ := json.Marshal(map[string]interface{}{"dayOfWeek": 3, "mealType": "brunch", "slotOrder": 0})
+	req := withPathValues(
+		withUser(httptest.NewRequest(http.MethodPut, "/api/v1/plans/x/slots/y/move", bytes.NewReader(body)), userID),
+		map[string]string{"id": plan.ID.String(), "slotId": slot.ID.String()},
+	)
+	rec := httptest.NewRecorder()
+	handler.MoveSlot(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400; body = %s", rec.Code, rec.Body.String())
+	}
+}
+
 func TestRemoveSlotHandler_Returns204(t *testing.T) {
 	handler, svc, userID := newTestHandler(t)
 	pool := testPool(t)

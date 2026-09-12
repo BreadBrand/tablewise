@@ -31,6 +31,7 @@ func NewRouter(jwtSecret []byte, frontendOrigin string, authHandler *auth.Handle
 	mux.Handle("GET /api/v1/plans", requireAuth(http.HandlerFunc(plansHandler.Plans)))
 	mux.Handle("POST /api/v1/plans/{id}/slots", requireAuth(http.HandlerFunc(plansHandler.AddSlot)))
 	mux.Handle("PUT /api/v1/plans/{id}/slots/{slotId}", requireAuth(http.HandlerFunc(plansHandler.UpdateSlot)))
+	mux.Handle("PUT /api/v1/plans/{id}/slots/{slotId}/move", requireAuth(http.HandlerFunc(plansHandler.MoveSlot)))
 	mux.Handle("DELETE /api/v1/plans/{id}/slots/{slotId}", requireAuth(http.HandlerFunc(plansHandler.RemoveSlot)))
 	mux.Handle("DELETE /api/v1/plans/{id}/slots", requireAuth(http.HandlerFunc(plansHandler.ResetWeek)))
 

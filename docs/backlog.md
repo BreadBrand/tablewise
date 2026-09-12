@@ -7,15 +7,10 @@ holding place so requests don't get lost before they're picked up.
 
 ## Open
 
-- **Drag a recipe from one plan slot to another (desktop)** — *(up next)* e.g. move a
-  recipe already placed on Monday to Saturday by dragging it directly,
-  instead of deleting it from Monday and re-dragging it from the picker.
-  `PlanSlotCell.tsx` already has `onDragOver`/`onDrop` wired up for
-  dragging *from the recipe picker into* a slot — this would extend that
-  same drop target to also accept a drag originating from another slot.
-- **Move a recipe between plan slots on mobile** — same intent as the
-  desktop drag above, but touch-friendly (tap a placed recipe, then tap the
-  destination slot), since drag-and-drop doesn't translate well to mobile.
+- **Move a recipe between plan slots on mobile** — *(up next)* same intent as
+  the desktop drag now shipped below, but touch-friendly (tap a placed
+  recipe, then tap the destination slot), since drag-and-drop doesn't
+  translate well to mobile.
 - **Add-recipe button on the planner's recipe picker** — while planning
   meals, let the user create a new recipe without leaving the planner
   (currently requires navigating away to `/recipes/new`).
@@ -42,6 +37,16 @@ holding place so requests don't get lost before they're picked up.
   clearing. A grocery list already generated for that plan is left alone —
   the next Generate/regenerate naturally clears or detaches its lines via
   the existing regenerate-diff rules, so no special handling was needed.
+- **Drag a recipe from one plan slot to another (desktop)** — e.g. move a
+  recipe already placed on Monday to Saturday by dragging it directly,
+  instead of deleting it from Monday and re-dragging it from the picker.
+  Added `PUT /plans/:id/slots/:slotId/move` (`Service.MoveSlot`, deliberately
+  separate from `UpdateSlotServings`/FR15's contract since they're different
+  user actions) and a `SLOT_DRAG_MIME` drag payload distinct from
+  `RECIPE_DRAG_MIME` (a fresh assignment from the picker) so `PlanSlotCell`'s
+  existing drop target can tell the two apart. Each placed slot is now
+  `draggable`; dropping it on a different cell moves it there, appending to
+  the end of that cell's slots.
 
 ## Ingredient identity (spec already written, implementation on hold)
 

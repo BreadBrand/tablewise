@@ -77,6 +77,16 @@ export function PlannerPage() {
     onError: () => setError('Could not remove that slot.'),
   })
 
+  const moveMutation = useMutation({
+    mutationFn: (vars: { slotId: string; dayOfWeek: number; mealType: string }) => {
+      if (!plan) throw new Error('no plan loaded')
+      const slotOrder = slotsFor(plan, vars.dayOfWeek, vars.mealType).length
+      return api.moveSlot(plan.id, vars.slotId, vars.dayOfWeek, vars.mealType, slotOrder)
+    },
+    onSuccess: invalidatePlan,
+    onError: () => setError('Could not move that recipe.'),
+  })
+
   const resetWeekMutation = useMutation({
     mutationFn: () => {
       if (!plan) throw new Error('no plan loaded')
@@ -96,6 +106,10 @@ export function PlannerPage() {
 
   function handleRemove(slotId: string) {
     removeMutation.mutate(slotId)
+  }
+
+  function handleMove(slotId: string, dayOfWeek: number, mealType: string) {
+    moveMutation.mutate({ slotId, dayOfWeek, mealType })
   }
 
   function handleResetWeek() {
@@ -175,6 +189,7 @@ export function PlannerPage() {
                             onAssign={(recipeId) => handleAssign(dayOfWeek, mealType, recipeId)}
                             onUpdateServings={handleUpdateServings}
                             onRemove={handleRemove}
+                            onMove={(slotId) => handleMove(slotId, dayOfWeek, mealType)}
                           />
                         </td>
                       ))}

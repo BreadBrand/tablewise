@@ -4,6 +4,12 @@ import { RECIPE_DRAG_MIME, type SelectedRecipe } from './RecipePicker'
 import { ServingsInput } from './ServingsInput'
 import styles from './PlanSlotCell.module.css'
 
+// Drag payload for relocating an already-placed slot -- distinct from
+// RECIPE_DRAG_MIME (a fresh assignment from the picker) so a cell's onDrop
+// can tell "move me here" apart from "assign a new recipe here" and call
+// the right callback (onMove vs onAssign) without inspecting drag state.
+export const SLOT_DRAG_MIME = 'application/x-tablewise-slot-id'
+
 interface Props {
   slots: PlanSlot[]
   // Drag-and-drop (below) has no keyboard equivalent, so the Add button is
@@ -17,6 +23,10 @@ interface Props {
   onAssign: (recipeId: string) => void
   onUpdateServings: (slotId: string, multiplier: number) => void
   onRemove: (slotId: string) => void
+  // Optional so existing callers/tests without move wiring still work
+  // unmodified -- a cell simply won't accept a slot-drag until this is
+  // passed.
+  onMove?: (slotId: string) => void
 }
 
 // A single day/meal-type cell in the planner grid. It's a drop target for
@@ -32,6 +42,7 @@ export function PlanSlotCell({
   onAssign,
   onUpdateServings,
   onRemove,
+  onMove,
 }: Props) {
   const [isDragOver, setIsDragOver] = useState(false)
   const target = [dayLabel, mealTypeLabel].filter(Boolean).join(' ')
@@ -39,7 +50,7 @@ export function PlanSlotCell({
   return (
     <div
       onDragOver={(e) => {
-        if (e.dataTransfer.types.includes(RECIPE_DRAG_MIME)) {
+        if (e.dataTransfer.types.includes(RECIPE_DRAG_MIME) || (onMove && e.dataTransfer.types.includes(SLOT_DRAG_MIME))) {
           e.preventDefault()
           setIsDragOver(true)
         }
@@ -48,13 +59,26 @@ export function PlanSlotCell({
       onDrop={(e) => {
         e.preventDefault()
         setIsDragOver(false)
+        const movedSlotId = e.dataTransfer.getData(SLOT_DRAG_MIME)
+        if (movedSlotId && onMove) {
+          onMove(movedSlotId)
+          return
+        }
         const recipeId = e.dataTransfer.getData(RECIPE_DRAG_MIME)
         if (recipeId) onAssign(recipeId)
       }}
       className={`${styles.cell} ${isDragOver ? styles.cellDragOver : ''}`}
     >
       {slots.map((slot) => (
-        <div key={slot.id} className={styles.slot}>
+        <div
+          key={slot.id}
+          className={styles.slot}
+          draggable={Boolean(onMove)}
+          onDragStart={(e) => {
+            e.dataTransfer.setData(SLOT_DRAG_MIME, slot.id)
+            e.dataTransfer.effectAllowed = 'move'
+          }}
+        >
           <div className={styles.slotTitle}>{slot.recipe.title}</div>
           <div className={styles.slotControls}>
             <label className={styles.servingsLabel}>

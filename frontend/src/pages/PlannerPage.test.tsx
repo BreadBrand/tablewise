@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { PlannerPage } from './PlannerPage'
 import { RECIPE_DRAG_MIME } from '../components/RecipePicker'
+import { SLOT_DRAG_MIME } from '../components/PlanSlotCell'
 import { useMediaQuery } from '../lib/useMediaQuery'
 import { TestQueryProvider } from '../test/TestQueryProvider'
 import * as api from '../lib/api'
@@ -30,6 +31,7 @@ vi.mock('../lib/api', async () => {
     updateSlotServings: vi.fn(),
     removeSlot: vi.fn(),
     resetWeek: vi.fn(),
+    moveSlot: vi.fn(),
     listRecipes: vi.fn(),
   }
 })
@@ -40,6 +42,7 @@ const mockedGetWeekPlan = vi.mocked(api.getWeekPlan)
 const mockedAddSlot = vi.mocked(api.addSlot)
 const mockedRemoveSlot = vi.mocked(api.removeSlot)
 const mockedResetWeek = vi.mocked(api.resetWeek)
+const mockedMoveSlot = vi.mocked(api.moveSlot)
 const mockedUpdateSlotServings = vi.mocked(api.updateSlotServings)
 const mockedListRecipes = vi.mocked(api.listRecipes)
 
@@ -69,6 +72,7 @@ describe('PlannerPage', () => {
     mockedAddSlot.mockReset()
     mockedRemoveSlot.mockReset()
     mockedResetWeek.mockReset()
+    mockedMoveSlot.mockReset()
     mockedUpdateSlotServings.mockReset()
     mockedListRecipes.mockReset().mockResolvedValue([])
     mockedUseMediaQuery.mockReset().mockReturnValue(false)
@@ -152,6 +156,47 @@ describe('PlannerPage', () => {
       }),
     )
     expect(await screen.findByText('Oatmeal')).toBeInTheDocument()
+  })
+
+  it('dragging a placed recipe to a different cell moves it there (not a fresh assignment)', async () => {
+    const planWithSlot: WeeklyPlan = {
+      id: 'p1',
+      weekStartDate: '2026-09-06',
+      slots: [
+        {
+          id: 's1',
+          dayOfWeek: 0,
+          mealType: 'breakfast',
+          slotOrder: 0,
+          recipe: { id: 'r1', title: 'Oatmeal' },
+          servingsMultiplier: 1,
+        },
+      ],
+    }
+    const movedPlan: WeeklyPlan = {
+      ...planWithSlot,
+      slots: [{ ...planWithSlot.slots[0], dayOfWeek: 1, mealType: 'dinner', slotOrder: 0 }],
+    }
+    mockedGetWeekPlan.mockResolvedValueOnce(planWithSlot).mockResolvedValueOnce(movedPlan)
+    mockedMoveSlot.mockResolvedValue(movedPlan.slots[0])
+
+    renderPage()
+    await screen.findByText('Oatmeal')
+
+    // Row 3 is "dinner" (breakfast, lunch, dinner, snack); Monday is the
+    // second data cell.
+    const dinnerRow = screen.getAllByRole('row')[3]
+    const mondayCell = dinnerRow.querySelectorAll('td')[1]
+    const dropTarget = mondayCell.firstChild as Element
+
+    const dataTransfer = {
+      getData: (type: string) => (type === SLOT_DRAG_MIME ? 's1' : ''),
+      types: [SLOT_DRAG_MIME],
+    }
+    fireEvent.drop(dropTarget, { dataTransfer })
+
+    await waitFor(() => expect(mockedMoveSlot).toHaveBeenCalledWith('p1', 's1', 1, 'dinner', 0))
+    expect(mockedAddSlot).not.toHaveBeenCalled()
   })
 
   it('assigns a recipe via keyboard selection + a slot Add button (no drag required)', async () => {

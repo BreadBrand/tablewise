@@ -58,6 +58,7 @@ REST over JSON. Base path: `/api/v1`. Access token sent as `Authorization: Beare
 | GET | /plans | — | `200` `[WeeklyPlanSummary]` — list of the user's weeks, for navigating past/future | FR17 |
 | POST | /plans/:id/slots | `{ dayOfWeek, mealType, slotOrder, recipeId, servingsMultiplier }` | `201` `PlanSlot` | FR13, FR14 |
 | PUT | /plans/:id/slots/:slotId | `{ servingsMultiplier }` | `200` `PlanSlot` | FR15 |
+| PUT | /plans/:id/slots/:slotId/move | `{ dayOfWeek, mealType, slotOrder }` | `200` `PlanSlot` — relocates an already-placed slot to a different day/meal-type/position, e.g. dragging it between grid cells, instead of removing it and re-adding a fresh assignment. Deliberately separate from the `servingsMultiplier` update above | (feature backlog, see `docs/backlog.md`) |
 | DELETE | /plans/:id/slots/:slotId | — | `204` | FR16 |
 | DELETE | /plans/:id/slots | — | `204` — clears every slot from the plan without deleting the plan itself ("reset plan") | (feature backlog, see `docs/backlog.md`) |
 

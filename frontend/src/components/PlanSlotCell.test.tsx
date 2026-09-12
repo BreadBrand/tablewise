@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
-import { PlanSlotCell } from './PlanSlotCell'
+import { PlanSlotCell, SLOT_DRAG_MIME } from './PlanSlotCell'
 import { RECIPE_DRAG_MIME } from './RecipePicker'
 import type { PlanSlot } from '../lib/api'
 
@@ -24,6 +24,16 @@ function dispatchDrop(el: Element, recipeId: string) {
   const dataTransfer = {
     getData: (type: string) => (type === RECIPE_DRAG_MIME ? recipeId : ''),
     types: [RECIPE_DRAG_MIME],
+  }
+  const event = new Event('drop', { bubbles: true, cancelable: true }) as unknown as DragEvent
+  Object.defineProperty(event, 'dataTransfer', { value: dataTransfer })
+  el.dispatchEvent(event)
+}
+
+function dispatchSlotDrop(el: Element, slotId: string) {
+  const dataTransfer = {
+    getData: (type: string) => (type === SLOT_DRAG_MIME ? slotId : ''),
+    types: [SLOT_DRAG_MIME],
   }
   const event = new Event('drop', { bubbles: true, cancelable: true }) as unknown as DragEvent
   Object.defineProperty(event, 'dataTransfer', { value: dataTransfer })
@@ -133,6 +143,39 @@ describe('PlanSlotCell', () => {
     await user.click(addButton)
 
     expect(onAssign).toHaveBeenCalledWith('r9')
+  })
+
+  it('calls onMove with the dragged slot id, not onAssign, when a placed slot is dropped', () => {
+    const onAssign = vi.fn()
+    const onMove = vi.fn()
+    const { container } = render(
+      <PlanSlotCell slots={[]} onAssign={onAssign} onUpdateServings={vi.fn()} onRemove={vi.fn()} onMove={onMove} />,
+    )
+
+    dispatchSlotDrop(container.firstChild as Element, 's7')
+
+    expect(onMove).toHaveBeenCalledWith('s7')
+    expect(onAssign).not.toHaveBeenCalled()
+  })
+
+  it('does not error when a slot is dropped and onMove was not passed', () => {
+    const onAssign = vi.fn()
+    const { container } = render(<PlanSlotCell slots={[]} onAssign={onAssign} onUpdateServings={vi.fn()} onRemove={vi.fn()} />)
+
+    expect(() => dispatchSlotDrop(container.firstChild as Element, 's7')).not.toThrow()
+    expect(onAssign).not.toHaveBeenCalled()
+  })
+
+  it('makes each placed slot draggable only when onMove is provided', () => {
+    const { container: withMove } = render(
+      <PlanSlotCell slots={[slot()]} onAssign={vi.fn()} onUpdateServings={vi.fn()} onRemove={vi.fn()} onMove={vi.fn()} />,
+    )
+    expect(withMove.querySelector('[draggable="true"]')).not.toBeNull()
+
+    const { container: withoutMove } = render(
+      <PlanSlotCell slots={[slot()]} onAssign={vi.fn()} onUpdateServings={vi.fn()} onRemove={vi.fn()} />,
+    )
+    expect(withoutMove.querySelector('[draggable="true"]')).toBeNull()
   })
 
   it('supports rendering multiple slots (FR14: multiple snack assignments per day)', () => {

@@ -231,6 +231,59 @@ func (s *Service) UpdateSlotServings(ctx context.Context, userID, planID, slotID
 	return slot, nil
 }
 
+// MoveSlot relocates an existing slot to a different day/meal-type/position
+// -- dragging a placed recipe from one grid cell to another, rather than
+// removing it and re-dragging a fresh assignment from the recipe picker.
+// Deliberately separate from UpdateSlotServings (FR15's contract) rather
+// than folding day/mealType into that same call: they're different user
+// actions (adjusting a serving size vs. relocating the assignment), and
+// keeping them apart means neither caller has to pass fields it isn't
+// changing.
+func (s *Service) MoveSlot(ctx context.Context, userID, planID, slotID uuid.UUID, dayOfWeek int, mealType string, slotOrder int) (PlanSlot, error) {
+	if dayOfWeek < 0 || dayOfWeek > 6 {
+		return PlanSlot{}, validationErrorf("dayOfWeek must be between 0 and 6")
+	}
+	if !validMealTypes[mealType] {
+		return PlanSlot{}, validationErrorf("invalid meal type %q", mealType)
+	}
+
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return PlanSlot{}, err
+	}
+	defer tx.Rollback(ctx)
+
+	if err := checkPlanOwnership(ctx, tx, userID, planID); err != nil {
+		return PlanSlot{}, err
+	}
+
+	var slot PlanSlot
+	var recipeID uuid.UUID
+	err = tx.QueryRow(ctx,
+		`UPDATE plan_slots SET day_of_week = $1, meal_type = $2, slot_order = $3
+		 WHERE id = $4 AND weekly_plan_id = $5
+		 RETURNING id, day_of_week, meal_type, slot_order, recipe_id, servings_multiplier`,
+		dayOfWeek, mealType, slotOrder, slotID, planID,
+	).Scan(&slot.ID, &slot.DayOfWeek, &slot.MealType, &slot.SlotOrder, &recipeID, &slot.ServingsMultiplier)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return PlanSlot{}, ErrNotFound
+		}
+		return PlanSlot{}, err
+	}
+
+	var title string
+	if err := tx.QueryRow(ctx, `SELECT title FROM recipes WHERE id = $1`, recipeID).Scan(&title); err != nil {
+		return PlanSlot{}, err
+	}
+	slot.Recipe = SlotRecipe{ID: recipeID, Title: title}
+
+	if err := tx.Commit(ctx); err != nil {
+		return PlanSlot{}, err
+	}
+	return slot, nil
+}
+
 // RemoveSlot deletes a slot from the user's plan (FR16).
 func (s *Service) RemoveSlot(ctx context.Context, userID, planID, slotID uuid.UUID) error {
 	tx, err := s.pool.Begin(ctx)

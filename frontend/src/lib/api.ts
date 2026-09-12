@@ -213,6 +213,16 @@ export function updateSlotServings(planId: string, slotId: string, servingsMulti
   })
 }
 
+// Relocates an already-placed slot to a different day/meal-type/position --
+// dragging it from one grid cell to another, rather than removing it and
+// re-dragging a fresh assignment from the recipe picker.
+export function moveSlot(planId: string, slotId: string, dayOfWeek: number, mealType: string, slotOrder: number) {
+  return request<PlanSlot>(`/plans/${planId}/slots/${slotId}/move`, {
+    method: 'PUT',
+    body: JSON.stringify({ dayOfWeek, mealType, slotOrder }),
+  })
+}
+
 export function removeSlot(planId: string, slotId: string) {
   return request<void>(`/plans/${planId}/slots/${slotId}`, { method: 'DELETE' })
 }
