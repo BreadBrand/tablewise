@@ -18,6 +18,22 @@ holding place so requests don't get lost before they're picked up.
   one-time "which unit to keep" decision — this is "let me glance at it the
   other way for this trip" rather than a permanent default change. On hold
   until the user decides where it should live in the UI.
+- **Decide how recipe ingredient units should handle the unbounded cooking
+  vocabulary** (surfaced by BUG-5, see `docs/bugs.md`) — every "unknown
+  unit" error so far (cups/tbsp spelling in BUG-1, now "slice") has been
+  fixed by either adding tolerance or seeding one more unit, but cooking
+  vocabulary is open-ended (clove, can, stick, sprig, pinch, bunch, head,
+  ...) and a new migration per term isn't sustainable. Two options worth
+  deciding between: (a) auto-create a new count-type unit on the fly when
+  `IngredientRow`'s free-text unit doesn't match anything, the same way an
+  unrecognized *ingredient name* already auto-creates a new `ingredients`
+  row instead of erroring; (b) keep units as a closed, curated list (a
+  dropdown like BUG-1's, not free text) and accept that new terms require a
+  deliberate add. Related: `aggregate.go`'s same-unit-type collapsing
+  doesn't distinguish between different count units — two different count
+  units for the same ingredient (e.g. "slice" and "piece") would
+  incorrectly sum together 1:1 as if interchangeable, which never mattered
+  while "piece" was the only count unit that existed.
 
 ## Done
 

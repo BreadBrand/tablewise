@@ -181,6 +181,32 @@ func TestCreate_InvalidMealTypeReturnsValidationError(t *testing.T) {
 	}
 }
 
+// "slice" reads naturally for things counted that way (bread, cheese) --
+// unlike "piece" it isn't dropped by formatIngredientLine, so it pluralizes
+// normally ("2 slices bread").
+func TestCreate_AcceptsSliceUnit(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	ensureUnit(t, pool, "slice", "slice", "count", 1)
+
+	recipe, err := svc.Create(context.Background(), userID, CreateInput{
+		Title:        "PB & J",
+		Instructions: []string{"Spread and assemble."},
+		Servings:     1,
+		MealTypes:    []string{"lunch"},
+		Ingredients:  []IngredientInput{{IngredientName: "sandwich bread", Quantity: 2, Unit: "slice"}},
+	})
+	if err != nil {
+		t.Fatalf("Create returned error: %v", err)
+	}
+	cleanupRecipe(t, pool, recipe.ID)
+
+	if len(recipe.Ingredients) != 1 || recipe.Ingredients[0].Unit != "slice" {
+		t.Errorf("Ingredients = %+v, want 1 entry with unit slice", recipe.Ingredients)
+	}
+}
+
 func TestCreate_UnknownUnitReturnsValidationError(t *testing.T) {
 	pool := testPool(t)
 	svc := NewService(pool)

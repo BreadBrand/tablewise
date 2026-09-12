@@ -10,6 +10,39 @@ _(none open)_
 
 ## Fixed
 
+### BUG-5: Recipe creation rejects "slices" with "unknown unit"
+
+**Status:** fixed 2026-09-11
+**Found:** 2026-09-11, manual testing (adding a PB & J recipe, sandwich
+bread measured in slices)
+
+Same root pattern as BUG-1, in a different form: `resolveUnit`
+(`backend/internal/recipes/service.go:515-529`) validates a recipe
+ingredient's unit against an exact match in the seeded `units` table.
+"slice" was never seeded — the only count-type unit was "piece" — so
+`POST /recipes` 400'd with `unknown unit "slice"`. `IngredientRow.tsx`'s
+unit field is free text with only a placeholder hint ("e.g. cup, tbsp,
+g"), same as BUG-1's now-fixed density inputs, and hits this for any real
+cooking term that was never anticipated.
+
+**Fix:** seeded `slice` as a new count-type unit
+(`backend/migrations/000021_add_slice_unit.{up,down}.sql`, conversion_to_base
+1, same as `piece`). Unlike `piece`, `formatIngredientLine` doesn't special-
+case `slice` away, so it pluralizes normally ("2 slices bread").
+
+**Not fixed here, flagged for a decision (see `docs/backlog.md`):** this
+narrowly unblocks "slice" — the same error will recur for the next
+uncommon term (clove, can, stick, sprig, ...). Two different underlying
+questions worth deciding rather than continuing to whack-a-mole new
+migrations: (1) should an unrecognized unit on `IngredientRow` auto-create
+a new count-type unit the way an unrecognized *ingredient* name already
+does, instead of hard-erroring? (2) `aggregate.go`'s same-unit-type
+collapsing doesn't distinguish between different count units — if the same
+ingredient were entered as both "slice" and "piece" across recipes, they'd
+incorrectly sum together 1:1 as if interchangeable. This didn't matter
+while "piece" was the only count unit; adding "slice" is the first time
+two non-interchangeable count units coexist.
+
 ### BUG-4: Planner grid's "+ Add" buttons showed through the "New recipe" modal
 
 **Status:** fixed 2026-09-11
