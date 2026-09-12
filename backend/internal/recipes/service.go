@@ -512,6 +512,19 @@ func resolveIngredient(ctx context.Context, tx pgx.Tx, line IngredientInput) (uu
 	return id, line.IngredientName, nil
 }
 
+// resolveUnit looks up a unit by name/abbreviation (case-insensitive), and
+// auto-creates one if nothing matches -- cooking vocabulary is open-ended
+// (slice, clove, can, stick, sprig, ...), so requiring every term to be
+// pre-seeded meant recipe entry would keep 400ing on the next uncommon word
+// (see BUG-5, docs/bugs.md). Same reasoning as resolveIngredient below
+// auto-creating an unrecognized ingredient name instead of erroring.
+//
+// A brand-new unit defaults to unit_type 'count' / conversion_to_base 1 --
+// there's no way to infer a real conversion factor from just a name, and
+// count units never participate in cross-type (volume/weight) merging
+// anyway. If it later needs to merge across unit types, a density can be
+// set the normal way via the grocery list's unit-conflict resolution once
+// it actually appears mixed with another unit type.
 func resolveUnit(ctx context.Context, tx pgx.Tx, unit string) (uuid.UUID, string, error) {
 	var id uuid.UUID
 	var name string
@@ -519,10 +532,21 @@ func resolveUnit(ctx context.Context, tx pgx.Tx, unit string) (uuid.UUID, string
 		`SELECT id, name FROM units WHERE lower(name) = lower($1) OR lower(abbreviation) = lower($1) LIMIT 1`,
 		unit,
 	).Scan(&id, &name)
+	if err == nil {
+		return id, name, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return uuid.UUID{}, "", err
+	}
+
+	err = tx.QueryRow(ctx,
+		`INSERT INTO units (name, abbreviation, unit_type, conversion_to_base)
+		 VALUES ($1, $1, 'count', 1)
+		 ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name
+		 RETURNING id, name`,
+		unit,
+	).Scan(&id, &name)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return uuid.UUID{}, "", validationErrorf("unknown unit %q", unit)
-		}
 		return uuid.UUID{}, "", err
 	}
 	return id, name, nil

@@ -207,19 +207,86 @@ func TestCreate_AcceptsSliceUnit(t *testing.T) {
 	}
 }
 
-func TestCreate_UnknownUnitReturnsValidationError(t *testing.T) {
+// Cooking vocabulary is open-ended -- rather than 400ing on every term that
+// was never pre-seeded (the old behavior this test used to assert), an
+// unrecognized unit auto-creates as a new count-type unit, the same way an
+// unrecognized ingredient name already auto-creates a new ingredients row.
+func TestCreate_UnknownUnitAutoCreatesCountUnit(t *testing.T) {
 	pool := testPool(t)
 	svc := NewService(pool)
 	userID := createTestUser(t, pool)
+	unitName := "smidgen-" + uuid.New().String()
+	// Registered before cleanupRecipe so it runs after (t.Cleanup is LIFO)
+	// -- recipe_ingredients.unit_id has no ON DELETE CASCADE, so the unit
+	// row can't be removed while the recipe still references it.
+	cleanupUnit(t, pool, unitName)
 
-	_, err := svc.Create(context.Background(), userID, CreateInput{
+	recipe, err := svc.Create(context.Background(), userID, CreateInput{
 		Title:        "Mystery Unit",
 		Instructions: []string{"N/A"},
 		Servings:     1,
 		MealTypes:    []string{"lunch"},
-		Ingredients:  []IngredientInput{{IngredientName: "salt", Quantity: 1, Unit: "smidgen-" + uuid.New().String()}},
+		Ingredients:  []IngredientInput{{IngredientName: "salt", Quantity: 1, Unit: unitName}},
 	})
-	if !errors.Is(err, ErrValidation) {
-		t.Errorf("Create error = %v, want ErrValidation", err)
+	if err != nil {
+		t.Fatalf("Create returned error: %v", err)
+	}
+	cleanupRecipe(t, pool, recipe.ID)
+
+	if len(recipe.Ingredients) != 1 || recipe.Ingredients[0].Unit != unitName {
+		t.Fatalf("Ingredients = %+v, want 1 entry with unit %q", recipe.Ingredients, unitName)
+	}
+
+	var unitType string
+	var conversionToBase float64
+	err = pool.QueryRow(context.Background(), `SELECT unit_type, conversion_to_base FROM units WHERE name = $1`, unitName).Scan(&unitType, &conversionToBase)
+	if err != nil {
+		t.Fatalf("querying auto-created unit: %v", err)
+	}
+	if unitType != "count" || conversionToBase != 1 {
+		t.Errorf("auto-created unit = (unitType=%q, conversionToBase=%v), want (count, 1)", unitType, conversionToBase)
+	}
+}
+
+// Two requests racing to auto-create the same brand-new unit name must
+// resolve to one row, not error or duplicate -- ON CONFLICT DO UPDATE
+// mirrors resolveIngredient's existing dedup-on-insert pattern.
+func TestCreate_ReusesAutoCreatedUnitOnSecondUse(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	unitName := "clove-" + uuid.New().String()
+	cleanupUnit(t, pool, unitName)
+
+	first, err := svc.Create(context.Background(), userID, CreateInput{
+		Title:        "Garlic Bread",
+		Instructions: []string{"N/A"},
+		Servings:     1,
+		MealTypes:    []string{"dinner"},
+		Ingredients:  []IngredientInput{{IngredientName: "garlic", Quantity: 2, Unit: unitName}},
+	})
+	if err != nil {
+		t.Fatalf("first Create returned error: %v", err)
+	}
+	cleanupRecipe(t, pool, first.ID)
+
+	second, err := svc.Create(context.Background(), userID, CreateInput{
+		Title:        "Garlic Butter",
+		Instructions: []string{"N/A"},
+		Servings:     1,
+		MealTypes:    []string{"dinner"},
+		Ingredients:  []IngredientInput{{IngredientName: "garlic", Quantity: 3, Unit: unitName}},
+	})
+	if err != nil {
+		t.Fatalf("second Create returned error: %v", err)
+	}
+	cleanupRecipe(t, pool, second.ID)
+
+	var count int
+	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM units WHERE name = $1`, unitName).Scan(&count); err != nil {
+		t.Fatalf("counting units: %v", err)
+	}
+	if count != 1 {
+		t.Errorf("units named %q = %d, want exactly 1 (reused, not duplicated)", unitName, count)
 	}
 }

@@ -85,3 +85,15 @@ func cleanupRecipe(t *testing.T, pool *pgxpool.Pool, recipeID uuid.UUID) {
 		_, _ = pool.Exec(context.Background(), `DELETE FROM recipes WHERE id = $1`, recipeID)
 	})
 }
+
+// cleanupUnit removes a units row by name. Unlike ensureUnit's shared seed
+// units, a unit a test auto-creates via resolveUnit's unknown-unit fallback
+// (a random uuid-suffixed name, never reused) is a genuine per-test
+// artifact that would otherwise accumulate in the shared dev database
+// across every test run.
+func cleanupUnit(t *testing.T, pool *pgxpool.Pool, name string) {
+	t.Helper()
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM units WHERE name = $1`, name)
+	})
+}
