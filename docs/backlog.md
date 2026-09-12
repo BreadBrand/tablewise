@@ -18,6 +18,22 @@ holding place so requests don't get lost before they're picked up.
   one-time "which unit to keep" decision — this is "let me glance at it the
   other way for this trip" rather than a permanent default change. On hold
   until the user decides where it should live in the UI.
+- **Favorites section on the planner's recipe picker** — a pinned
+  subsection that doesn't scroll away with the rest of the list, for
+  recipes a user reaches for often. The user moves a recipe there (drag, or
+  some other explicit action) and it stays until removed, rather than
+  having to search/scroll for it every time. Needs a design decision before
+  implementation: favoriting is inherently per-user (unlike a recipe's
+  `owner_user_id`/`source_type`, which don't distinguish "whose favorite
+  list is this"), so it likely needs its own table (e.g.
+  `recipe_favorites(user_id, recipe_id)`) rather than a column on
+  `recipes` — a starter recipe or another user's recipe should be
+  favoritable too, without implying ownership. Also needs the
+  add-to-favorites interaction defined (drag onto the section, a star
+  toggle, both) and how it composes with the picker's existing
+  search/meal-type filters (do favorites stay pinned above filtered
+  results, or only show unfiltered?).
+
 ## Done
 
 - **Delete grocery list button** on the grocery list view. Added
