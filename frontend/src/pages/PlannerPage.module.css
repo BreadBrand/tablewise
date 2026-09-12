@@ -41,6 +41,10 @@
   border-color: var(--accent);
 }
 
+.resetButton {
+  color: var(--danger);
+}
+
 .layout {
   display: grid;
   grid-template-columns: minmax(0, 280px) minmax(0, 1fr);

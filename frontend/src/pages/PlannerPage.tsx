@@ -77,6 +77,15 @@ export function PlannerPage() {
     onError: () => setError('Could not remove that slot.'),
   })
 
+  const resetWeekMutation = useMutation({
+    mutationFn: () => {
+      if (!plan) throw new Error('no plan loaded')
+      return api.resetWeek(plan.id)
+    },
+    onSuccess: invalidatePlan,
+    onError: () => setError('Could not reset this week’s plan.'),
+  })
+
   function handleAssign(dayOfWeek: number, mealType: string, recipeId: string) {
     assignMutation.mutate({ dayOfWeek, mealType, recipeId })
   }
@@ -87,6 +96,12 @@ export function PlannerPage() {
 
   function handleRemove(slotId: string) {
     removeMutation.mutate(slotId)
+  }
+
+  function handleResetWeek() {
+    if (!plan || plan.slots.length === 0) return
+    if (!confirm('Clear every recipe from this week’s plan? This cannot be undone.')) return
+    resetWeekMutation.mutate()
   }
 
   return (
@@ -104,6 +119,11 @@ export function PlannerPage() {
           <Link to={`/grocery-list/${plan.id}`} className={styles.groceryLink}>
             Grocery list &rarr;
           </Link>
+        )}
+        {plan && plan.slots.length > 0 && (
+          <button type="button" className={`secondary ${styles.resetButton}`} onClick={handleResetWeek}>
+            Reset plan
+          </button>
         )}
       </div>
 

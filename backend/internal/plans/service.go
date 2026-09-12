@@ -250,6 +250,30 @@ func (s *Service) RemoveSlot(ctx context.Context, userID, planID, slotID uuid.UU
 	return tx.Commit(ctx)
 }
 
+// ResetWeek clears every slot from a plan (the "start over" escape hatch)
+// without deleting the weekly_plans row itself, so its id/week_start_date
+// stay stable for anything already referencing it (e.g. a grocery list --
+// the next Generate for this plan sees no slots and clears/detaches its
+// lines via the existing regenerate-diff rules, so nothing special is
+// needed here for that).
+func (s *Service) ResetWeek(ctx context.Context, userID, planID uuid.UUID) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	if err := checkPlanOwnership(ctx, tx, userID, planID); err != nil {
+		return err
+	}
+
+	if _, err := tx.Exec(ctx, `DELETE FROM plan_slots WHERE weekly_plan_id = $1`, planID); err != nil {
+		return err
+	}
+
+	return tx.Commit(ctx)
+}
+
 func checkPlanOwnership(ctx context.Context, tx pgx.Tx, userID, planID uuid.UUID) error {
 	var ownerUserID uuid.UUID
 	err := tx.QueryRow(ctx, `SELECT user_id FROM weekly_plans WHERE id = $1`, planID).Scan(&ownerUserID)

@@ -230,6 +230,27 @@ func (h *Handler) RemoveSlot(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+func (h *Handler) ResetWeek(w http.ResponseWriter, r *http.Request) {
+	userID, ok := auth.UserIDFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "unauthenticated", "missing authenticated user")
+		return
+	}
+
+	planID, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		writeError(w, http.StatusNotFound, "not_found", "plan not found")
+		return
+	}
+
+	if err := h.svc.ResetWeek(r.Context(), userID, planID); err != nil {
+		writePlanError(w, err)
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func writePlanError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, ErrValidation):

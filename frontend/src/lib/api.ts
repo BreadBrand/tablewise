@@ -217,6 +217,11 @@ export function removeSlot(planId: string, slotId: string) {
   return request<void>(`/plans/${planId}/slots/${slotId}`, { method: 'DELETE' })
 }
 
+// Clears every slot from a plan without deleting the plan itself.
+export function resetWeek(planId: string) {
+  return request<void>(`/plans/${planId}/slots`, { method: 'DELETE' })
+}
+
 export interface GroceryListItem {
   id: string
   ingredientName: string

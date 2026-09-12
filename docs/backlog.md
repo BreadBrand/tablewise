@@ -7,8 +7,7 @@ holding place so requests don't get lost before they're picked up.
 
 ## Open
 
-- **Reset plan button** on the planner. *(up next)*
-- **Drag a recipe from one plan slot to another (desktop)** — e.g. move a
+- **Drag a recipe from one plan slot to another (desktop)** — *(up next)* e.g. move a
   recipe already placed on Monday to Saturday by dragging it directly,
   instead of deleting it from Monday and re-dragging it from the picker.
   `PlanSlotCell.tsx` already has `onDragOver`/`onDrop` wired up for
@@ -36,6 +35,13 @@ holding place so requests don't get lost before they're picked up.
   confirms before deleting, then navigates back to `/planner` so
   `loadOrGenerateGroceryList` doesn't immediately regenerate a fresh list on
   the same route.
+- **Reset plan button** on the planner. Added `DELETE /plans/:id/slots`
+  (`Service.ResetWeek`, clears every `plan_slots` row for the plan without
+  deleting the `weekly_plans` row itself) and a "Reset plan" button next to
+  the grocery-list link, shown only when the plan has slots; confirms before
+  clearing. A grocery list already generated for that plan is left alone —
+  the next Generate/regenerate naturally clears or detaches its lines via
+  the existing regenerate-diff rules, so no special handling was needed.
 
 ## Ingredient identity (spec already written, implementation on hold)
 

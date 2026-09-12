@@ -325,6 +325,57 @@ func TestRemoveSlot_DeletesSlot(t *testing.T) {
 	}
 }
 
+func TestResetWeek_RemovesAllSlots(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	plan, _ := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	recipeID := createTestRecipe(t, pool, &userID, "manual", "Oatmeal")
+	svc.AddSlot(context.Background(), userID, plan.ID, AddSlotInput{
+		DayOfWeek: 1, MealType: "breakfast", RecipeID: recipeID, ServingsMultiplier: 1,
+	})
+	svc.AddSlot(context.Background(), userID, plan.ID, AddSlotInput{
+		DayOfWeek: 2, MealType: "dinner", RecipeID: recipeID, ServingsMultiplier: 1,
+	})
+
+	if err := svc.ResetWeek(context.Background(), userID, plan.ID); err != nil {
+		t.Fatalf("ResetWeek returned error: %v", err)
+	}
+
+	reloaded, err := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek (reload) returned error: %v", err)
+	}
+	if len(reloaded.Slots) != 0 {
+		t.Errorf("plan.Slots after ResetWeek = %v, want empty", reloaded.Slots)
+	}
+	if reloaded.ID != plan.ID {
+		t.Errorf("plan.ID after ResetWeek = %v, want unchanged %v (only slots should be cleared)", reloaded.ID, plan.ID)
+	}
+}
+
+func TestResetWeek_NotOwnedReturnsForbidden(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userA := createTestUser(t, pool)
+	userB := createTestUser(t, pool)
+	plan, _ := svc.GetOrCreateWeek(context.Background(), userA, mustDate(t, "2026-09-06"))
+	recipeID := createTestRecipe(t, pool, &userA, "manual", "Oatmeal")
+	svc.AddSlot(context.Background(), userA, plan.ID, AddSlotInput{
+		DayOfWeek: 1, MealType: "breakfast", RecipeID: recipeID, ServingsMultiplier: 1,
+	})
+
+	err := svc.ResetWeek(context.Background(), userB, plan.ID)
+	if !errors.Is(err, ErrForbidden) {
+		t.Errorf("ResetWeek error = %v, want ErrForbidden", err)
+	}
+
+	reloaded, _ := svc.GetOrCreateWeek(context.Background(), userA, mustDate(t, "2026-09-06"))
+	if len(reloaded.Slots) != 1 {
+		t.Errorf("plan.Slots after forbidden ResetWeek = %v, want untouched (1 slot)", reloaded.Slots)
+	}
+}
+
 func TestRemoveSlot_NotOwnedReturnsForbidden(t *testing.T) {
 	pool := testPool(t)
 	svc := NewService(pool)

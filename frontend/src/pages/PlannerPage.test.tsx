@@ -29,6 +29,7 @@ vi.mock('../lib/api', async () => {
     addSlot: vi.fn(),
     updateSlotServings: vi.fn(),
     removeSlot: vi.fn(),
+    resetWeek: vi.fn(),
     listRecipes: vi.fn(),
   }
 })
@@ -38,6 +39,7 @@ vi.mock('../lib/useMediaQuery', () => ({ useMediaQuery: vi.fn().mockReturnValue(
 const mockedGetWeekPlan = vi.mocked(api.getWeekPlan)
 const mockedAddSlot = vi.mocked(api.addSlot)
 const mockedRemoveSlot = vi.mocked(api.removeSlot)
+const mockedResetWeek = vi.mocked(api.resetWeek)
 const mockedUpdateSlotServings = vi.mocked(api.updateSlotServings)
 const mockedListRecipes = vi.mocked(api.listRecipes)
 
@@ -66,9 +68,11 @@ describe('PlannerPage', () => {
     mockedGetWeekPlan.mockReset()
     mockedAddSlot.mockReset()
     mockedRemoveSlot.mockReset()
+    mockedResetWeek.mockReset()
     mockedUpdateSlotServings.mockReset()
     mockedListRecipes.mockReset().mockResolvedValue([])
     mockedUseMediaQuery.mockReset().mockReturnValue(false)
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
   })
 
   it('loads the current week on mount and shows the week label', async () => {
@@ -224,6 +228,96 @@ describe('PlannerPage', () => {
 
     await waitFor(() => expect(mockedRemoveSlot).toHaveBeenCalledWith('p1', 's1'))
     await waitFor(() => expect(screen.queryByText('Oatmeal')).not.toBeInTheDocument())
+  })
+
+  it('hides the reset button when the plan has no slots', async () => {
+    mockedGetWeekPlan.mockResolvedValue(emptyPlan('2026-09-06'))
+    renderPage()
+
+    await waitFor(() => expect(mockedGetWeekPlan).toHaveBeenCalled())
+    expect(screen.queryByText('Reset plan')).not.toBeInTheDocument()
+  })
+
+  it('resets the plan after confirmation and reloads', async () => {
+    const planWithSlot: WeeklyPlan = {
+      id: 'p1',
+      weekStartDate: '2026-09-06',
+      slots: [
+        {
+          id: 's1',
+          dayOfWeek: 0,
+          mealType: 'breakfast',
+          slotOrder: 0,
+          recipe: { id: 'r1', title: 'Oatmeal' },
+          servingsMultiplier: 1,
+        },
+      ],
+    }
+    mockedGetWeekPlan.mockResolvedValueOnce(planWithSlot).mockResolvedValueOnce(emptyPlan('2026-09-06'))
+    mockedResetWeek.mockResolvedValue(undefined)
+    const user = userEvent.setup()
+    renderPage()
+
+    await screen.findByText('Oatmeal')
+    await user.click(screen.getByText('Reset plan'))
+
+    expect(mockedResetWeek).toHaveBeenCalledWith('p1')
+    await waitFor(() => expect(screen.queryByText('Oatmeal')).not.toBeInTheDocument())
+    expect(screen.queryByText('Reset plan')).not.toBeInTheDocument()
+  })
+
+  it('does not reset the plan when the user cancels the confirmation', async () => {
+    const planWithSlot: WeeklyPlan = {
+      id: 'p1',
+      weekStartDate: '2026-09-06',
+      slots: [
+        {
+          id: 's1',
+          dayOfWeek: 0,
+          mealType: 'breakfast',
+          slotOrder: 0,
+          recipe: { id: 'r1', title: 'Oatmeal' },
+          servingsMultiplier: 1,
+        },
+      ],
+    }
+    mockedGetWeekPlan.mockResolvedValue(planWithSlot)
+    vi.spyOn(window, 'confirm').mockReturnValue(false)
+    const user = userEvent.setup()
+    renderPage()
+
+    await screen.findByText('Oatmeal')
+    await user.click(screen.getByText('Reset plan'))
+
+    expect(mockedResetWeek).not.toHaveBeenCalled()
+    expect(screen.getByText('Oatmeal')).toBeInTheDocument()
+  })
+
+  it('shows an error and keeps the plan if resetting it fails', async () => {
+    const planWithSlot: WeeklyPlan = {
+      id: 'p1',
+      weekStartDate: '2026-09-06',
+      slots: [
+        {
+          id: 's1',
+          dayOfWeek: 0,
+          mealType: 'breakfast',
+          slotOrder: 0,
+          recipe: { id: 'r1', title: 'Oatmeal' },
+          servingsMultiplier: 1,
+        },
+      ],
+    }
+    mockedGetWeekPlan.mockResolvedValue(planWithSlot)
+    mockedResetWeek.mockRejectedValue(new Error('boom'))
+    const user = userEvent.setup()
+    renderPage()
+
+    await screen.findByText('Oatmeal')
+    await user.click(screen.getByText('Reset plan'))
+
+    expect(await screen.findByText('Could not reset this week’s plan.')).toBeInTheDocument()
+    expect(screen.getByText('Oatmeal')).toBeInTheDocument()
   })
 
   it('shows an error and keeps the slot if removing it fails', async () => {

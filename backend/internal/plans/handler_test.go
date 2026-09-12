@@ -236,3 +236,34 @@ func TestRemoveSlotHandler_Returns204(t *testing.T) {
 		t.Fatalf("status = %d, want 204; body = %s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestResetWeekHandler_Returns204AndClearsSlots(t *testing.T) {
+	handler, svc, userID := newTestHandler(t)
+	pool := testPool(t)
+	plan, _ := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	recipeID := createTestRecipe(t, pool, &userID, "manual", "Oatmeal")
+	if _, err := svc.AddSlot(context.Background(), userID, plan.ID, AddSlotInput{
+		DayOfWeek: 1, MealType: "breakfast", RecipeID: recipeID, ServingsMultiplier: 1,
+	}); err != nil {
+		t.Fatalf("AddSlot returned error: %v", err)
+	}
+
+	req := withPathValues(
+		withUser(httptest.NewRequest(http.MethodDelete, "/api/v1/plans/x/slots", nil), userID),
+		map[string]string{"id": plan.ID.String()},
+	)
+	rec := httptest.NewRecorder()
+	handler.ResetWeek(rec, req)
+
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("status = %d, want 204; body = %s", rec.Code, rec.Body.String())
+	}
+
+	reloaded, err := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek (reload) returned error: %v", err)
+	}
+	if len(reloaded.Slots) != 0 {
+		t.Errorf("plan.Slots after ResetWeek = %v, want empty", reloaded.Slots)
+	}
+}
