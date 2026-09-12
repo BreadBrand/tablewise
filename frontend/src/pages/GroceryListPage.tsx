@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as api from '../lib/api'
 import { ApiError } from '../lib/api'
@@ -31,6 +31,7 @@ async function loadOrGenerateGroceryList(planId: string): Promise<api.GroceryLis
 // same spirit as the planner and recipe screens.
 export function GroceryListPage() {
   const { planId } = useParams<{ planId: string }>()
+  const navigate = useNavigate()
   const [error, setError] = useState<string | null>(null)
   const [manualName, setManualName] = useState('')
   const [manualQuantity, setManualQuantity] = useState(1)
@@ -159,8 +160,28 @@ export function GroceryListPage() {
     },
   })
 
+  const deleteListMutation = useMutation({
+    mutationFn: () => {
+      if (!list) return Promise.reject(new Error('no list loaded'))
+      return api.deleteGroceryList(list.id)
+    },
+    onSuccess: () => {
+      // The list is gone -- navigate away rather than staying on this route,
+      // since loadOrGenerateGroceryList would otherwise immediately
+      // regenerate a fresh one on the next render (the 404-then-generate
+      // path in this same file), defeating the point of deleting it.
+      navigate('/planner')
+    },
+    onError: () => setError('Could not delete the grocery list. Try again.'),
+  })
+
   function handleGenerate() {
     generateMutation.mutate()
+  }
+
+  function handleDeleteList() {
+    if (!confirm('Delete this grocery list? This cannot be undone.')) return
+    deleteListMutation.mutate()
   }
 
   function handleToggleChecked(item: api.GroceryListItem) {
@@ -241,6 +262,9 @@ export function GroceryListPage() {
           )}
           <button type="button" className="secondary" onClick={handleGenerate}>
             Regenerate
+          </button>
+          <button type="button" className={styles.delete} onClick={handleDeleteList}>
+            Delete list
           </button>
         </div>
       </div>

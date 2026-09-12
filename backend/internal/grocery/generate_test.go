@@ -2,6 +2,7 @@ package grocery
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/google/uuid"
@@ -161,6 +162,71 @@ func TestGetForPlan_ReturnsGeneratedList(t *testing.T) {
 	}
 	if fetched.ID != generated.ID {
 		t.Errorf("GetForPlan().ID = %v, want %v", fetched.ID, generated.ID)
+	}
+}
+
+func TestDeleteList_RemovesListAndItsItems(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	planID := createTestWeek(t, pool, userID)
+	cupID := ensureUnit(t, pool, "cup", "c", "volume", 236.588)
+	ingredientID := createTestIngredient(t, pool, "flour-"+uuid.New().String())
+	recipe := createTestRecipeWithIngredient(t, pool, userID, ingredientID, cupID, 1)
+	addPlanSlot(t, pool, planID, recipe, 0, "breakfast", 1)
+
+	generated, err := svc.Generate(context.Background(), userID, planID)
+	if err != nil {
+		t.Fatalf("Generate returned error: %v", err)
+	}
+
+	if err := svc.DeleteList(context.Background(), userID, generated.ID); err != nil {
+		t.Fatalf("DeleteList returned error: %v", err)
+	}
+
+	if _, err := svc.GetForPlan(context.Background(), userID, planID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("GetForPlan after delete: err = %v, want ErrNotFound", err)
+	}
+
+	var itemCount int
+	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM grocery_list_items WHERE grocery_list_id = $1`, generated.ID).Scan(&itemCount); err != nil {
+		t.Fatalf("counting leftover items: %v", err)
+	}
+	if itemCount != 0 {
+		t.Errorf("leftover grocery_list_items = %d, want 0 (should cascade)", itemCount)
+	}
+
+	// A later Generate for the same plan must succeed, not collide with a
+	// leftover row -- this is the "start over" use case DeleteList exists for.
+	if _, err := svc.Generate(context.Background(), userID, planID); err != nil {
+		t.Errorf("Generate after delete returned error: %v, want a fresh list to be created", err)
+	}
+}
+
+func TestDeleteList_ForbiddenForNonOwner(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userA := createTestUser(t, pool)
+	userB := createTestUser(t, pool)
+	planID := createTestWeek(t, pool, userA)
+
+	generated, err := svc.Generate(context.Background(), userA, planID)
+	if err != nil {
+		t.Fatalf("Generate returned error: %v", err)
+	}
+
+	if err := svc.DeleteList(context.Background(), userB, generated.ID); !errors.Is(err, ErrForbidden) {
+		t.Errorf("DeleteList() err = %v, want ErrForbidden", err)
+	}
+}
+
+func TestDeleteList_NotFoundForUnknownList(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+
+	if err := svc.DeleteList(context.Background(), userID, uuid.New()); !errors.Is(err, ErrNotFound) {
+		t.Errorf("DeleteList() err = %v, want ErrNotFound", err)
 	}
 }
 

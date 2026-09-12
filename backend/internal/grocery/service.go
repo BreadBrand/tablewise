@@ -105,6 +105,20 @@ func (s *Service) GetForPlan(ctx context.Context, userID, planID uuid.UUID) (Lis
 	return s.loadList(ctx, listID)
 }
 
+// DeleteList removes a plan's grocery list entirely (grocery_list_items
+// cascades via its FK). weekly_plan_id is UNIQUE on grocery_lists, so a
+// later Generate for the same plan starts fresh rather than colliding with
+// a leftover row -- this is the "start over" escape hatch when a list has
+// drifted too far from what the user actually wants (wrong items checked,
+// stale manual additions, etc.) to fix by editing it in place.
+func (s *Service) DeleteList(ctx context.Context, userID, listID uuid.UUID) error {
+	if err := checkListOwnership(ctx, s.pool, userID, listID); err != nil {
+		return err
+	}
+	_, err := s.pool.Exec(ctx, `DELETE FROM grocery_lists WHERE id = $1`, listID)
+	return err
+}
+
 func (s *Service) loadList(ctx context.Context, listID uuid.UUID) (List, error) {
 	var list List
 	list.ID = listID

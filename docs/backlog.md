@@ -5,9 +5,9 @@ distinct from `docs/roadmap.md`, which holds bigger post-MVP ideas that
 aren't scoped yet. Nothing here has an implementation plan yet; this is a
 holding place so requests don't get lost before they're picked up.
 
-- **Add-recipe button on the planner's recipe picker** — while planning
-  meals, let the user create a new recipe without leaving the planner
-  (currently requires navigating away to `/recipes/new`).
+## Open
+
+- **Reset plan button** on the planner. *(up next)*
 - **Drag a recipe from one plan slot to another (desktop)** — e.g. move a
   recipe already placed on Monday to Saturday by dragging it directly,
   instead of deleting it from Monday and re-dragging it from the picker.
@@ -17,14 +17,25 @@ holding place so requests don't get lost before they're picked up.
 - **Move a recipe between plan slots on mobile** — same intent as the
   desktop drag above, but touch-friendly (tap a placed recipe, then tap the
   destination slot), since drag-and-drop doesn't translate well to mobile.
-- **Delete grocery list button** on the grocery list view.
-- **Reset plan button** on the planner.
+- **Add-recipe button on the planner's recipe picker** — while planning
+  meals, let the user create a new recipe without leaving the planner
+  (currently requires navigating away to `/recipes/new`).
 - **Grams ↔ cups toggle on grocery list items** — a per-item, per-viewing
   display toggle to flip a merged line between its weight and volume form
   (using the ingredient's known density), without changing the stored
   `preferred_unit_id` from BUG-3/`ResolveUnitConflict`. Distinct from that
   one-time "which unit to keep" decision — this is "let me glance at it the
-  other way for this trip" rather than a permanent default change.
+  other way for this trip" rather than a permanent default change. On hold
+  until the user decides where it should live in the UI.
+
+## Done
+
+- **Delete grocery list button** on the grocery list view. Added
+  `DELETE /grocery-lists/:id` (`Service.DeleteList`, cascades to
+  `grocery_list_items`) and a "Delete list" button next to Regenerate;
+  confirms before deleting, then navigates back to `/planner` so
+  `loadOrGenerateGroceryList` doesn't immediately regenerate a fresh list on
+  the same route.
 
 ## Ingredient identity (spec already written, implementation on hold)
 

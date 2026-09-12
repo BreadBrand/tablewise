@@ -42,6 +42,20 @@
   gap: var(--space-2);
 }
 
+.delete {
+  background: transparent;
+  color: var(--danger);
+  box-shadow: none;
+}
+
+.delete:hover {
+  background: transparent;
+  color: #7a301f;
+  text-decoration: underline;
+  transform: none;
+  box-shadow: none;
+}
+
 .callout {
   background: var(--surface);
   border: 1.5px solid var(--color-rust);

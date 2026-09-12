@@ -102,6 +102,25 @@ func (h *Handler) GetForPlan(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, toListResponse(list))
 }
 
+func (h *Handler) DeleteList(w http.ResponseWriter, r *http.Request) {
+	userID, ok := auth.UserIDFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "unauthenticated", "missing authenticated user")
+		return
+	}
+	listID, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		writeError(w, http.StatusNotFound, "not_found", "grocery list not found")
+		return
+	}
+
+	if err := h.svc.DeleteList(r.Context(), userID, listID); err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 type ingredientRefResponse struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`

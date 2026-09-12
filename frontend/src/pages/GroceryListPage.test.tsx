@@ -23,6 +23,7 @@ vi.mock('../lib/api', async () => {
     setGroceryItemChecked: vi.fn(),
     addManualGroceryItem: vi.fn(),
     removeGroceryItem: vi.fn(),
+    deleteGroceryList: vi.fn(),
   }
 })
 
@@ -37,6 +38,7 @@ const mockedApprove = vi.mocked(api.approveGroceryList)
 const mockedSetChecked = vi.mocked(api.setGroceryItemChecked)
 const mockedRemove = vi.mocked(api.removeGroceryItem)
 const mockedAddManual = vi.mocked(api.addManualGroceryItem)
+const mockedDeleteList = vi.mocked(api.deleteGroceryList)
 
 function list(overrides: Partial<GroceryList> = {}): GroceryList {
   return {
@@ -81,6 +83,8 @@ describe('GroceryListPage', () => {
     mockedSetChecked.mockReset()
     mockedRemove.mockReset().mockResolvedValue(undefined)
     mockedAddManual.mockReset()
+    mockedDeleteList.mockReset().mockResolvedValue(undefined)
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
   })
 
   it('auto-generates the list on first visit, with no manual click required', async () => {
@@ -114,6 +118,44 @@ describe('GroceryListPage', () => {
     renderAt('p1')
 
     expect(await screen.findByText('2 cups flour')).toBeInTheDocument()
+  })
+
+  it('deletes the list after confirmation and navigates to the planner', async () => {
+    mockedGet.mockResolvedValue(list())
+    const user = userEvent.setup()
+    renderAt('p1')
+
+    await screen.findByText('2 cups flour')
+    await user.click(screen.getByText('Delete list'))
+
+    expect(mockedDeleteList).toHaveBeenCalledWith('l1')
+    expect(await screen.findByText('planner page')).toBeInTheDocument()
+  })
+
+  it('does not delete the list when the user cancels the confirmation', async () => {
+    mockedGet.mockResolvedValue(list())
+    vi.spyOn(window, 'confirm').mockReturnValue(false)
+    const user = userEvent.setup()
+    renderAt('p1')
+
+    await screen.findByText('2 cups flour')
+    await user.click(screen.getByText('Delete list'))
+
+    expect(mockedDeleteList).not.toHaveBeenCalled()
+    expect(screen.getByText('2 cups flour')).toBeInTheDocument()
+  })
+
+  it('shows an error and stays put when deleting the list fails', async () => {
+    mockedGet.mockResolvedValue(list())
+    mockedDeleteList.mockRejectedValue(new Error('boom'))
+    const user = userEvent.setup()
+    renderAt('p1')
+
+    await screen.findByText('2 cups flour')
+    await user.click(screen.getByText('Delete list'))
+
+    expect(await screen.findByText('Could not delete the grocery list. Try again.')).toBeInTheDocument()
+    expect(screen.getByText('2 cups flour')).toBeInTheDocument()
   })
 
   it('toggles checked state and reloads', async () => {

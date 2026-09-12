@@ -249,6 +249,10 @@ export function getGroceryList(planId: string) {
   return request<GroceryList>(`/plans/${planId}/grocery-list`)
 }
 
+export function deleteGroceryList(listId: string) {
+  return request<void>(`/grocery-lists/${listId}`, { method: 'DELETE' })
+}
+
 export function listAmbiguities(listId: string) {
   return request<AmbiguousPair[]>(`/grocery-lists/${listId}/ambiguities`)
 }
