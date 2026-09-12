@@ -155,7 +155,11 @@ func aggregateLines(lines []rawLine, baseUnits map[string]unitRef) []mergedLine 
 
 			// Target the ingredient's preferred unit if one has been set
 			// (via a unit-conflict resolution); otherwise default to the
-			// weight base unit (grams), matching the original behavior.
+			// volume base unit (milliliter), since a home cook's usual
+			// units are cups/tbsp, not grams -- most seeded ingredients
+			// have a density but no preferred_unit_id, so this default is
+			// what nearly every mixed-unit ingredient hits until a user
+			// explicitly picks grams.
 			var targetID uuid.UUID
 			var targetName, targetType string
 			var targetQty float64
@@ -168,9 +172,9 @@ func aggregateLines(lines []rawLine, baseUnits map[string]unitRef) []mergedLine 
 					targetQty = totalGrams / pu.ConversionToBase
 				}
 			} else {
-				weightBase := baseUnits["weight"]
-				targetID, targetName, targetType = weightBase.ID, weightBase.Name, "weight"
-				targetQty = totalGrams
+				volumeBase := baseUnits["volume"]
+				targetID, targetName, targetType = volumeBase.ID, volumeBase.Name, "volume"
+				targetQty = totalGrams / *st.density
 			}
 
 			result = append(result, mergedLine{

@@ -54,13 +54,17 @@ func TestGenerate_AppliesServingsMultiplier(t *testing.T) {
 	}
 }
 
-func TestGenerate_CrossTypeMergesViaDensity(t *testing.T) {
+// A density with no preferred_unit_id (the seed script never sets one, see
+// backend/cmd/seed/main.go) must default to the volume base unit, not
+// weight -- a home cook's usual units are cups/tbsp, not grams.
+func TestGenerate_CrossTypeMergesViaDensity_DefaultsToVolume(t *testing.T) {
 	pool := testPool(t)
 	svc := NewService(pool)
 	userID := createTestUser(t, pool)
 	planID := createTestWeek(t, pool, userID)
 	cupID := ensureUnit(t, pool, "cup", "c", "volume", 236.588)
 	gramID := ensureUnit(t, pool, "gram", "g", "weight", 1)
+	ensureUnit(t, pool, "milliliter", "ml", "volume", 1)
 	ingredientID := createTestIngredient(t, pool, "flour-"+uuid.New().String())
 	setIngredientDensity(t, pool, ingredientID, 0.5072)
 
@@ -77,12 +81,13 @@ func TestGenerate_CrossTypeMergesViaDensity(t *testing.T) {
 	if len(list.Items) != 1 {
 		t.Fatalf("Items = %+v, want 1 merged line (density available)", list.Items)
 	}
-	if list.Items[0].Unit != "gram" {
-		t.Errorf("Unit = %q, want gram", list.Items[0].Unit)
+	if list.Items[0].Unit != "milliliter" {
+		t.Errorf("Unit = %q, want milliliter (the volume base unit; no preferred unit was set)", list.Items[0].Unit)
 	}
-	wantGrams := 100 + 2*236.588*0.5072
-	if diff := list.Items[0].Quantity - wantGrams; diff > 0.01 || diff < -0.01 {
-		t.Errorf("Quantity = %v, want ~%v", list.Items[0].Quantity, wantGrams)
+	totalGrams := 100 + 2*236.588*0.5072
+	wantML := totalGrams / 0.5072
+	if diff := list.Items[0].Quantity - wantML; diff > 0.01 || diff < -0.01 {
+		t.Errorf("Quantity = %v, want ~%v", list.Items[0].Quantity, wantML)
 	}
 }
 

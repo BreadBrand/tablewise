@@ -94,7 +94,16 @@ func TestAggregateLines_DifferentUnitsSameTypeConvertToBase(t *testing.T) {
 	}
 }
 
-func TestAggregateLines_CrossTypeMergesViaDensity(t *testing.T) {
+// TestAggregateLines_CrossTypeMergesViaDensity_DefaultsToVolume covers the
+// no-PreferredUnit case: most seeded ingredients (flour, sugar, butter, ...)
+// have a density but no preferred_unit_id (backend/cmd/seed/main.go never
+// sets one), so this is the default nearly every home-cook mixed-unit
+// ingredient hits. It must default to the *volume* base unit (a home cook's
+// usual units are cups/tbsp, not grams) unless the user has explicitly
+// picked a unit via unit-conflict resolution -- see
+// TestAggregateLines_CrossTypeMergeTargetsPreferredWeightUnit for the
+// explicit-grams case.
+func TestAggregateLines_CrossTypeMergesViaDensity_DefaultsToVolume(t *testing.T) {
 	density := densityOf(0.5072) // grams per ml, roughly all-purpose flour
 	lines := []rawLine{
 		line(flourID, "flour", 2, 1, cupID, "cup", "volume", 236.588, density),
@@ -106,12 +115,16 @@ func TestAggregateLines_CrossTypeMergesViaDensity(t *testing.T) {
 	if len(result) != 1 {
 		t.Fatalf("result = %+v, want 1 merged line (density available)", result)
 	}
-	if result[0].UnitID != gramID {
-		t.Errorf("merged unit = %v, want gram (weight is the density-merge target)", result[0].UnitID)
+	if result[0].UnitID != mlID {
+		t.Errorf("merged unit = %v, want the volume base unit (ml) -- no preferred unit was set, so it must not default to weight", result[0].UnitID)
 	}
-	wantGrams := 100 + 2*236.588*0.5072
-	if diff := result[0].Quantity - wantGrams; diff > 0.01 || diff < -0.01 {
-		t.Errorf("Quantity = %v, want ~%v", result[0].Quantity, wantGrams)
+	totalGrams := 100 + 2*236.588*0.5072
+	wantML := totalGrams / 0.5072
+	if diff := result[0].Quantity - wantML; diff > 0.01 || diff < -0.01 {
+		t.Errorf("Quantity = %v, want ~%v", result[0].Quantity, wantML)
+	}
+	if result[0].LineKey.UnitType != "volume" {
+		t.Errorf("LineKey.UnitType = %q, want volume", result[0].LineKey.UnitType)
 	}
 }
 

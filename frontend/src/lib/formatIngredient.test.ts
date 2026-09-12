@@ -21,4 +21,17 @@ describe('formatIngredientLine', () => {
     expect(formatIngredientLine(0.5, 'teaspoon', 'salt')).toBe('0.5 teaspoons salt')
     expect(formatIngredientLine(0, 'gram', 'sugar')).toBe('0 grams sugar')
   })
+
+  it('rounds float noise from grocery-list merge math to 2 decimal places', () => {
+    expect(formatIngredientLine(430.19399999999996, 'gram', 'baby spinach')).toBe('430.19 grams baby spinach')
+    expect(formatIngredientLine(335.443261184, 'gram', 'butter')).toBe('335.44 grams butter')
+  })
+
+  it('rounds float noise up to a whole number correctly', () => {
+    expect(formatIngredientLine(1.9999999999999998, 'cup', 'flour')).toBe('2 cups flour')
+  })
+
+  it('treats a quantity that rounds to 1 as singular', () => {
+    expect(formatIngredientLine(0.9999999999999998, 'cup', 'flour')).toBe('1 cup flour')
+  })
 })
