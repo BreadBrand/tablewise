@@ -1,0 +1,29 @@
+# Tablewise — Near-Term Feature Backlog
+
+Small, mostly-scoped feature requests raised during manual testing —
+distinct from `docs/roadmap.md`, which holds bigger post-MVP ideas that
+aren't scoped yet. Nothing here has an implementation plan yet; this is a
+holding place so requests don't get lost before they're picked up.
+
+- **Add-recipe button on the planner's recipe picker** — while planning
+  meals, let the user create a new recipe without leaving the planner
+  (currently requires navigating away to `/recipes/new`).
+- **Drag a recipe from one plan slot to another (desktop)** — e.g. move a
+  recipe already placed on Monday to Saturday by dragging it directly,
+  instead of deleting it from Monday and re-dragging it from the picker.
+  `PlanSlotCell.tsx` already has `onDragOver`/`onDrop` wired up for
+  dragging *from the recipe picker into* a slot — this would extend that
+  same drop target to also accept a drag originating from another slot.
+- **Move a recipe between plan slots on mobile** — same intent as the
+  desktop drag above, but touch-friendly (tap a placed recipe, then tap the
+  destination slot), since drag-and-drop doesn't translate well to mobile.
+- **Delete grocery list button** on the grocery list view.
+- **Reset plan button** on the planner.
+
+## Ingredient identity (spec already written, implementation on hold)
+
+- Separate recipe display text from grocery-matching name — see
+  `docs/superpowers/specs/2026-09-11-ingredient-raw-text.md`. Recipes should
+  show their own ingredient text as entered; only the grocery list should
+  use the parsed/canonical name. Holding on implementation until the parser
+  approach (rules-based / LLM / hybrid) is decided.

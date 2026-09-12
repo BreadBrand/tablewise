@@ -1,0 +1,98 @@
+# Tablewise — Tracked Bugs
+
+Confirmed bugs found during manual testing, with root cause and the agreed
+fix direction. Once fixed, move an entry's status to Fixed rather than
+deleting it, so there's a record of what broke and why.
+
+## Open
+
+_(none open)_
+
+## Fixed
+
+### BUG-1: Density-conflict unit inputs only accept exact singular unit names
+
+**Status:** fixed 2026-09-11
+**Found:** 2026-09-11, manual testing (density form)
+
+Resolving a unit conflict (`GET/POST /grocery-lists/:id/unit-conflicts`) asked
+for a reference unit and a preferred unit as free text. `resolveUnitByName`
+(`backend/internal/grocery/unit_conflict.go`) does an exact, case-insensitive
+match against `units.name`/`units.abbreviation` — which are seeded
+singular-only (`cup`, `tablespoon`, ...). Typing "cups" (or any
+plural/synonym) 400s with `unknown preferred unit "cups"`; only the exact
+seeded spelling worked, and the UI gave no hint what that spelling was.
+
+Confirmed directly: `preferredUnit: "cups"` → 400; `preferredUnit: "cup"` →
+204 and merges correctly. So the merge/conversion logic itself was fine —
+this was purely an input-validation/UX problem.
+
+**Fix:** added `GET /units` (`backend/internal/grocery/unit_conflict.go`'s
+`ListUnits`, wired in `router.go`), and replaced both free-text inputs
+(`referenceUnit`, `preferredUnit` in `GroceryListPage.tsx`'s density form)
+with `<select>` dropdowns populated from it — reference unit restricted to
+`volume` (matches `ResolveUnitConflict`'s validation), unit-to-keep to
+`volume`/`weight` (excludes `count`, same as the backend). Users now pick
+from what the backend accepts instead of guessing spelling.
+
+### BUG-2: Grocery-list checkboxes fail silently ("Could not update that item")
+
+**Status:** fixed 2026-09-11
+**Found:** 2026-09-11, manual testing (grocery list)
+
+Root cause: `withCORS` (`backend/internal/httpapi/cors.go`) set
+`Access-Control-Allow-Methods: "GET, POST, PUT, DELETE, OPTIONS"` — **PATCH
+was missing**. `SetGroceryItemChecked` is the only `PATCH` route in the API
+(`PATCH /api/v1/grocery-list-items/{id}`), so it was the only endpoint this
+broke. The browser's CORS preflight succeeded (OPTIONS returns 204), but
+since PATCH wasn't in the allowed list, the browser blocked the actual PATCH
+request from ever completing — `fetch()` rejected, React Query's `onError`
+fired "Could not update that item. Try again.", and nothing reached the
+server at all. This is why direct `curl`/API testing didn't reproduce it
+(curl doesn't enforce CORS) while the browser reliably failed every time,
+before and after approval alike — the bug had nothing to do with list status.
+
+Evidence: user's screenshot showed the request firing (payload `{isChecked:
+true}`) with no response ever coming back; DB confirmed the target item's
+`is_checked` stayed `false`, i.e. the request never reached the handler.
+
+**Fix:** added `PATCH` to `cors.go`'s `Access-Control-Allow-Methods` list,
+and extended `cors_test.go`'s preflight test to assert `PATCH` is present so
+this can't silently regress again. Verified post-fix: a real CORS preflight
+(`OPTIONS` with `Access-Control-Request-Method: PATCH`) now returns
+`Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS`.
+
+### BUG-3: Mixed volume/weight ingredients default to grams instead of the user's usual unit
+
+**Status:** fixed 2026-09-11
+**Found:** 2026-09-11, manual testing (grocery list)
+
+`backend/cmd/seed/main.go` inserts `ingredient_densities` rows with only
+`(ingredient_id, grams_per_milliliter)` — `preferred_unit_id` is left NULL
+for every pre-seeded common ingredient (flour, sugar, butter, milk, oil,
+...). In `aggregate.go`, when an ingredient has both a volume and a weight
+line and a known density but `preferredUnit` is nil, the code fell back to
+the weight base unit (grams). Since essentially every seeded ingredient has
+no `preferred_unit_id`, any plan mixing volume and weight usage of one
+collapsed to grams by default — confirmed in the reporter's own grocery list
+screenshot ("430.19399999999996 grams baby spinach", "335.44... grams
+butter") on ingredients never explicitly marked as grams.
+
+**Fix (Option B, as agreed):** flipped `aggregate.go`'s nil-`preferredUnit`
+fallback to target the **volume** base unit instead of weight, so mixed
+ingredients default to cups/tbsp/etc. unless a user has explicitly picked
+grams via unit-conflict resolution. Chosen over seeding `preferred_unit_id`
+per-ingredient (Option A) because it fixes the default for *any* ingredient
+gaining a density later, not just the currently-seeded set. Covered by
+`TestAggregateLines_CrossTypeMergesViaDensity_DefaultsToVolume` and
+`TestGenerate_CrossTypeMergesViaDensity_DefaultsToVolume`; the two existing
+tests that explicitly set a preferred unit (weight and volume) were
+untouched — the fix only changes the no-preference case.
+
+**Related fix, same screenshot:** merged quantities were rendering with
+excessive floating-point noise ("430.19399999999996 grams",
+"1.9999999999999998 cup"). `formatIngredientLine`
+(`frontend/src/lib/formatIngredient.ts`) now rounds to 2 decimal places for
+display (the underlying stored/summed value is untouched) — also fixed the
+singular/plural check to use the rounded value, so e.g. `0.9999999999999998`
+now correctly reads "1 cup" rather than "1 cups".
