@@ -25,23 +25,38 @@ unit field is free text with only a placeholder hint ("e.g. cup, tbsp,
 g"), same as BUG-1's now-fixed density inputs, and hits this for any real
 cooking term that was never anticipated.
 
-**Fix:** seeded `slice` as a new count-type unit
+**Fix, part 1 (immediate unblock):** seeded `slice` as a new count-type unit
 (`backend/migrations/000021_add_slice_unit.{up,down}.sql`, conversion_to_base
 1, same as `piece`). Unlike `piece`, `formatIngredientLine` doesn't special-
 case `slice` away, so it pluralizes normally ("2 slices bread").
 
-**Not fixed here, flagged for a decision (see `docs/backlog.md`):** this
-narrowly unblocks "slice" — the same error will recur for the next
-uncommon term (clove, can, stick, sprig, ...). Two different underlying
-questions worth deciding rather than continuing to whack-a-mole new
-migrations: (1) should an unrecognized unit on `IngredientRow` auto-create
-a new count-type unit the way an unrecognized *ingredient* name already
-does, instead of hard-erroring? (2) `aggregate.go`'s same-unit-type
-collapsing doesn't distinguish between different count units — if the same
-ingredient were entered as both "slice" and "piece" across recipes, they'd
-incorrectly sum together 1:1 as if interchangeable. This didn't matter
-while "piece" was the only count unit; adding "slice" is the first time
-two non-interchangeable count units coexist.
+**Fix, part 2 (the actual decision, Option A chosen):** cooking vocabulary
+is open-ended, so seeding one term at a time doesn't scale. `resolveUnit`
+(`backend/internal/recipes/service.go`) now auto-creates an unrecognized
+unit as a new count-type unit (conversion_to_base 1) instead of erroring —
+the same reasoning `resolveIngredient` already applies to an unrecognized
+*ingredient* name. Considered and rejected: converting `IngredientRow`'s
+unit field to a closed dropdown (right fit for BUG-1's density-resolution
+case, where the choice really is closed, but wrong for recipe entry, where
+forcing a fixed list would fight users over words they use naturally).
+
+**Fix, part 3 (the gap part 2 opened up):** auto-creating units makes it
+far more likely two different count units coexist for one ingredient (e.g.
+"slice" and "piece" of bread) — `aggregate.go`'s same-unit-type collapsing
+previously didn't distinguish between them and would have summed them 1:1
+as if interchangeable, and `lineKey` (their persisted-row identity) wasn't
+unique enough to keep two such lines from colliding onto the same
+`grocery_list_items` row across a regenerate. `lineKey` gained a `UnitID`
+field (populated only for `count`, since volume/weight deliberately keep
+`(IngredientID, UnitType)` alone as their identity — it must stay stable
+across a preferred-unit change so a checked-off row gets revised in place
+rather than deleted and recreated); count buckets are no longer collapsed
+across different units at all. Regression-tested at both the unit level
+(`TestAggregateLines_DifferentCountUnitsStaySeparate`) and the full
+`Generate`/regenerate path
+(`TestGenerate_DifferentCountUnitsPersistAsSeparateItemsAcrossRegenerate`,
+which checks an item off, regenerates, and confirms it's still the same
+checked row afterward); confirmed both fail against the pre-fix code.
 
 ### BUG-4: Planner grid's "+ Add" buttons showed through the "New recipe" modal
 

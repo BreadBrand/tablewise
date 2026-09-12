@@ -46,9 +46,20 @@ type mergedLine struct {
 // lineKey identifies one persistent grocery-list line across regenerations:
 // an ingredient normally has one line, but FR20 (incompatible units, no
 // density) can split it into up to one line per unit_type.
+//
+// UnitID only matters for unit_type "count" -- left as the zero value for
+// volume/weight, where (IngredientID, UnitType) alone is deliberately the
+// whole identity, so it stays stable across a preferred-unit change (e.g.
+// grams -> cups) and an existing checked-off row gets revised in place
+// rather than deleted and recreated. Count units are never converted into
+// each other (see aggregateLines), so there can be more than one
+// simultaneous count line per ingredient -- e.g. bread as both "slice" and
+// "piece" -- and UnitID is what keeps those from colliding into the same
+// identity and corrupting each other's row.
 type lineKey struct {
 	IngredientID uuid.UUID
 	UnitType     string
+	UnitID       uuid.UUID
 }
 
 type unitRef struct {
@@ -65,12 +76,16 @@ type bucket struct {
 
 // aggregateLines applies FR19/FR20: sum exact ingredient+unit matches
 // directly (preserving the original unit for a clean display, e.g. "3
-// cup"); when the same ingredient appears in different units of the same
-// unit_type, convert to that type's base unit and sum; when it appears in
-// both a volume and a weight unit, merge into grams via the ingredient's
-// density if known, otherwise emit them as separate lines per FR20. Count
-// units never participate in cross-type merging (there's no density path
-// for "piece").
+// cup"); when the same ingredient appears in different volume or different
+// weight units, convert to that type's base unit and sum, since those
+// really are the same physical quantity under a real conversion ratio;
+// when it appears in both a volume and a weight unit, merge into grams via
+// the ingredient's density if known, otherwise emit them as separate lines
+// per FR20. Count units never participate in cross-type merging (there's
+// no density path for "piece"), and -- unlike volume/weight -- different
+// count units are never merged into each other either: two count units
+// (e.g. "slice" and "piece") share a unit_type by coincidence, not because
+// they're interconvertible, so each stays its own separate line.
 func aggregateLines(lines []rawLine, baseUnits map[string]unitRef) []mergedLine {
 	type ingredientState struct {
 		name          string
@@ -124,10 +139,21 @@ func aggregateLines(lines []rawLine, baseUnits map[string]unitRef) []mergedLine 
 		}
 
 		// Collapse multiple buckets of the same unit_type into one, in the
-		// type's base unit. A type with exactly one bucket is left as-is
-		// so an already-homogeneous ingredient keeps its original unit.
+		// type's base unit -- legitimate for volume/weight, where every unit
+		// of that type really does measure the same physical quantity and
+		// conversion_to_base is a real ratio between them. Not done for
+		// count: two different count units (e.g. "slice" and "piece") only
+		// share unit_type by coincidence, not because they're
+		// interconvertible -- each stays its own separate line below
+		// instead of being forced through an arbitrary shared "base" count
+		// unit. A type with exactly one bucket is left as-is either way, so
+		// an already-homogeneous ingredient keeps its original unit.
 		collapsed := map[string]*bucket{}
+		countBuckets := byType["count"]
 		for t, buckets := range byType {
+			if t == "count" {
+				continue
+			}
 			if len(buckets) == 1 {
 				collapsed[t] = buckets[0]
 				continue
@@ -142,7 +168,6 @@ func aggregateLines(lines []rawLine, baseUnits map[string]unitRef) []mergedLine 
 
 		volume, hasVolume := collapsed["volume"]
 		weight, hasWeight := collapsed["weight"]
-		count, hasCount := collapsed["count"]
 
 		if hasVolume && hasWeight && st.density != nil {
 			// volume/weight buckets may still be in their original display
@@ -198,11 +223,13 @@ func aggregateLines(lines []rawLine, baseUnits map[string]unitRef) []mergedLine 
 				})
 			}
 		}
-		if hasCount {
+		// Each distinct count unit is its own line -- see the collapsing
+		// comment above for why count buckets are never merged together.
+		for _, b := range countBuckets {
 			result = append(result, mergedLine{
 				IngredientID: ingredientID, IngredientName: st.name,
-				Quantity: count.qty, UnitID: count.unitID, UnitName: count.unitName,
-				LineKey: lineKey{IngredientID: ingredientID, UnitType: "count"},
+				Quantity: b.qty, UnitID: b.unitID, UnitName: b.unitName,
+				LineKey: lineKey{IngredientID: ingredientID, UnitType: "count", UnitID: b.unitID},
 			})
 		}
 	}

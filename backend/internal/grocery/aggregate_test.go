@@ -17,6 +17,7 @@ var (
 	gramID  = uuid.New()
 	mlID    = uuid.New()
 	pieceID = uuid.New()
+	sliceID = uuid.New()
 )
 
 func baseUnits() map[string]unitRef {
@@ -212,6 +213,53 @@ func TestAggregateLines_CountNeverMergesAcrossTypes(t *testing.T) {
 
 	if len(result) != 2 {
 		t.Fatalf("result = %+v, want 2 lines (count never merges, even with density set)", result)
+	}
+}
+
+// Two different count units for the same ingredient (e.g. "slice" and
+// "piece" of bread) aren't interconvertible just because they share
+// unit_type "count" -- each must stay its own separate line rather than
+// being summed together as if 1 slice == 1 piece (BUG-5 follow-up,
+// docs/bugs.md).
+func TestAggregateLines_DifferentCountUnitsStaySeparate(t *testing.T) {
+	lines := []rawLine{
+		line(eggID, "bread", 2, 1, sliceID, "slice", "count", 1, nil),
+		line(eggID, "bread", 1, 1, pieceID, "piece", "count", 1, nil),
+	}
+
+	result := aggregateLines(lines, baseUnits())
+
+	if len(result) != 2 {
+		t.Fatalf("result = %+v, want 2 separate lines (different count units, not interconvertible)", result)
+	}
+	byUnit := map[uuid.UUID]mergedLine{}
+	for _, r := range result {
+		byUnit[r.UnitID] = r
+	}
+	if byUnit[sliceID].Quantity != 2 {
+		t.Errorf("slice line = %+v, want quantity 2, untouched", byUnit[sliceID])
+	}
+	if byUnit[pieceID].Quantity != 1 {
+		t.Errorf("piece line = %+v, want quantity 1, untouched", byUnit[pieceID])
+	}
+	if byUnit[sliceID].LineKey == byUnit[pieceID].LineKey {
+		t.Errorf("slice and piece lines share a LineKey (%+v) -- they'd collide in applyDiff", byUnit[sliceID].LineKey)
+	}
+}
+
+// Same count unit, multiple lines: this one still legitimately sums (2
+// existing test above covers "different" -- this covers "same" stays
+// summed exactly as before the count-unit-separation fix).
+func TestAggregateLines_SameCountUnitStillSums(t *testing.T) {
+	lines := []rawLine{
+		line(eggID, "eggs", 2, 1, pieceID, "piece", "count", 1, nil),
+		line(eggID, "eggs", 3, 1, pieceID, "piece", "count", 1, nil),
+	}
+
+	result := aggregateLines(lines, baseUnits())
+
+	if len(result) != 1 || result[0].Quantity != 5 || result[0].UnitID != pieceID {
+		t.Errorf("result = %+v, want 1 line, quantity 5, unit piece", result)
 	}
 }
 

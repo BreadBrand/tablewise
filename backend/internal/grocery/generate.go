@@ -145,6 +145,13 @@ func applyDiff(ctx context.Context, tx queryer, listID uuid.UUID, needed []merge
 			rows.Close()
 			return err
 		}
+		// UnitID only participates in the key for count-type rows -- see
+		// lineKey's doc comment. A row's own current unit_id is exactly
+		// the value a matching "needed" line's LineKey would carry, since
+		// aggregateLines never converts one count unit into another.
+		if key.UnitType == "count" {
+			key.UnitID = row.unitID
+		}
 		existing[key] = row
 	}
 	if err := rows.Err(); err != nil {

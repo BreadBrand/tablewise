@@ -116,6 +116,62 @@ func TestGenerate_NoDensityKeepsSeparateLines(t *testing.T) {
 	}
 }
 
+// Integration coverage for the count-unit-separation fix (BUG-5 follow-up,
+// docs/bugs.md): the unit-level fix is in aggregate_test.go, but the actual
+// risk was applyDiff colliding two different count-unit lines onto the
+// same persisted row across a regenerate -- this exercises that full path.
+func TestGenerate_DifferentCountUnitsPersistAsSeparateItemsAcrossRegenerate(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	planID := createTestWeek(t, pool, userID)
+	sliceID := ensureUnit(t, pool, "slice", "slice", "count", 1)
+	pieceID := ensureUnit(t, pool, "piece", "piece", "count", 1)
+	ingredientID := createTestIngredient(t, pool, "bread-"+uuid.New().String())
+
+	recipeA := createTestRecipeWithIngredient(t, pool, userID, ingredientID, sliceID, 2)
+	recipeB := createTestRecipeWithIngredient(t, pool, userID, ingredientID, pieceID, 1)
+	addPlanSlot(t, pool, planID, recipeA, 0, "breakfast", 1)
+	addPlanSlot(t, pool, planID, recipeB, 1, "lunch", 1)
+
+	list, err := svc.Generate(context.Background(), userID, planID)
+	if err != nil {
+		t.Fatalf("Generate returned error: %v", err)
+	}
+	if len(list.Items) != 2 {
+		t.Fatalf("Items = %+v, want 2 separate lines (slice and piece aren't interconvertible)", list.Items)
+	}
+
+	// Check one of them off, then regenerate -- the pre-fix bug collapsed
+	// both lines under one lineKey, so a regenerate could silently
+	// overwrite the checked-off row's quantity/unit with the other line's.
+	checked, err := svc.SetItemChecked(context.Background(), userID, list.Items[0].ID, true)
+	if err != nil {
+		t.Fatalf("SetItemChecked returned error: %v", err)
+	}
+
+	regenerated, err := svc.Generate(context.Background(), userID, planID)
+	if err != nil {
+		t.Fatalf("Generate (regenerate) returned error: %v", err)
+	}
+	if len(regenerated.Items) != 2 {
+		t.Fatalf("Items after regenerate = %+v, want still 2 separate lines", regenerated.Items)
+	}
+
+	var stillChecked *Item
+	for i := range regenerated.Items {
+		if regenerated.Items[i].ID == checked.ID {
+			stillChecked = &regenerated.Items[i]
+		}
+	}
+	if stillChecked == nil {
+		t.Fatalf("checked-off item %v no longer present after regenerate: %+v", checked.ID, regenerated.Items)
+	}
+	if !stillChecked.IsChecked || stillChecked.Quantity != checked.Quantity || stillChecked.Unit != checked.Unit {
+		t.Errorf("checked-off item after regenerate = %+v, want unchanged from %+v", stillChecked, checked)
+	}
+}
+
 func TestGenerate_ForbiddenForNonOwner(t *testing.T) {
 	pool := testPool(t)
 	svc := NewService(pool)
