@@ -18,6 +18,7 @@ vi.mock('../lib/api', async () => {
     resolveAmbiguity: vi.fn(),
     listUnitConflicts: vi.fn(),
     resolveUnitConflict: vi.fn(),
+    listUnits: vi.fn(),
     approveGroceryList: vi.fn(),
     setGroceryItemChecked: vi.fn(),
     addManualGroceryItem: vi.fn(),
@@ -31,6 +32,7 @@ const mockedListAmbiguities = vi.mocked(api.listAmbiguities)
 const mockedResolve = vi.mocked(api.resolveAmbiguity)
 const mockedListUnitConflicts = vi.mocked(api.listUnitConflicts)
 const mockedResolveUnitConflict = vi.mocked(api.resolveUnitConflict)
+const mockedListUnits = vi.mocked(api.listUnits)
 const mockedApprove = vi.mocked(api.approveGroceryList)
 const mockedSetChecked = vi.mocked(api.setGroceryItemChecked)
 const mockedRemove = vi.mocked(api.removeGroceryItem)
@@ -70,6 +72,11 @@ describe('GroceryListPage', () => {
     mockedResolve.mockReset().mockResolvedValue(undefined)
     mockedListUnitConflicts.mockReset().mockResolvedValue([])
     mockedResolveUnitConflict.mockReset().mockResolvedValue(undefined)
+    mockedListUnits.mockReset().mockResolvedValue([
+      { id: 'u-cup', name: 'cup', abbreviation: 'c', unitType: 'volume' },
+      { id: 'u-tbsp', name: 'tablespoon', abbreviation: 'tbsp', unitType: 'volume' },
+      { id: 'u-gram', name: 'gram', abbreviation: 'g', unitType: 'weight' },
+    ])
     mockedApprove.mockReset()
     mockedSetChecked.mockReset()
     mockedRemove.mockReset().mockResolvedValue(undefined)
@@ -213,13 +220,34 @@ describe('GroceryListPage', () => {
     renderAt('p1')
 
     await screen.findByText('milk')
-    await user.clear(screen.getByLabelText('Reference unit for milk'))
-    await user.type(screen.getByLabelText('Reference unit for milk'), 'cup')
+    await user.selectOptions(screen.getByLabelText('Reference unit for milk'), 'cup')
     await user.type(screen.getByLabelText('Weight in grams for milk'), '240')
-    await user.type(screen.getByLabelText('Unit to keep for milk'), 'gram')
+    await user.selectOptions(screen.getByLabelText('Unit to keep for milk'), 'gram')
     await user.click(screen.getByText('Save'))
 
     expect(mockedResolveUnitConflict).toHaveBeenCalledWith('l1', 'milk1', 'cup', 240, 'gram')
+  })
+
+  it('offers only volume units for the reference unit, and volume+weight (not count) for the unit to keep', async () => {
+    mockedGet.mockResolvedValue(list())
+    const conflict: UnitConflict = { ingredientId: 'milk1', ingredientName: 'milk' }
+    mockedListUnitConflicts.mockResolvedValueOnce([conflict]).mockResolvedValue([])
+    mockedListUnits.mockResolvedValue([
+      { id: 'u-cup', name: 'cup', abbreviation: 'c', unitType: 'volume' },
+      { id: 'u-gram', name: 'gram', abbreviation: 'g', unitType: 'weight' },
+      { id: 'u-piece', name: 'piece', abbreviation: 'piece', unitType: 'count' },
+    ])
+    renderAt('p1')
+
+    await screen.findByText('milk')
+
+    const referenceSelect = screen.getByLabelText('Reference unit for milk') as HTMLSelectElement
+    const referenceOptionLabels = Array.from(referenceSelect.options).map((o) => o.value)
+    expect(referenceOptionLabels).toEqual(['cup'])
+
+    const preferredSelect = screen.getByLabelText('Unit to keep for milk') as HTMLSelectElement
+    const preferredOptionLabels = Array.from(preferredSelect.options).map((o) => o.value)
+    expect(preferredOptionLabels).toEqual(['', 'cup', 'gram'])
   })
 
   it('shows the total conflict count next to the unresolved status', async () => {

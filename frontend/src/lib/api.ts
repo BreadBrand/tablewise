@@ -265,6 +265,21 @@ export function resolveAmbiguity(
   })
 }
 
+export interface Unit {
+  id: string
+  name: string
+  abbreviation: string
+  unitType: 'volume' | 'weight' | 'count'
+}
+
+// Backs the density-resolution and manual-item unit pickers, so users choose
+// from what the backend actually accepts instead of guessing free-text
+// spelling (e.g. "cups" 400s -- only the exact seeded singular name/
+// abbreviation matches, see resolveUnitByName on the backend).
+export function listUnits() {
+  return request<Unit[]>('/units')
+}
+
 export interface UnitConflict {
   ingredientId: string
   ingredientName: string

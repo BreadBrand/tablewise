@@ -63,6 +63,13 @@ export function GroceryListPage() {
     queryFn: () => api.listUnitConflicts(list!.id),
     enabled: Boolean(list?.id),
   })
+  const { data: units = [] } = useQuery({ queryKey: ['units'], queryFn: api.listUnits })
+  // resolveUnitConflict requires a volume reference unit ("1 [cup] weighs
+  // ... grams") but the unit to keep can be either type (BUG-1, docs/bugs.md
+  // -- these dropdowns replace what used to be free text the backend would
+  // 400 on for anything but an exact seeded singular spelling).
+  const referenceUnitOptions = units.filter((u) => u.unitType === 'volume')
+  const preferredUnitOptions = units.filter((u) => u.unitType === 'volume' || u.unitType === 'weight')
 
   function invalidateList() {
     queryClient.invalidateQueries({ queryKey: ['groceryList', planId] })
@@ -277,12 +284,18 @@ export function GroceryListPage() {
                 <strong>{conflict.ingredientName}</strong>
                 <div className={styles.densityForm}>
                   <span>1</span>
-                  <input
+                  <select
                     aria-label={`Reference unit for ${conflict.ingredientName}`}
                     value={form.referenceUnit}
                     onChange={(e) => updateDensityForm(conflict.ingredientId, { referenceUnit: e.target.value })}
                     className={styles.unitInput}
-                  />
+                  >
+                    {referenceUnitOptions.map((u) => (
+                      <option key={u.id} value={u.name}>
+                        {u.name}
+                      </option>
+                    ))}
+                  </select>
                   <span>weighs</span>
                   <input
                     aria-label={`Weight in grams for ${conflict.ingredientName}`}
@@ -294,12 +307,19 @@ export function GroceryListPage() {
                     className={styles.gramsInput}
                   />
                   <span>grams. Keep it in:</span>
-                  <input
+                  <select
                     aria-label={`Unit to keep for ${conflict.ingredientName}`}
                     value={form.preferredUnit}
                     onChange={(e) => updateDensityForm(conflict.ingredientId, { preferredUnit: e.target.value })}
                     className={styles.unitInput}
-                  />
+                  >
+                    <option value="">Select a unit&hellip;</option>
+                    {preferredUnitOptions.map((u) => (
+                      <option key={u.id} value={u.name}>
+                        {u.name}
+                      </option>
+                    ))}
+                  </select>
                   <button type="button" onClick={() => handleResolveUnitConflict(conflict)}>
                     Save
                   </button>

@@ -65,6 +65,39 @@ func (s *Service) ListUnitConflicts(ctx context.Context, userID, listID uuid.UUI
 	return conflicts, nil
 }
 
+// UnitOption is one row of the units table, exposed via ListUnits so
+// frontend forms (density resolution, manual items) can offer a dropdown of
+// what the backend actually accepts instead of free text -- resolveUnitByName
+// below only matches an exact seeded name/abbreviation, so "cups" or "tbsp."
+// 400s with no indication of the expected spelling.
+type UnitOption struct {
+	ID           uuid.UUID
+	Name         string
+	Abbreviation string
+	UnitType     string // "volume" | "weight" | "count"
+}
+
+// ListUnits returns every unit the backend knows about, for populating a
+// unit-picker dropdown. Not user-scoped -- units are shared seed data, same
+// as ingredients.
+func (s *Service) ListUnits(ctx context.Context) ([]UnitOption, error) {
+	rows, err := s.pool.Query(ctx, `SELECT id, name, abbreviation, unit_type FROM units ORDER BY unit_type, name`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	units := []UnitOption{}
+	for rows.Next() {
+		var u UnitOption
+		if err := rows.Scan(&u.ID, &u.Name, &u.Abbreviation, &u.UnitType); err != nil {
+			return nil, err
+		}
+		units = append(units, u)
+	}
+	return units, rows.Err()
+}
+
 // resolveUnitByName looks up a unit the same way AddManualItem does (FR22):
 // by name or abbreviation, case-insensitive. Kept free-text (no GET /units
 // listing endpoint exists) so the density-entry form matches the manual-

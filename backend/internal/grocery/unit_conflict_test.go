@@ -192,3 +192,41 @@ func TestResolveUnitConflict_RejectsNonVolumeReferenceUnit(t *testing.T) {
 		t.Fatalf("err = %v, want ErrValidation (referenceUnitId must be volume)", err)
 	}
 }
+
+// ListUnits backs the unit-picker dropdowns (density-resolution form,
+// manual-item form) so users choose from what the backend actually accepts
+// instead of guessing free-text spelling (BUG-1, docs/bugs.md) -- e.g.
+// "cups" 400s today because resolveUnitByName only matches the exact seeded
+// singular name/abbreviation.
+func TestListUnits_ReturnsSeededUnits(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	cupID := ensureUnit(t, pool, "cup", "c", "volume", 236.588)
+	gramID := ensureUnit(t, pool, "gram", "g", "weight", 1)
+
+	units, err := svc.ListUnits(context.Background())
+	if err != nil {
+		t.Fatalf("ListUnits returned error: %v", err)
+	}
+
+	byID := map[uuid.UUID]UnitOption{}
+	for _, u := range units {
+		byID[u.ID] = u
+	}
+
+	cup, ok := byID[cupID]
+	if !ok {
+		t.Fatalf("units = %+v, want to include cup", units)
+	}
+	if cup.Name != "cup" || cup.Abbreviation != "c" || cup.UnitType != "volume" {
+		t.Errorf("cup = %+v, want name=cup abbreviation=c unitType=volume", cup)
+	}
+
+	gram, ok := byID[gramID]
+	if !ok {
+		t.Fatalf("units = %+v, want to include gram", units)
+	}
+	if gram.Name != "gram" || gram.UnitType != "weight" {
+		t.Errorf("gram = %+v, want name=gram unitType=weight", gram)
+	}
+}

@@ -299,6 +299,27 @@ func (h *Handler) SetItemChecked(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, toItemResponse(item))
 }
 
+type unitResponse struct {
+	ID           string `json:"id"`
+	Name         string `json:"name"`
+	Abbreviation string `json:"abbreviation"`
+	UnitType     string `json:"unitType"`
+}
+
+func (h *Handler) ListUnits(w http.ResponseWriter, r *http.Request) {
+	units, err := h.svc.ListUnits(r.Context())
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+
+	res := make([]unitResponse, len(units))
+	for i, u := range units {
+		res[i] = unitResponse{ID: u.ID.String(), Name: u.Name, Abbreviation: u.Abbreviation, UnitType: u.UnitType}
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
 type addItemRequest struct {
 	CustomName string  `json:"customName"`
 	Quantity   float64 `json:"quantity"`
