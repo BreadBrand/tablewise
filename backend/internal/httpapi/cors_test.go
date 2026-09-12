@@ -3,6 +3,7 @@ package httpapi
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -28,8 +29,14 @@ func TestWithCORS_PreflightRequestGetsAllowHeaders(t *testing.T) {
 	if got := rec.Header().Get("Access-Control-Allow-Credentials"); got != "true" {
 		t.Errorf("Access-Control-Allow-Credentials = %q, want true", got)
 	}
-	if rec.Header().Get("Access-Control-Allow-Methods") == "" {
+	if got := rec.Header().Get("Access-Control-Allow-Methods"); got == "" {
 		t.Error("Access-Control-Allow-Methods is empty")
+	} else if !strings.Contains(got, "PATCH") {
+		// PATCH is grocery-list-items' checkbox-toggle route
+		// (SetItemChecked) -- omitting it here silently breaks that
+		// endpoint in every browser, since curl/server-to-server callers
+		// don't enforce CORS and won't catch the regression.
+		t.Errorf("Access-Control-Allow-Methods = %q, want it to include PATCH", got)
 	}
 	if rec.Header().Get("Access-Control-Allow-Headers") == "" {
 		t.Error("Access-Control-Allow-Headers is empty")
