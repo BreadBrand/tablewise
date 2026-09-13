@@ -224,6 +224,35 @@ describe('GroceryListPage', () => {
     expect(mockedAddManual).toHaveBeenCalledWith('l1', 'Napkins', 1, '')
   })
 
+  it('offers the DB-backed unit list for the manual-add item, not free text', async () => {
+    mockedGet.mockResolvedValue(list())
+    mockedAddManual.mockResolvedValue({
+      id: 'm2',
+      ingredientId: null,
+      ingredientName: 'Napkins',
+      quantity: 1,
+      unit: 'tablespoon',
+      isChecked: false,
+      isManual: true,
+      quantityUpdatedSinceChecked: false,
+    })
+    const user = userEvent.setup()
+    renderAt('p1')
+
+    await screen.findByText('2 cups flour')
+    const unitSelect = screen.getByLabelText('Unit (optional)')
+    expect(unitSelect.tagName).toBe('SELECT')
+    expect(screen.getByRole('option', { name: 'cup' })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'tablespoon' })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'gram' })).toBeInTheDocument()
+
+    await user.type(screen.getByPlaceholderText('Add an item…'), 'Napkins')
+    await user.selectOptions(unitSelect, 'tablespoon')
+    await user.click(screen.getByText('Add'))
+
+    expect(mockedAddManual).toHaveBeenCalledWith('l1', 'Napkins', 1, 'tablespoon')
+  })
+
   it('shows an error and keeps the form input if adding a manual item fails', async () => {
     mockedGet.mockResolvedValue(list())
     mockedAddManual.mockRejectedValue(new Error('network error'))

@@ -399,12 +399,19 @@ export function GroceryListPage() {
           onChange={(e) => setManualQuantity(parseFloat(e.target.value) || 0)}
           className={styles.qtyInput}
         />
-        <input
-          placeholder="unit (optional)"
+        <select
+          aria-label="Unit (optional)"
           value={manualUnit}
           onChange={(e) => setManualUnit(e.target.value)}
           className={styles.unitOptionalInput}
-        />
+        >
+          <option value="">No unit</option>
+          {units.map((u) => (
+            <option key={u.id} value={u.name}>
+              {u.name}
+            </option>
+          ))}
+        </select>
         <button type="submit">Add</button>
       </form>
     </div>
