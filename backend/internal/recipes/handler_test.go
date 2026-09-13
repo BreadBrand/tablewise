@@ -317,3 +317,115 @@ func TestDeleteHandler_NonOwnerReturns403(t *testing.T) {
 		t.Fatalf("status = %d, want 403; body = %s", rec.Code, rec.Body.String())
 	}
 }
+
+// newTestImportHandler builds a Handler whose importer allows loopback
+// targets, so tests can point it at an httptest.Server. Production wiring
+// (NewHandler) always uses the real, SSRF-guarded importer -- never this.
+func newTestImportHandler(t *testing.T) (*Handler, uuid.UUID) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	ensureUnit(t, pool, "cup", "c", "volume", 236.588)
+	return &Handler{svc: svc, imp: newImporterForTest()}, userID
+}
+
+func TestImportHandler_ValidRecipeReturns201(t *testing.T) {
+	handler, userID := newTestImportHandler(t)
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`<html><head><script type="application/ld+json">
+		{"@type": "Recipe", "name": "Imported Waffles", "recipeYield": "3",
+		 "recipeIngredient": ["2 cups flour"], "recipeInstructions": ["Mix.", "Cook."]}
+		</script></head></html>`))
+	}))
+	defer server.Close()
+
+	body, _ := json.Marshal(map[string]interface{}{"url": server.URL})
+	req := withUser(httptest.NewRequest(http.MethodPost, "/api/v1/recipes/import", bytes.NewReader(body)), userID)
+	rec := httptest.NewRecorder()
+
+	handler.Import(rec, req)
+
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("status = %d, want 201; body = %s", rec.Code, rec.Body.String())
+	}
+	var resp recipeResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decoding response: %v", err)
+	}
+	cleanupRecipe(t, testPool(t), uuid.MustParse(resp.ID))
+
+	if resp.Title != "Imported Waffles" {
+		t.Errorf("Title = %q, want %q", resp.Title, "Imported Waffles")
+	}
+	if resp.SourceType != "imported" {
+		t.Errorf("SourceType = %q, want %q", resp.SourceType, "imported")
+	}
+	if resp.SourceURL == nil || *resp.SourceURL != server.URL {
+		t.Errorf("SourceURL = %v, want %q", resp.SourceURL, server.URL)
+	}
+}
+
+func TestImportHandler_NoRecipeFoundReturns422(t *testing.T) {
+	handler, userID := newTestImportHandler(t)
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`<html><body>no recipe here</body></html>`))
+	}))
+	defer server.Close()
+
+	body, _ := json.Marshal(map[string]interface{}{"url": server.URL})
+	req := withUser(httptest.NewRequest(http.MethodPost, "/api/v1/recipes/import", bytes.NewReader(body)), userID)
+	rec := httptest.NewRecorder()
+
+	handler.Import(rec, req)
+
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("status = %d, want 422; body = %s", rec.Code, rec.Body.String())
+	}
+
+	var resp errorResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decoding response: %v", err)
+	}
+	if resp.Error.Message == "" {
+		t.Error("expected a non-empty error message")
+	}
+}
+
+func TestImportHandler_FetchFailureReturns422WithGenericMessage(t *testing.T) {
+	handler, userID := newTestImportHandler(t)
+
+	// A production (non-test) handler always blocks loopback -- this
+	// exercises that same fetch-failure path via a bad port on a real host
+	// instead, so the test doesn't depend on the loopback override.
+	body, _ := json.Marshal(map[string]interface{}{"url": "http://127.0.0.1:1"})
+	req := withUser(httptest.NewRequest(http.MethodPost, "/api/v1/recipes/import", bytes.NewReader(body)), userID)
+	rec := httptest.NewRecorder()
+
+	handler.Import(rec, req)
+
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("status = %d, want 422; body = %s", rec.Code, rec.Body.String())
+	}
+	var resp errorResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decoding response: %v", err)
+	}
+	if resp.Error.Message != fetchFailedMessage {
+		t.Errorf("Error.Message = %q, want %q", resp.Error.Message, fetchFailedMessage)
+	}
+}
+
+func TestImportHandler_InvalidBodyReturns400(t *testing.T) {
+	handler, userID := newTestImportHandler(t)
+
+	req := withUser(httptest.NewRequest(http.MethodPost, "/api/v1/recipes/import", bytes.NewReader([]byte("not json"))), userID)
+	rec := httptest.NewRecorder()
+
+	handler.Import(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400; body = %s", rec.Code, rec.Body.String())
+	}
+}

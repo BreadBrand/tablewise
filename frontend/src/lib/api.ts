@@ -156,6 +156,17 @@ export function deleteRecipe(id: string) {
   return request<void>(`/recipes/${id}`, { method: 'DELETE' })
 }
 
+// FR9/FR10: the backend fetches url itself, extracts a schema.org Recipe
+// from its JSON-LD if present, and creates it directly (201) -- there's no
+// separate "review before saving" step; the returned recipe is already
+// persisted and, like any owned recipe, can be fixed up via the normal edit
+// flow (FR8) afterward. A 422 ApiError's message is one of two fixed
+// strings the backend chooses (couldn't fetch the page vs. no recipe found
+// on it) -- safe to show to the user as-is.
+export function importRecipeFromURL(url: string) {
+  return request<Recipe>('/recipes/import', { method: 'POST', body: JSON.stringify({ url }) })
+}
+
 export interface IngredientMatch {
   id: string
   name: string

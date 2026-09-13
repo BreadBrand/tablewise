@@ -130,7 +130,16 @@ func validateRecipeInput(title string, instructions []string, servings int, meal
 }
 
 func (s *Service) Create(ctx context.Context, ownerUserID uuid.UUID, input CreateInput) (Recipe, error) {
-	return s.create(ctx, &ownerUserID, "manual", input)
+	return s.create(ctx, &ownerUserID, "manual", nil, input)
+}
+
+// CreateImported creates a recipe from a successfully parsed URL import
+// (FR9). It's owned by ownerUserID like a manually-created recipe -- so
+// FR8's existing edit/delete flow is how the user fixes any parsing
+// quirks -- but tagged source_type 'imported' with sourceURL recorded, so
+// the recipe detail view can show where it came from.
+func (s *Service) CreateImported(ctx context.Context, ownerUserID uuid.UUID, sourceURL string, input CreateInput) (Recipe, error) {
+	return s.create(ctx, &ownerUserID, "imported", &sourceURL, input)
 }
 
 // CreateStarter creates an ownerless, shared recipe (owner_user_id NULL,
@@ -138,10 +147,10 @@ func (s *Service) Create(ctx context.Context, ownerUserID uuid.UUID, input Creat
 // starter recipe set (FR6), never reachable through the authenticated
 // recipe-creation endpoints.
 func (s *Service) CreateStarter(ctx context.Context, input CreateInput) (Recipe, error) {
-	return s.create(ctx, nil, "starter", input)
+	return s.create(ctx, nil, "starter", nil, input)
 }
 
-func (s *Service) create(ctx context.Context, ownerUserID *uuid.UUID, sourceType string, input CreateInput) (Recipe, error) {
+func (s *Service) create(ctx context.Context, ownerUserID *uuid.UUID, sourceType string, sourceURL *string, input CreateInput) (Recipe, error) {
 	if err := validateRecipeInput(input.Title, input.Instructions, input.Servings, input.MealTypes, input.Ingredients); err != nil {
 		return Recipe{}, err
 	}
@@ -154,10 +163,10 @@ func (s *Service) create(ctx context.Context, ownerUserID *uuid.UUID, sourceType
 
 	var recipe Recipe
 	err = tx.QueryRow(ctx,
-		`INSERT INTO recipes (owner_user_id, title, instructions, servings, source_type, attribution_name, attribution_url)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7)
+		`INSERT INTO recipes (owner_user_id, title, instructions, servings, source_type, source_url, attribution_name, attribution_url)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 		 RETURNING id, title, instructions, servings, source_type, source_url, attribution_name, attribution_url`,
-		ownerUserID, input.Title, input.Instructions, input.Servings, sourceType, input.AttributionName, input.AttributionURL,
+		ownerUserID, input.Title, input.Instructions, input.Servings, sourceType, sourceURL, input.AttributionName, input.AttributionURL,
 	).Scan(&recipe.ID, &recipe.Title, &recipe.Instructions, &recipe.Servings, &recipe.SourceType, &recipe.SourceURL, &recipe.AttributionName, &recipe.AttributionURL)
 	if err != nil {
 		return Recipe{}, err

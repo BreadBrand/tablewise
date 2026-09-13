@@ -23,6 +23,12 @@ interface Props {
 export function RecipeForm({ recipeId, onSaved }: Props) {
   const isEdit = Boolean(recipeId)
 
+  // Import-from-URL (FR9/FR10) only makes sense when creating a recipe --
+  // an imported recipe is created directly (see api.importRecipeFromURL),
+  // so there's no "import into an existing recipe" case to support.
+  const [mode, setMode] = useState<'manual' | 'import'>('manual')
+  const [importUrl, setImportUrl] = useState('')
+
   const [title, setTitle] = useState('')
   const [instructions, setInstructions] = useState<string[]>([''])
   const [servings, setServings] = useState(1)
@@ -65,6 +71,22 @@ export function RecipeForm({ recipeId, onSaved }: Props) {
     onError: (err) => setError(err instanceof ApiError ? err.message : 'Something went wrong.'),
   })
 
+  const importMutation = useMutation({
+    mutationFn: (url: string) => api.importRecipeFromURL(url),
+    onSuccess: (recipe) => {
+      queryClient.invalidateQueries({ queryKey: ['recipes'] })
+      queryClient.invalidateQueries({ queryKey: ['recipe', recipe.id] })
+      onSaved(recipe)
+    },
+    onError: (err) => setError(err instanceof ApiError ? err.message : 'Something went wrong.'),
+  })
+
+  function handleImportSubmit(e: FormEvent) {
+    e.preventDefault()
+    setError(null)
+    importMutation.mutate(importUrl)
+  }
+
   function toggleMealType(mt: string) {
     setMealTypes((current) => (current.includes(mt) ? current.filter((x) => x !== mt) : [...current, mt]))
   }
@@ -105,8 +127,50 @@ export function RecipeForm({ recipeId, onSaved }: Props) {
   if (loading) return <p>Loading…</p>
   if (loadError) return <p className="error-text">Could not load recipe.</p>
 
+  if (!isEdit && mode === 'import') {
+    return (
+      <form onSubmit={handleImportSubmit} className={styles.form}>
+        <div className={styles.modeToggle}>
+          <button type="button" onClick={() => setMode('manual')}>
+            Manual entry
+          </button>
+          <button type="button" aria-pressed="true">
+            Import from URL
+          </button>
+        </div>
+        <div className={styles.field}>
+          <label htmlFor="importUrl">Recipe URL</label>
+          <input
+            id="importUrl"
+            type="url"
+            required
+            placeholder="https://…"
+            value={importUrl}
+            onChange={(e) => setImportUrl(e.target.value)}
+          />
+        </div>
+        {error && <p className="error-text">{error}</p>}
+        <div className={styles.submitRow}>
+          <button type="submit" disabled={importMutation.isPending}>
+            {importMutation.isPending ? 'Importing…' : 'Import'}
+          </button>
+        </div>
+      </form>
+    )
+  }
+
   return (
     <form onSubmit={handleSubmit} className={styles.form}>
+      {!isEdit && (
+        <div className={styles.modeToggle}>
+          <button type="button" aria-pressed="true">
+            Manual entry
+          </button>
+          <button type="button" onClick={() => setMode('import')}>
+            Import from URL
+          </button>
+        </div>
+      )}
       <div className={styles.field}>
         <label htmlFor="title">Title</label>
         <input id="title" required value={title} onChange={(e) => setTitle(e.target.value)} />

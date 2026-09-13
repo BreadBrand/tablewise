@@ -21,6 +21,7 @@ func NewRouter(jwtSecret []byte, frontendOrigin string, authHandler *auth.Handle
 
 	requireAuth := auth.RequireAuth(jwtSecret)
 	mux.Handle("POST /api/v1/recipes", requireAuth(http.HandlerFunc(recipesHandler.Create)))
+	mux.Handle("POST /api/v1/recipes/import", requireAuth(http.HandlerFunc(recipesHandler.Import)))
 	mux.Handle("GET /api/v1/recipes", requireAuth(http.HandlerFunc(recipesHandler.List)))
 	mux.Handle("GET /api/v1/recipes/{id}", requireAuth(http.HandlerFunc(recipesHandler.Get)))
 	mux.Handle("PUT /api/v1/recipes/{id}", requireAuth(http.HandlerFunc(recipesHandler.Update)))

@@ -108,6 +108,23 @@
   gap: var(--space-3);
 }
 
+.modeToggle {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.modeToggle button {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--border);
+  color: var(--text-muted);
+}
+
+.modeToggle button[aria-pressed='true'] {
+  background: var(--color-oat-light);
+  box-shadow: inset 0 0 0 2px var(--accent);
+  color: var(--accent);
+}
+
 .submitRow {
   display: flex;
   align-items: center;

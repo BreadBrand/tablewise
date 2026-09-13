@@ -15,6 +15,7 @@ vi.mock('../lib/api', async () => {
     updateRecipe: vi.fn(),
     getRecipe: vi.fn(),
     searchIngredients: vi.fn(),
+    importRecipeFromURL: vi.fn(),
   }
 })
 
@@ -22,6 +23,7 @@ const mockedCreate = vi.mocked(api.createRecipe)
 const mockedUpdate = vi.mocked(api.updateRecipe)
 const mockedGet = vi.mocked(api.getRecipe)
 const mockedSearch = vi.mocked(api.searchIngredients)
+const mockedImport = vi.mocked(api.importRecipeFromURL)
 
 function existingRecipe(): Recipe {
   return {
@@ -70,6 +72,7 @@ describe('RecipeFormPage', () => {
     mockedUpdate.mockReset()
     mockedGet.mockReset()
     mockedSearch.mockReset().mockResolvedValue([])
+    mockedImport.mockReset()
   })
 
   it('submits a new recipe with the entered fields and navigates to its detail page', async () => {
@@ -137,5 +140,39 @@ describe('RecipeFormPage', () => {
 
     expect(await screen.findByText('unknown unit "handful"')).toBeInTheDocument()
     expect(screen.queryByText('detail page')).not.toBeInTheDocument()
+  })
+
+  it('imports a recipe from a URL and navigates to its detail page', async () => {
+    mockedImport.mockResolvedValue({ ...existingRecipe(), id: 'imported-id', title: 'Imported Waffles', sourceType: 'imported' })
+    const user = userEvent.setup()
+    renderCreate()
+
+    await user.click(screen.getByRole('button', { name: /import from url/i }))
+    await user.type(screen.getByLabelText(/recipe url/i), 'https://example.com/waffles')
+    await user.click(screen.getByRole('button', { name: /^import$/i }))
+
+    await waitFor(() => expect(mockedImport).toHaveBeenCalledWith('https://example.com/waffles'))
+    expect(await screen.findByText('detail page')).toBeInTheDocument()
+  })
+
+  it('shows the import failure message and stays on the form', async () => {
+    mockedImport.mockRejectedValue(new api.ApiError(422, 'no_recipe_found', "That page doesn't publish its recipe in a format we can read automatically. You'll need to enter it manually."))
+    const user = userEvent.setup()
+    renderCreate()
+
+    await user.click(screen.getByRole('button', { name: /import from url/i }))
+    await user.type(screen.getByLabelText(/recipe url/i), 'https://example.com/no-recipe')
+    await user.click(screen.getByRole('button', { name: /^import$/i }))
+
+    expect(await screen.findByText(/enter it manually/i)).toBeInTheDocument()
+    expect(screen.queryByText('detail page')).not.toBeInTheDocument()
+  })
+
+  it('does not show the import toggle in edit mode', async () => {
+    mockedGet.mockResolvedValue(existingRecipe())
+    renderEdit('r1')
+
+    expect(await screen.findByDisplayValue('Oatmeal')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /import from url/i })).not.toBeInTheDocument()
   })
 })

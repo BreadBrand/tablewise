@@ -12,10 +12,11 @@ import (
 
 type Handler struct {
 	svc *Service
+	imp *importer
 }
 
 func NewHandler(svc *Service) *Handler {
-	return &Handler{svc: svc}
+	return &Handler{svc: svc, imp: newImporter()}
 }
 
 type ingredientRequest struct {
@@ -265,6 +266,64 @@ func (h *Handler) SearchIngredients(w http.ResponseWriter, r *http.Request) {
 		responses[i] = ingredientMatchResponse{ID: m.ID.String(), Name: m.Name}
 	}
 	writeJSON(w, http.StatusOK, responses)
+}
+
+// fetchFailedMessage and noRecipeFoundMessage are FR10's two user-facing
+// import-failure messages. They're deliberately different: fetchFailedMessage
+// covers every fetch-level failure (network error, timeout, blocked scheme,
+// blocked private IP, oversized response) with one generic message that
+// doesn't distinguish *why* the fetch failed -- if a blocked-private-IP
+// response looked different from a plain timeout, that difference would let
+// a caller probe the server's internal network by comparing responses (an
+// SSRF oracle). noRecipeFoundMessage is safe to be specific, since it
+// reveals nothing about network topology -- only that the page loaded but
+// had no schema.org Recipe on it.
+const (
+	fetchFailedMessage   = "We couldn't reach that page — it might be down, or the URL might not be right. Try again, or enter the recipe manually."
+	noRecipeFoundMessage = "That page doesn't publish its recipe in a format we can read automatically. You'll need to enter it manually."
+)
+
+type importRequest struct {
+	URL string `json:"url"`
+}
+
+// Import implements FR9/FR10: fetch a user-submitted URL, extract a
+// schema.org Recipe from its JSON-LD if present, and create it as a recipe
+// owned by the caller (source_type 'imported').
+func (h *Handler) Import(w http.ResponseWriter, r *http.Request) {
+	userID, ok := auth.UserIDFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "unauthenticated", "missing authenticated user")
+		return
+	}
+
+	var req importRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_body", "request body must be valid JSON")
+		return
+	}
+
+	input, err := h.imp.fetchAndParseRecipe(r.Context(), req.URL)
+	if err != nil {
+		if errors.Is(err, ErrValidation) {
+			writeError(w, http.StatusBadRequest, "validation_error", err.Error())
+			return
+		}
+		if isErrNoRecipeFound(err) {
+			writeError(w, http.StatusUnprocessableEntity, "no_recipe_found", noRecipeFoundMessage)
+			return
+		}
+		writeError(w, http.StatusUnprocessableEntity, "fetch_failed", fetchFailedMessage)
+		return
+	}
+
+	recipe, err := h.svc.CreateImported(r.Context(), userID, req.URL, input)
+	if err != nil {
+		writeRecipeError(w, err)
+		return
+	}
+
+	writeJSON(w, http.StatusCreated, toRecipeResponse(recipe))
 }
 
 func writeRecipeError(w http.ResponseWriter, err error) {

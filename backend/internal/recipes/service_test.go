@@ -290,3 +290,42 @@ func TestCreate_ReusesAutoCreatedUnitOnSecondUse(t *testing.T) {
 		t.Errorf("units named %q = %d, want exactly 1 (reused, not duplicated)", unitName, count)
 	}
 }
+
+func TestCreateImported_SetsSourceTypeAndSourceURL(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	ensureUnit(t, pool, "cup", "c", "volume", 236.588)
+
+	input := CreateInput{
+		Title:        "Imported Pancakes",
+		Instructions: []string{"Mix.", "Fry."},
+		Servings:     4,
+		MealTypes:    []string{"breakfast"},
+		Ingredients: []IngredientInput{
+			{IngredientName: "flour", Quantity: 2, Unit: "cup"},
+		},
+	}
+
+	recipe, err := svc.CreateImported(context.Background(), userID, "https://example.com/pancakes", input)
+	if err != nil {
+		t.Fatalf("CreateImported returned error: %v", err)
+	}
+	cleanupRecipe(t, pool, recipe.ID)
+
+	if recipe.SourceType != "imported" {
+		t.Errorf("SourceType = %q, want %q", recipe.SourceType, "imported")
+	}
+	if recipe.SourceURL == nil || *recipe.SourceURL != "https://example.com/pancakes" {
+		t.Errorf("SourceURL = %v, want %q", recipe.SourceURL, "https://example.com/pancakes")
+	}
+
+	var storedOwner uuid.UUID
+	err = pool.QueryRow(context.Background(), `SELECT owner_user_id FROM recipes WHERE id = $1`, recipe.ID).Scan(&storedOwner)
+	if err != nil {
+		t.Fatalf("querying stored recipe: %v", err)
+	}
+	if storedOwner != userID {
+		t.Errorf("stored owner_user_id = %v, want %v (imported recipes are owned so FR8 edit/delete works)", storedOwner, userID)
+	}
+}
