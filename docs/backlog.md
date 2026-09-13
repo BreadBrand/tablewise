@@ -7,6 +7,14 @@ holding place so requests don't get lost before they're picked up.
 
 ## Open
 
+- **Rate limit on recipe URL import** — a per-user limit (e.g. 20/day) on
+  `POST /recipes/import`, per `docs/api-contract.md`'s "URL import
+  security" section. Distinct from that section's SSRF protections (which
+  are mandatory and already shipped with FR9/FR10) — this is the
+  abuse/cost half: without it, nothing stops a user (or bot) from
+  hammering the endpoint and running up outbound-fetch load/cost. Low risk
+  during the beta/founding-user phase; pick up once registration opens
+  more broadly.
 - **Move a recipe between plan slots on mobile** — *(up next)* same intent as
   the desktop drag now shipped below, but touch-friendly (tap a placed
   recipe, then tap the destination slot), since drag-and-drop doesn't
