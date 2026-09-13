@@ -45,7 +45,7 @@ Derived from `tablewise-mvp-spec.md`. Functional requirements are grouped by fea
 
 ### PWA
 - [x] FR23: The app is installable on mobile and desktop (manifest + service worker) (vite-plugin-pwa configured: manifest, icons, theme colors, service worker generation)
-- [ ] FR24: The layout is usable on a mobile-width viewport for all MVP features above (no real UI built yet beyond the Vite scaffold)
+- [x] FR24: The layout is usable on a mobile-width viewport for all MVP features above
 
 ## Non-Functional Requirements
 
