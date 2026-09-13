@@ -49,7 +49,7 @@ Derived from `tablewise-mvp-spec.md`. Functional requirements are grouped by fea
 
 ## Non-Functional Requirements
 
-- [ ] NFR1: Grocery list generation for a full week completes without noticeable lag (target: under 1s for a typical week of ~15-20 recipes) (built with the N+1-free single-join query the contract specifies, but not load-tested against a full 15-20 recipe week yet)
+- [x] NFR1: Grocery list generation for a full week completes without noticeable lag (target: under 1s for a typical week of ~15-20 recipes) (load-tested in `TestGenerate_FullWeekCompletesWithinNFR1Target`, `backend/internal/grocery/load_test.go`: 18 recipes/8 ingredients each across 21 plan slots — 8.7ms, well under target)
 - [x] NFR2: Auth sessions use secure, expiring tokens (JWT with reasonable expiry + refresh, or equivalent) (backend)
 - [ ] NFR3: The app is usable on the latest two versions of major browsers (Chrome, Safari, Firefox) (not evaluated yet — no real UI)
 - [x] NFR4: User data (recipes, plans) is isolated per account — no user can read or modify another user's data (backend — enforced on every recipe query; extend as weekly_plans/grocery_lists are built)
