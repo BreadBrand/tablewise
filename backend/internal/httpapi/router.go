@@ -6,11 +6,12 @@ import (
 
 	"tablewise/backend/internal/auth"
 	"tablewise/backend/internal/grocery"
+	"tablewise/backend/internal/household"
 	"tablewise/backend/internal/plans"
 	"tablewise/backend/internal/recipes"
 )
 
-func NewRouter(jwtSecret []byte, frontendOrigin string, authHandler *auth.Handler, recipesHandler *recipes.Handler, plansHandler *plans.Handler, groceryHandler *grocery.Handler) http.Handler {
+func NewRouter(jwtSecret []byte, frontendOrigin string, authHandler *auth.Handler, recipesHandler *recipes.Handler, plansHandler *plans.Handler, groceryHandler *grocery.Handler, householdHandler *household.Handler) http.Handler {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("POST /api/v1/auth/signup", authHandler.Signup)
@@ -47,6 +48,14 @@ func NewRouter(jwtSecret []byte, frontendOrigin string, authHandler *auth.Handle
 	mux.Handle("POST /api/v1/grocery-lists/{id}/items", requireAuth(http.HandlerFunc(groceryHandler.AddManualItem)))
 	mux.Handle("PATCH /api/v1/grocery-list-items/{id}", requireAuth(http.HandlerFunc(groceryHandler.SetItemChecked)))
 	mux.Handle("DELETE /api/v1/grocery-list-items/{id}", requireAuth(http.HandlerFunc(groceryHandler.RemoveItem)))
+
+	mux.Handle("GET /api/v1/household", requireAuth(http.HandlerFunc(householdHandler.Members)))
+	mux.Handle("GET /api/v1/household/invites", requireAuth(http.HandlerFunc(householdHandler.ListInvites)))
+	mux.Handle("POST /api/v1/household/invites", requireAuth(http.HandlerFunc(householdHandler.SendInvite)))
+	mux.Handle("POST /api/v1/household/invites/{id}/accept", requireAuth(http.HandlerFunc(householdHandler.Accept)))
+	mux.Handle("POST /api/v1/household/invites/{id}/decline", requireAuth(http.HandlerFunc(householdHandler.Decline)))
+	mux.Handle("DELETE /api/v1/household/invites/{id}", requireAuth(http.HandlerFunc(householdHandler.Cancel)))
+	mux.Handle("POST /api/v1/household/leave", requireAuth(http.HandlerFunc(householdHandler.Leave)))
 
 	return withCORS(frontendOrigin)(mux)
 }

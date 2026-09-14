@@ -11,6 +11,7 @@ import (
 	"tablewise/backend/internal/config"
 	"tablewise/backend/internal/db"
 	"tablewise/backend/internal/grocery"
+	"tablewise/backend/internal/household"
 	"tablewise/backend/internal/httpapi"
 	"tablewise/backend/internal/plans"
 	"tablewise/backend/internal/recipes"
@@ -43,7 +44,10 @@ func main() {
 	groceryService := grocery.NewService(pool)
 	groceryHandler := grocery.NewHandler(groceryService)
 
-	router := httpapi.NewRouter(cfg.JWTSigningSecret, cfg.FrontendOrigin, authHandler, recipesHandler, plansHandler, groceryHandler)
+	householdService := household.NewService(pool)
+	householdHandler := household.NewHandler(householdService)
+
+	router := httpapi.NewRouter(cfg.JWTSigningSecret, cfg.FrontendOrigin, authHandler, recipesHandler, plansHandler, groceryHandler, householdHandler)
 
 	addr := ":" + cfg.Port
 	log.Printf("listening on %s", addr)
