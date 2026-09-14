@@ -1,0 +1,51 @@
+.root {
+  max-width: 640px;
+  margin: 0 auto;
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.memberList {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 var(--space-2);
+}
+
+.inviteForm {
+  display: flex;
+  gap: var(--space-2);
+  align-items: end;
+}
+
+.inviteList {
+  margin-top: var(--space-3);
+}
+
+.inviteRow {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  padding: var(--space-1) 0;
+}
+
+.leaveSection {
+  margin-top: var(--space-3);
+}
+
+.leave {
+  background: transparent;
+  color: var(--danger);
+  box-shadow: inset 0 0 0 2px var(--danger);
+}
+
+.leaveConfirm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}

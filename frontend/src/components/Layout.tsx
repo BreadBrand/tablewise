@@ -27,6 +27,9 @@ export function Layout() {
               <Link to="/planner" className={styles.link}>
                 Planner
               </Link>
+              <Link to="/settings" className={styles.link}>
+                Settings
+              </Link>
             </div>
             <div className={styles.spacer}>
               <Link to="/recipes/new" className={`btn ${styles.newRecipe}`}>

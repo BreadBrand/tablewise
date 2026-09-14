@@ -1,0 +1,146 @@
+import { useState, type FormEvent } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import * as api from '../lib/api'
+import { ApiError } from '../lib/api'
+import { useAuth } from '../lib/AuthContext'
+import styles from './SettingsPage.module.css'
+
+export function SettingsPage() {
+  const { user } = useAuth()
+  const queryClient = useQueryClient()
+  const [inviteEmail, setInviteEmail] = useState('')
+  const [inviteError, setInviteError] = useState<string | null>(null)
+  const [confirmingLeave, setConfirmingLeave] = useState(false)
+
+  const { data: members = [] } = useQuery({ queryKey: ['household', 'members'], queryFn: api.getHouseholdMembers })
+  const { data: invites = { sent: [], received: [] } } = useQuery({
+    queryKey: ['household', 'invites'],
+    queryFn: api.getHouseholdInvites,
+  })
+
+  function invalidateHousehold() {
+    queryClient.invalidateQueries({ queryKey: ['household'] })
+  }
+
+  const sendInviteMutation = useMutation({
+    mutationFn: (email: string) => api.sendHouseholdInvite(email),
+    onSuccess: () => {
+      setInviteEmail('')
+      invalidateHousehold()
+    },
+    onError: (err) => setInviteError(err instanceof ApiError ? err.message : 'Something went wrong.'),
+  })
+
+  const acceptMutation = useMutation({
+    mutationFn: (id: string) => api.acceptHouseholdInvite(id),
+    onSuccess: invalidateHousehold,
+  })
+  const declineMutation = useMutation({
+    mutationFn: (id: string) => api.declineHouseholdInvite(id),
+    onSuccess: invalidateHousehold,
+  })
+  const cancelMutation = useMutation({
+    mutationFn: (id: string) => api.cancelHouseholdInvite(id),
+    onSuccess: invalidateHousehold,
+  })
+  const leaveMutation = useMutation({
+    mutationFn: () => api.leaveHousehold(),
+    onSuccess: invalidateHousehold,
+  })
+
+  function handleSendInvite(e: FormEvent) {
+    e.preventDefault()
+    setInviteError(null)
+    sendInviteMutation.mutate(inviteEmail)
+  }
+
+  const isShared = members.length > 1
+
+  return (
+    <div className={styles.root}>
+      <h1>Settings</h1>
+
+      <section className={styles.card}>
+        <h2>Account</h2>
+        <p>{user?.email ?? 'Signed in'}</p>
+      </section>
+
+      <section className={styles.card}>
+        <h2>Household</h2>
+        <ul className={styles.memberList}>
+          {members.map((m) => (
+            <li key={m.userId}>{m.email}</li>
+          ))}
+        </ul>
+
+        {!isShared && (
+          <form onSubmit={handleSendInvite} className={styles.inviteForm}>
+            <label htmlFor="inviteEmail">Invite by email</label>
+            <input
+              id="inviteEmail"
+              type="email"
+              required
+              value={inviteEmail}
+              onChange={(e) => setInviteEmail(e.target.value)}
+            />
+            <button type="submit" disabled={sendInviteMutation.isPending}>
+              Send invite
+            </button>
+          </form>
+        )}
+        {inviteError && <p className="error-text">{inviteError}</p>}
+
+        {invites.received.length > 0 && (
+          <div className={styles.inviteList}>
+            <h3>Received invites</h3>
+            {invites.received.map((inv) => (
+              <div key={inv.id} className={styles.inviteRow}>
+                <span>{inv.invitingEmail}</span>
+                <button type="button" onClick={() => acceptMutation.mutate(inv.id)}>
+                  Accept
+                </button>
+                <button type="button" onClick={() => declineMutation.mutate(inv.id)}>
+                  Decline
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {invites.sent.length > 0 && (
+          <div className={styles.inviteList}>
+            <h3>Sent invites</h3>
+            {invites.sent.map((inv) => (
+              <div key={inv.id} className={styles.inviteRow}>
+                <span>{inv.invitedEmail}</span>
+                <button type="button" onClick={() => cancelMutation.mutate(inv.id)}>
+                  Cancel
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {isShared && (
+          <div className={styles.leaveSection}>
+            {!confirmingLeave ? (
+              <button type="button" className={styles.leave} onClick={() => setConfirmingLeave(true)}>
+                Leave household
+              </button>
+            ) : (
+              <div className={styles.leaveConfirm}>
+                <p>Leaving will start you fresh with an empty plan and grocery list. Your partner keeps the shared data.</p>
+                <button type="button" onClick={() => leaveMutation.mutate()}>
+                  Confirm
+                </button>
+                <button type="button" onClick={() => setConfirmingLeave(false)}>
+                  Never mind
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+    </div>
+  )
+}

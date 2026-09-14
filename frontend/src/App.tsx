@@ -11,6 +11,7 @@ import { RecipeDetailPane } from './pages/RecipeDetailPane'
 import { RecipeFormPage } from './pages/RecipeFormPage'
 import { PlannerPage } from './pages/PlannerPage'
 import { GroceryListPage } from './pages/GroceryListPage'
+import { SettingsPage } from './pages/SettingsPage'
 
 function App() {
   return (
@@ -35,6 +36,7 @@ function App() {
               <Route path="/recipes/:id/edit" element={<RecipeFormPage />} />
               <Route path="/planner" element={<PlannerPage />} />
               <Route path="/grocery-list/:planId" element={<GroceryListPage />} />
+              <Route path="/settings" element={<SettingsPage />} />
             </Route>
 
             <Route path="*" element={<Navigate to="/" replace />} />
