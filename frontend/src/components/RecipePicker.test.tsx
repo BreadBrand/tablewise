@@ -5,7 +5,7 @@ import type { ReactElement } from 'react'
 import { RecipePicker, RECIPE_DRAG_MIME } from './RecipePicker'
 import { TestQueryProvider } from '../test/TestQueryProvider'
 import * as api from '../lib/api'
-import type { Recipe } from '../lib/api'
+import type { Recipe, Unit } from '../lib/api'
 
 function renderPicker(ui: ReactElement) {
   return render(<TestQueryProvider>{ui}</TestQueryProvider>)
@@ -13,12 +13,15 @@ function renderPicker(ui: ReactElement) {
 
 vi.mock('../lib/api', async () => {
   const actual = await vi.importActual<typeof api>('../lib/api')
-  return { ...actual, listRecipes: vi.fn(), createRecipe: vi.fn(), searchIngredients: vi.fn() }
+  return { ...actual, listRecipes: vi.fn(), createRecipe: vi.fn(), searchIngredients: vi.fn(), listUnits: vi.fn() }
 })
 
 const mockedList = vi.mocked(api.listRecipes)
 const mockedCreate = vi.mocked(api.createRecipe)
 const mockedSearchIngredients = vi.mocked(api.searchIngredients)
+const mockedListUnits = vi.mocked(api.listUnits)
+
+const UNITS: Unit[] = [{ id: 'u1', name: 'cup', abbreviation: 'c', unitType: 'volume' }]
 
 function recipe(overrides: Partial<Recipe> = {}): Recipe {
   return {
@@ -42,6 +45,7 @@ describe('RecipePicker', () => {
     mockedList.mockReset()
     mockedCreate.mockReset()
     mockedSearchIngredients.mockReset().mockResolvedValue([])
+    mockedListUnits.mockReset().mockResolvedValue(UNITS)
   })
 
   it('renders recipes returned by the API as draggable cards', async () => {
@@ -148,7 +152,7 @@ describe('RecipePicker', () => {
     await user.type(screen.getByLabelText('Title'), 'Pancakes')
     await user.type(screen.getByPlaceholderText('Ingredient name'), 'flour')
     await user.type(screen.getByPlaceholderText('Qty'), '2')
-    await user.type(screen.getByPlaceholderText('Unit (e.g. cup, tbsp, g)'), 'cup')
+    await user.selectOptions(await screen.findByLabelText('Unit'), 'cup')
     await user.type(screen.getByLabelText('Step 1'), 'Mix and fry.')
     await user.click(screen.getByRole('button', { name: /create recipe/i }))
 

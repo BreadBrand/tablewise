@@ -49,6 +49,7 @@ export function RecipeForm({ recipeId, onSaved }: Props) {
     queryFn: () => api.getRecipe(recipeId!),
     enabled: isEdit,
   })
+  const { data: units = [] } = useQuery({ queryKey: ['units'], queryFn: api.listUnits })
 
   useEffect(() => {
     if (!existingRecipe) return
@@ -207,7 +208,7 @@ export function RecipeForm({ recipeId, onSaved }: Props) {
         <legend>Ingredients</legend>
         <div className={styles.ingredientList}>
           {ingredients.map((ing, i) => (
-            <IngredientRow key={i} value={ing} onChange={(next) => updateIngredient(i, next)} onRemove={() => removeIngredient(i)} />
+            <IngredientRow key={i} value={ing} onChange={(next) => updateIngredient(i, next)} onRemove={() => removeIngredient(i)} units={units} />
           ))}
         </div>
         <button type="button" className={styles.addIngredient} onClick={() => setIngredients((c) => [...c, emptyIngredient()])}>

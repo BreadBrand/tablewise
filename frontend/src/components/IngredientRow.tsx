@@ -7,6 +7,7 @@ interface Props {
   value: Ingredient
   onChange: (next: Ingredient) => void
   onRemove: () => void
+  units: api.Unit[]
 }
 
 // FR7a: debounced search-as-you-type against existing ingredients, with an
@@ -14,7 +15,7 @@ interface Props {
 // silent autocomplete. Confirming locks in ingredientId (server reuses that
 // row); editing the name afterward un-confirms it, since the typed text no
 // longer matches what was confirmed.
-export function IngredientRow({ value, onChange, onRemove }: Props) {
+export function IngredientRow({ value, onChange, onRemove, units }: Props) {
   const [suggestions, setSuggestions] = useState<api.IngredientMatch[]>([])
   const [dismissed, setDismissed] = useState(false)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -74,14 +75,22 @@ export function IngredientRow({ value, onChange, onRemove }: Props) {
           onChange={(e) => onChange({ ...value, quantity: parseFloat(e.target.value) || 0 })}
           className={styles.qty}
         />
-        <input
-          type="text"
-          placeholder="Unit (e.g. cup, tbsp, g)"
+        <select
+          aria-label="Unit"
           required
           value={value.unit}
           onChange={(e) => onChange({ ...value, unit: e.target.value })}
           className={styles.unit}
-        />
+        >
+          <option value="" disabled>
+            Select unit
+          </option>
+          {units.map((u) => (
+            <option key={u.id} value={u.name}>
+              {u.name}
+            </option>
+          ))}
+        </select>
         <button type="button" className={styles.remove} onClick={onRemove} aria-label="Remove ingredient">
           &times;
         </button>

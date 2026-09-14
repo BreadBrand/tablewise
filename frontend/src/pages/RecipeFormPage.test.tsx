@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { RecipeFormPage } from './RecipeFormPage'
 import { TestQueryProvider } from '../test/TestQueryProvider'
 import * as api from '../lib/api'
-import type { Recipe } from '../lib/api'
+import type { Recipe, Unit } from '../lib/api'
 
 vi.mock('../lib/api', async () => {
   const actual = await vi.importActual<typeof api>('../lib/api')
@@ -16,6 +16,7 @@ vi.mock('../lib/api', async () => {
     getRecipe: vi.fn(),
     searchIngredients: vi.fn(),
     importRecipeFromURL: vi.fn(),
+    listUnits: vi.fn(),
   }
 })
 
@@ -24,6 +25,12 @@ const mockedUpdate = vi.mocked(api.updateRecipe)
 const mockedGet = vi.mocked(api.getRecipe)
 const mockedSearch = vi.mocked(api.searchIngredients)
 const mockedImport = vi.mocked(api.importRecipeFromURL)
+const mockedListUnits = vi.mocked(api.listUnits)
+
+const UNITS: Unit[] = [
+  { id: 'u1', name: 'cup', abbreviation: 'c', unitType: 'volume' },
+  { id: 'u2', name: 'each', abbreviation: 'ea', unitType: 'count' },
+]
 
 function existingRecipe(): Recipe {
   return {
@@ -74,6 +81,7 @@ describe('RecipeFormPage', () => {
     mockedGet.mockReset()
     mockedSearch.mockReset().mockResolvedValue([])
     mockedImport.mockReset()
+    mockedListUnits.mockReset().mockResolvedValue(UNITS)
   })
 
   it('submits a new recipe with the entered fields and navigates to its detail page', async () => {
@@ -87,7 +95,7 @@ describe('RecipeFormPage', () => {
     await user.click(screen.getByLabelText('breakfast'))
     await user.type(screen.getByPlaceholderText('Ingredient name'), 'flour')
     await user.type(screen.getByPlaceholderText('Qty'), '2')
-    await user.type(screen.getByPlaceholderText('Unit (e.g. cup, tbsp, g)'), 'cup')
+    await user.selectOptions(await screen.findByLabelText('Unit'), 'cup')
     await user.type(screen.getByLabelText('Step 1'), 'Mix and fry.')
 
     await user.click(screen.getByRole('button', { name: /create recipe/i }))
@@ -129,14 +137,14 @@ describe('RecipeFormPage', () => {
     renderCreate()
 
     // A form that's valid client-side (all required fields filled) but the
-    // server still rejects it -- e.g. an unrecognized unit -- to exercise
-    // the server-error display path independent of browser-level validation.
+    // server still rejects it -- to exercise the server-error display path
+    // independent of browser-level validation.
     await user.type(screen.getByLabelText('Title'), 'Some Recipe')
     await user.type(screen.getByLabelText('Step 1'), 'N/A')
     await user.click(screen.getByLabelText('snack'))
     await user.type(screen.getByPlaceholderText('Ingredient name'), 'salt')
     await user.type(screen.getByPlaceholderText('Qty'), '1')
-    await user.type(screen.getByPlaceholderText('Unit (e.g. cup, tbsp, g)'), 'handful')
+    await user.selectOptions(await screen.findByLabelText('Unit'), 'cup')
     await user.click(screen.getByRole('button', { name: /create recipe/i }))
 
     expect(await screen.findByText('unknown unit "handful"')).toBeInTheDocument()
@@ -178,7 +186,7 @@ describe('RecipeFormPage', () => {
     await user.click(screen.getByLabelText('snack'))
     await user.type(screen.getByPlaceholderText('Ingredient name'), 'dino nuggets')
     await user.type(screen.getByPlaceholderText('Qty'), '1')
-    await user.type(screen.getByPlaceholderText('Unit (e.g. cup, tbsp, g)'), 'each')
+    await user.selectOptions(await screen.findByLabelText('Unit'), 'each')
 
     await user.click(screen.getByLabelText(/no instructions needed/i))
     expect(screen.queryByLabelText('Step 1')).not.toBeInTheDocument()

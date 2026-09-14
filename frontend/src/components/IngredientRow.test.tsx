@@ -16,9 +16,14 @@ const mockedSearch = vi.mocked(api.searchIngredients)
 // IngredientRow is a controlled component -- a stateful harness lets typed
 // input actually "stick" the way it does under the real RecipeFormPage
 // parent, instead of the input silently reverting every keystroke.
+const UNITS: api.Unit[] = [
+  { id: 'u1', name: 'cup', abbreviation: 'c', unitType: 'volume' },
+  { id: 'u2', name: 'gram', abbreviation: 'g', unitType: 'weight' },
+]
+
 function Harness({ onRemove = vi.fn() }: { onRemove?: () => void }) {
   const [value, setValue] = useState<Ingredient>({ ingredientName: '', quantity: 1, unit: 'cup' })
-  return <IngredientRow value={value} onChange={setValue} onRemove={onRemove} />
+  return <IngredientRow value={value} onChange={setValue} onRemove={onRemove} units={UNITS} />
 }
 
 describe('IngredientRow (FR7a)', () => {
