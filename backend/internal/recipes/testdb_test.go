@@ -97,3 +97,17 @@ func cleanupUnit(t *testing.T, pool *pgxpool.Pool, name string) {
 		_, _ = pool.Exec(context.Background(), `DELETE FROM units WHERE name = $1`, name)
 	})
 }
+
+// joinHousehold merges b into a's household, the same end-state Accept
+// produces -- used directly by SQL here so recipes/plans/grocery tests
+// don't need to depend on the household package.
+func joinHousehold(t *testing.T, pool *pgxpool.Pool, a, b uuid.UUID) {
+	t.Helper()
+	var aHousehold uuid.UUID
+	if err := pool.QueryRow(context.Background(), `SELECT household_id FROM household_members WHERE user_id = $1`, a).Scan(&aHousehold); err != nil {
+		t.Fatalf("looking up a's household: %v", err)
+	}
+	if _, err := pool.Exec(context.Background(), `UPDATE household_members SET household_id = $1 WHERE user_id = $2`, aHousehold, b); err != nil {
+		t.Fatalf("joining b to a's household: %v", err)
+	}
+}

@@ -373,3 +373,92 @@ func TestCreateImported_SetsSourceTypeAndSourceURL(t *testing.T) {
 		t.Errorf("stored owner_user_id = %v, want %v (imported recipes are owned so FR8 edit/delete works)", storedOwner, userID)
 	}
 }
+
+func TestList_IncludesHouseholdMembersRecipes(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userA := createTestUser(t, pool)
+	userB := createTestUser(t, pool)
+	joinHousehold(t, pool, userA, userB)
+	ensureUnit(t, pool, "cup", "c", "volume", 236.588)
+
+	bsRecipe, err := svc.Create(context.Background(), userB, CreateInput{
+		Title:        "B's Soup",
+		Instructions: []string{"Simmer."},
+		Servings:     2,
+		MealTypes:    []string{"dinner"},
+		Ingredients:  []IngredientInput{{IngredientName: "broth", Quantity: 1, Unit: "cup"}},
+	})
+	if err != nil {
+		t.Fatalf("Create returned error: %v", err)
+	}
+	cleanupRecipe(t, pool, bsRecipe.ID)
+
+	list, err := svc.List(context.Background(), userA, ListFilter{})
+	if err != nil {
+		t.Fatalf("List(userA) returned error: %v", err)
+	}
+	found := false
+	for _, r := range list {
+		if r.ID == bsRecipe.ID {
+			found = true
+		}
+	}
+	if !found {
+		t.Error("userA's List did not include userB's recipe despite being in the same household")
+	}
+}
+
+func TestGet_HouseholdMemberCanReadPartnersRecipe(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userA := createTestUser(t, pool)
+	userB := createTestUser(t, pool)
+	joinHousehold(t, pool, userA, userB)
+	ensureUnit(t, pool, "cup", "c", "volume", 236.588)
+
+	bsRecipe, err := svc.Create(context.Background(), userB, CreateInput{
+		Title:        "B's Soup",
+		Instructions: []string{"Simmer."},
+		Servings:     2,
+		MealTypes:    []string{"dinner"},
+		Ingredients:  []IngredientInput{{IngredientName: "broth", Quantity: 1, Unit: "cup"}},
+	})
+	if err != nil {
+		t.Fatalf("Create returned error: %v", err)
+	}
+	cleanupRecipe(t, pool, bsRecipe.ID)
+
+	got, err := svc.Get(context.Background(), userA, bsRecipe.ID)
+	if err != nil {
+		t.Fatalf("Get(userA, bsRecipe) returned error: %v", err)
+	}
+	if got.Title != "B's Soup" {
+		t.Errorf("Title = %q, want %q", got.Title, "B's Soup")
+	}
+}
+
+func TestGet_NonHouseholdUserStillCannotReadAnotherUsersRecipe(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userA := createTestUser(t, pool)
+	userB := createTestUser(t, pool)
+	ensureUnit(t, pool, "cup", "c", "volume", 236.588)
+
+	bsRecipe, err := svc.Create(context.Background(), userB, CreateInput{
+		Title:        "B's Private Soup",
+		Instructions: []string{"Simmer."},
+		Servings:     2,
+		MealTypes:    []string{"dinner"},
+		Ingredients:  []IngredientInput{{IngredientName: "broth", Quantity: 1, Unit: "cup"}},
+	})
+	if err != nil {
+		t.Fatalf("Create returned error: %v", err)
+	}
+	cleanupRecipe(t, pool, bsRecipe.ID)
+
+	_, err = svc.Get(context.Background(), userA, bsRecipe.ID)
+	if !errors.Is(err, ErrNotFound) {
+		t.Errorf("Get(unrelated userA) error = %v, want ErrNotFound", err)
+	}
+}

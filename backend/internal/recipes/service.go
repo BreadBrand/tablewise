@@ -215,7 +215,10 @@ func (s *Service) List(ctx context.Context, userID uuid.UUID, filter ListFilter)
 		        COALESCE(array_agg(DISTINCT mt.meal_type) FILTER (WHERE mt.meal_type IS NOT NULL), '{}')
 		 FROM recipes r
 		 LEFT JOIN recipe_meal_types mt ON mt.recipe_id = r.id
-		 WHERE (r.owner_user_id = $1 OR r.source_type = 'starter')
+		 WHERE (r.owner_user_id IN (
+		         SELECT hm2.user_id FROM household_members hm2
+		         WHERE hm2.household_id = (SELECT household_id FROM household_members WHERE user_id = $1)
+		       ) OR r.source_type = 'starter')
 		   AND ($2 = '' OR EXISTS (
 		         SELECT 1 FROM recipe_meal_types mt2
 		         WHERE mt2.recipe_id = r.id AND mt2.meal_type = $2
@@ -263,7 +266,10 @@ func (s *Service) Get(ctx context.Context, userID, recipeID uuid.UUID) (Recipe, 
 		        COALESCE(array_agg(DISTINCT mt.meal_type) FILTER (WHERE mt.meal_type IS NOT NULL), '{}')
 		 FROM recipes r
 		 LEFT JOIN recipe_meal_types mt ON mt.recipe_id = r.id
-		 WHERE r.id = $1 AND (r.owner_user_id = $2 OR r.source_type = 'starter')
+		 WHERE r.id = $1 AND (r.owner_user_id IN (
+		         SELECT hm2.user_id FROM household_members hm2
+		         WHERE hm2.household_id = (SELECT household_id FROM household_members WHERE user_id = $2)
+		       ) OR r.source_type = 'starter')
 		 GROUP BY r.id`,
 		recipeID, userID,
 	).Scan(&r.ID, &r.Title, &r.Instructions, &r.InstructionsNotNeeded, &r.Servings, &r.SourceType, &r.SourceURL, &r.AttributionName, &r.AttributionURL, &r.MealTypes)
@@ -375,7 +381,22 @@ func (s *Service) checkOwnership(ctx context.Context, tx pgx.Tx, userID, recipeI
 		}
 		return err
 	}
-	if ownerUserID == nil || *ownerUserID != userID {
+	if ownerUserID == nil {
+		return ErrForbidden
+	}
+	var sameHousehold bool
+	err = tx.QueryRow(ctx,
+		`SELECT EXISTS (
+		   SELECT 1 FROM household_members a
+		   JOIN household_members b ON b.household_id = a.household_id
+		   WHERE a.user_id = $1 AND b.user_id = $2
+		 )`,
+		userID, *ownerUserID,
+	).Scan(&sameHousehold)
+	if err != nil {
+		return err
+	}
+	if !sameHousehold {
 		return ErrForbidden
 	}
 	return nil
