@@ -10,6 +10,7 @@ export function SettingsPage() {
   const queryClient = useQueryClient()
   const [inviteEmail, setInviteEmail] = useState('')
   const [inviteError, setInviteError] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
   const [confirmingLeave, setConfirmingLeave] = useState(false)
 
   const { data: members = [] } = useQuery({ queryKey: ['household', 'members'], queryFn: api.getHouseholdMembers })
@@ -31,27 +32,58 @@ export function SettingsPage() {
     onError: (err) => setInviteError(err instanceof ApiError ? err.message : 'Something went wrong.'),
   })
 
+  function handleActionError(err: unknown) {
+    setActionError(err instanceof ApiError ? err.message : 'Something went wrong.')
+  }
+
   const acceptMutation = useMutation({
     mutationFn: (id: string) => api.acceptHouseholdInvite(id),
     onSuccess: invalidateHousehold,
+    onError: handleActionError,
   })
   const declineMutation = useMutation({
     mutationFn: (id: string) => api.declineHouseholdInvite(id),
     onSuccess: invalidateHousehold,
+    onError: handleActionError,
   })
   const cancelMutation = useMutation({
     mutationFn: (id: string) => api.cancelHouseholdInvite(id),
     onSuccess: invalidateHousehold,
+    onError: handleActionError,
   })
   const leaveMutation = useMutation({
     mutationFn: () => api.leaveHousehold(),
     onSuccess: invalidateHousehold,
+    onError: (err) => {
+      handleActionError(err)
+      setConfirmingLeave(false)
+    },
   })
 
   function handleSendInvite(e: FormEvent) {
     e.preventDefault()
     setInviteError(null)
     sendInviteMutation.mutate(inviteEmail)
+  }
+
+  function handleAccept(id: string) {
+    setActionError(null)
+    acceptMutation.mutate(id)
+  }
+
+  function handleDecline(id: string) {
+    setActionError(null)
+    declineMutation.mutate(id)
+  }
+
+  function handleCancel(id: string) {
+    setActionError(null)
+    cancelMutation.mutate(id)
+  }
+
+  function handleLeave() {
+    setActionError(null)
+    leaveMutation.mutate()
   }
 
   const isShared = members.length > 1
@@ -96,10 +128,10 @@ export function SettingsPage() {
             {invites.received.map((inv) => (
               <div key={inv.id} className={styles.inviteRow}>
                 <span>{inv.invitingEmail}</span>
-                <button type="button" onClick={() => acceptMutation.mutate(inv.id)}>
+                <button type="button" onClick={() => handleAccept(inv.id)}>
                   Accept
                 </button>
-                <button type="button" onClick={() => declineMutation.mutate(inv.id)}>
+                <button type="button" onClick={() => handleDecline(inv.id)}>
                   Decline
                 </button>
               </div>
@@ -113,13 +145,15 @@ export function SettingsPage() {
             {invites.sent.map((inv) => (
               <div key={inv.id} className={styles.inviteRow}>
                 <span>{inv.invitedEmail}</span>
-                <button type="button" onClick={() => cancelMutation.mutate(inv.id)}>
+                <button type="button" onClick={() => handleCancel(inv.id)}>
                   Cancel
                 </button>
               </div>
             ))}
           </div>
         )}
+
+        {actionError && <p className="error-text">{actionError}</p>}
 
         {isShared && (
           <div className={styles.leaveSection}>
@@ -130,7 +164,7 @@ export function SettingsPage() {
             ) : (
               <div className={styles.leaveConfirm}>
                 <p>Leaving will start you fresh with an empty plan and grocery list. Your partner keeps the shared data.</p>
-                <button type="button" onClick={() => leaveMutation.mutate()}>
+                <button type="button" onClick={handleLeave}>
                   Confirm
                 </button>
                 <button type="button" onClick={() => setConfirmingLeave(false)}>

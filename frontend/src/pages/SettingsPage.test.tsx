@@ -5,6 +5,7 @@ import { SettingsPage } from './SettingsPage'
 import { TestQueryProvider } from '../test/TestQueryProvider'
 import { useAuth } from '../lib/AuthContext'
 import * as api from '../lib/api'
+import { ApiError } from '../lib/api'
 
 vi.mock('../lib/AuthContext', () => ({ useAuth: vi.fn() }))
 const mockedUseAuth = vi.mocked(useAuth)
@@ -115,5 +116,39 @@ describe('SettingsPage', () => {
     await user.click(screen.getByRole('button', { name: /confirm/i }))
 
     await waitFor(() => expect(mockedLeave).toHaveBeenCalled())
+  })
+
+  it('shows an error and resets the confirm step when leaving fails', async () => {
+    mockedMembers.mockResolvedValue([
+      { userId: 'u1', email: 'me@example.com' },
+      { userId: 'u2', email: 'partner@example.com' },
+    ])
+    mockedLeave.mockRejectedValue(new ApiError(409, 'household_conflict', 'You cannot leave right now.'))
+    const user = userEvent.setup()
+    renderPage()
+
+    expect(await screen.findByText('partner@example.com')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /leave household/i }))
+    await user.click(screen.getByRole('button', { name: /confirm/i }))
+
+    expect(await screen.findByText('You cannot leave right now.')).toBeInTheDocument()
+    // the confirm step should reset rather than stay stuck open silently
+    expect(screen.queryByRole('button', { name: /confirm/i })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /leave household/i })).toBeInTheDocument()
+  })
+
+  it('shows an error when canceling a sent invite fails', async () => {
+    mockedInvites.mockResolvedValue({
+      sent: [{ id: 'i3', invitingEmail: 'me@example.com', invitedEmail: 'partner@example.com', status: 'pending' }],
+      received: [],
+    })
+    mockedCancel.mockRejectedValue(new ApiError(404, 'not_found', 'That invite no longer exists.'))
+    const user = userEvent.setup()
+    renderPage()
+
+    expect(await screen.findByText('partner@example.com')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /cancel/i }))
+
+    expect(await screen.findByText('That invite no longer exists.')).toBeInTheDocument()
   })
 })
