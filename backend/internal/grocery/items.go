@@ -10,22 +10,26 @@ import (
 )
 
 func checkItemOwnership(ctx context.Context, q queryer, userID, itemID uuid.UUID) (listID uuid.UUID, err error) {
-	var ownerID uuid.UUID
+	var planHouseholdID uuid.UUID
 	err = q.QueryRow(ctx,
-		`SELECT gl.id, wp.user_id
+		`SELECT gl.id, wp.household_id
 		 FROM grocery_list_items gli
 		 JOIN grocery_lists gl ON gl.id = gli.grocery_list_id
 		 JOIN weekly_plans wp ON wp.id = gl.weekly_plan_id
 		 WHERE gli.id = $1`,
 		itemID,
-	).Scan(&listID, &ownerID)
+	).Scan(&listID, &planHouseholdID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return uuid.UUID{}, ErrNotFound
 		}
 		return uuid.UUID{}, err
 	}
-	if ownerID != userID {
+	var callerHouseholdID uuid.UUID
+	if err := q.QueryRow(ctx, `SELECT household_id FROM household_members WHERE user_id = $1`, userID).Scan(&callerHouseholdID); err != nil {
+		return uuid.UUID{}, err
+	}
+	if planHouseholdID != callerHouseholdID {
 		return uuid.UUID{}, ErrForbidden
 	}
 	return listID, nil

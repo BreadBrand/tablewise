@@ -45,15 +45,19 @@ func NewService(pool *pgxpool.Pool) *Service {
 }
 
 func checkPlanOwnership(ctx context.Context, q queryer, userID, planID uuid.UUID) error {
-	var ownerID uuid.UUID
-	err := q.QueryRow(ctx, `SELECT user_id FROM weekly_plans WHERE id = $1`, planID).Scan(&ownerID)
+	var planHouseholdID uuid.UUID
+	err := q.QueryRow(ctx, `SELECT household_id FROM weekly_plans WHERE id = $1`, planID).Scan(&planHouseholdID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}
 		return err
 	}
-	if ownerID != userID {
+	var callerHouseholdID uuid.UUID
+	if err := q.QueryRow(ctx, `SELECT household_id FROM household_members WHERE user_id = $1`, userID).Scan(&callerHouseholdID); err != nil {
+		return err
+	}
+	if planHouseholdID != callerHouseholdID {
 		return ErrForbidden
 	}
 	return nil

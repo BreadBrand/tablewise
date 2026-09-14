@@ -66,7 +66,9 @@ func createTestWeekOn(t *testing.T, pool *pgxpool.Pool, userID uuid.UUID, weekSt
 
 	var id uuid.UUID
 	err := pool.QueryRow(context.Background(),
-		`INSERT INTO weekly_plans (user_id, week_start_date) VALUES ($1, $2) RETURNING id`,
+		`INSERT INTO weekly_plans (user_id, household_id, week_start_date)
+		 VALUES ($1, (SELECT household_id FROM household_members WHERE user_id = $1), $2)
+		 RETURNING id`,
 		userID, weekStartDate,
 	).Scan(&id)
 	if err != nil {
@@ -167,6 +169,17 @@ func createTestRecipeWithIngredient(t *testing.T, pool *pgxpool.Pool, ownerID, i
 	}
 
 	return recipeID
+}
+
+func joinHousehold(t *testing.T, pool *pgxpool.Pool, a, b uuid.UUID) {
+	t.Helper()
+	var aHousehold uuid.UUID
+	if err := pool.QueryRow(context.Background(), `SELECT household_id FROM household_members WHERE user_id = $1`, a).Scan(&aHousehold); err != nil {
+		t.Fatalf("looking up a's household: %v", err)
+	}
+	if _, err := pool.Exec(context.Background(), `UPDATE household_members SET household_id = $1 WHERE user_id = $2`, aHousehold, b); err != nil {
+		t.Fatalf("joining b to a's household: %v", err)
+	}
 }
 
 func addPlanSlot(t *testing.T, pool *pgxpool.Pool, planID, recipeID uuid.UUID, dayOfWeek int, mealType string, servingsMultiplier float64) uuid.UUID {
