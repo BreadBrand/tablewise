@@ -247,6 +247,14 @@ func (s *Service) Accept(ctx context.Context, userID, inviteID uuid.UUID) (Invit
 		return Invite{}, ErrForbidden
 	}
 
+	targetSize, err := householdSize(ctx, tx, invite.HouseholdID)
+	if err != nil {
+		return Invite{}, err
+	}
+	if targetSize >= maxHouseholdSize {
+		return Invite{}, validationErrorf("that household already has %d members", maxHouseholdSize)
+	}
+
 	if _, err := tx.Exec(ctx, `UPDATE household_members SET household_id = $1 WHERE user_id = $2`, invite.HouseholdID, userID); err != nil {
 		return Invite{}, err
 	}

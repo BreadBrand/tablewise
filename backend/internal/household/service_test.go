@@ -189,6 +189,40 @@ func TestAccept_OnlyTheInvitedUserCanAccept(t *testing.T) {
 	}
 }
 
+func TestAccept_SecondAcceptOnceHouseholdIsFullReturnsValidationError(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	a, _ := createTestUser(t, pool)
+	b, bEmail := createTestUser(t, pool)
+	d, dEmail := createTestUser(t, pool)
+
+	inviteB, err := svc.Invite(context.Background(), a, bEmail)
+	if err != nil {
+		t.Fatalf("Invite(a->b) returned error: %v", err)
+	}
+	inviteD, err := svc.Invite(context.Background(), a, dEmail)
+	if err != nil {
+		t.Fatalf("Invite(a->d) returned error: %v", err)
+	}
+
+	if _, err := svc.Accept(context.Background(), b, inviteB.ID); err != nil {
+		t.Fatalf("Accept(b) returned error: %v", err)
+	}
+
+	_, err = svc.Accept(context.Background(), d, inviteD.ID)
+	if !errors.Is(err, ErrValidation) {
+		t.Errorf("Accept(d) error = %v, want ErrValidation (target household already full)", err)
+	}
+
+	members, err := svc.Members(context.Background(), a)
+	if err != nil {
+		t.Fatalf("Members returned error: %v", err)
+	}
+	if len(members) != 2 {
+		t.Errorf("household members = %d, want 2 (d's accept must not have moved them in)", len(members))
+	}
+}
+
 func TestDecline_MarksInviteDeclinedWithoutMergingHouseholds(t *testing.T) {
 	pool := testPool(t)
 	svc := NewService(pool)
