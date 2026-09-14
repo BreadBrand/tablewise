@@ -258,8 +258,12 @@ func (s *Service) Accept(ctx context.Context, userID, inviteID uuid.UUID) (Invit
 	if _, err := tx.Exec(ctx, `UPDATE household_members SET household_id = $1 WHERE user_id = $2`, invite.HouseholdID, userID); err != nil {
 		return Invite{}, err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE household_invites SET status = 'accepted', responded_at = now() WHERE id = $1`, inviteID); err != nil {
+	tag, err := tx.Exec(ctx, `UPDATE household_invites SET status = 'accepted', responded_at = now() WHERE id = $1 AND status = 'pending'`, inviteID)
+	if err != nil {
 		return Invite{}, err
+	}
+	if tag.RowsAffected() == 0 {
+		return Invite{}, validationErrorf("invite is no longer pending")
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return Invite{}, err

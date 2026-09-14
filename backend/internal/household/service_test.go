@@ -3,6 +3,7 @@ package household
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 
 	"github.com/google/uuid"
@@ -186,6 +187,53 @@ func TestAccept_OnlyTheInvitedUserCanAccept(t *testing.T) {
 	_, err = svc.Accept(context.Background(), c, invite.ID)
 	if !errors.Is(err, ErrForbidden) {
 		t.Errorf("Accept(wrong user) error = %v, want ErrForbidden", err)
+	}
+}
+
+// TestAccept_ConcurrentAcceptOfSameInviteReturnsValidationError proves the
+// final UPDATE re-asserts status = 'pending': it races two Accept calls for
+// the same pending invite against each other. Both calls' initial SELECTs
+// can see the invite as pending (neither has committed yet), so only the
+// closing "AND status = 'pending'" on the final UPDATE stops the loser from
+// silently re-accepting an invite the winner already consumed.
+func TestAccept_ConcurrentAcceptOfSameInviteReturnsValidationError(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	a, _ := createTestUser(t, pool)
+	b, bEmail := createTestUser(t, pool)
+
+	invite, err := svc.Invite(context.Background(), a, bEmail)
+	if err != nil {
+		t.Fatalf("Invite returned error: %v", err)
+	}
+
+	var wg sync.WaitGroup
+	errs := make([]error, 2)
+	start := make(chan struct{})
+	for i := 0; i < 2; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			<-start
+			_, errs[i] = svc.Accept(context.Background(), b, invite.ID)
+		}(i)
+	}
+	close(start)
+	wg.Wait()
+
+	var successes, validationErrs int
+	for _, err := range errs {
+		switch {
+		case err == nil:
+			successes++
+		case errors.Is(err, ErrValidation):
+			validationErrs++
+		default:
+			t.Errorf("Accept returned unexpected error: %v", err)
+		}
+	}
+	if successes != 1 || validationErrs != 1 {
+		t.Errorf("got %d successes and %d ErrValidation errors, want exactly 1 of each (errs: %v)", successes, validationErrs, errs)
 	}
 }
 
