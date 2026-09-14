@@ -49,8 +49,20 @@ export function RecipeDetailPane() {
     deleteMutation.mutate(id)
   }
 
-  if (error && !recipe) return <p className="error-text">Recipe not found.</p>
-  if (!recipe) return <p>Loading…</p>
+  if (error && !recipe) {
+    return (
+      <div className={styles.root}>
+        <p className={`error-text ${styles.placeholder}`}>Recipe not found.</p>
+      </div>
+    )
+  }
+  if (!recipe) {
+    return (
+      <div className={styles.root}>
+        <p className={styles.placeholder}>Loading…</p>
+      </div>
+    )
+  }
 
   return (
     <div className={styles.root}>

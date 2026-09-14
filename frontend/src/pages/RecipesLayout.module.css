@@ -4,9 +4,8 @@
 }
 
 .desktopBody {
-  display: flex;
-  gap: var(--space-6);
-  align-items: flex-start;
+  grid-template-columns: 1fr 2fr;
+  display: grid;
 }
 
 .sidebar {
