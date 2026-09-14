@@ -144,11 +144,15 @@ func (s *Service) Invite(ctx context.Context, invitingUserID uuid.UUID, invitedE
 
 	var invite Invite
 	err = tx.QueryRow(ctx,
-		`INSERT INTO household_invites (household_id, inviting_user_id, invited_user_id, status)
-		 VALUES ($1, $2, $3, 'pending')
-		 RETURNING id, household_id, inviting_user_id, invited_user_id, status, created_at`,
+		`WITH ins AS (
+		   INSERT INTO household_invites (household_id, inviting_user_id, invited_user_id, status)
+		   VALUES ($1, $2, $3, 'pending')
+		   RETURNING id, household_id, inviting_user_id, invited_user_id, status, created_at
+		 )
+		 SELECT ins.id, ins.household_id, ins.inviting_user_id, u.email, ins.invited_user_id, ins.status, ins.created_at
+		 FROM ins JOIN users u ON u.id = ins.inviting_user_id`,
 		invitingHouseholdID, invitingUserID, invitedUserID,
-	).Scan(&invite.ID, &invite.HouseholdID, &invite.InvitingUserID, &invite.InvitedUserID, &invite.Status, &invite.CreatedAt)
+	).Scan(&invite.ID, &invite.HouseholdID, &invite.InvitingUserID, &invite.InvitingEmail, &invite.InvitedUserID, &invite.Status, &invite.CreatedAt)
 	if err != nil {
 		return Invite{}, err
 	}

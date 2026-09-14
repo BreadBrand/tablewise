@@ -25,7 +25,7 @@ func TestHouseholdIDForUser_ReturnsSoloHouseholdByDefault(t *testing.T) {
 func TestInvite_CreatesPendingInviteForExistingEmail(t *testing.T) {
 	pool := testPool(t)
 	svc := NewService(pool)
-	inviter, _ := createTestUser(t, pool)
+	inviter, inviterEmail := createTestUser(t, pool)
 	_, invitedEmail := createTestUser(t, pool)
 
 	invite, err := svc.Invite(context.Background(), inviter, invitedEmail)
@@ -37,6 +37,9 @@ func TestInvite_CreatesPendingInviteForExistingEmail(t *testing.T) {
 	}
 	if invite.InvitedEmail != invitedEmail {
 		t.Errorf("InvitedEmail = %q, want %q", invite.InvitedEmail, invitedEmail)
+	}
+	if invite.InvitingEmail != inviterEmail {
+		t.Errorf("InvitingEmail = %q, want %q", invite.InvitingEmail, inviterEmail)
 	}
 }
 
