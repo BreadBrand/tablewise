@@ -30,6 +30,7 @@ function existingRecipe(): Recipe {
     id: 'r1',
     title: 'Oatmeal',
     instructions: ['Cook it.'],
+    instructionsNotNeeded: false,
     servings: 2,
     sourceType: 'manual',
     sourceUrl: null,
@@ -166,6 +167,32 @@ describe('RecipeFormPage', () => {
 
     expect(await screen.findByText(/enter it manually/i)).toBeInTheDocument()
     expect(screen.queryByText('detail page')).not.toBeInTheDocument()
+  })
+
+  it('checking "no instructions needed" hides the step inputs and submits without instructions', async () => {
+    mockedCreate.mockResolvedValue({ ...existingRecipe(), id: 'new-id', title: 'Dino Nuggets', instructionsNotNeeded: true, instructions: [] })
+    const user = userEvent.setup()
+    renderCreate()
+
+    await user.type(screen.getByLabelText('Title'), 'Dino Nuggets')
+    await user.click(screen.getByLabelText('snack'))
+    await user.type(screen.getByPlaceholderText('Ingredient name'), 'dino nuggets')
+    await user.type(screen.getByPlaceholderText('Qty'), '1')
+    await user.type(screen.getByPlaceholderText('Unit (e.g. cup, tbsp, g)'), 'each')
+
+    await user.click(screen.getByLabelText(/no instructions needed/i))
+    expect(screen.queryByLabelText('Step 1')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /create recipe/i }))
+
+    await waitFor(() => expect(mockedCreate).toHaveBeenCalled())
+    expect(mockedCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Dino Nuggets',
+        instructions: [],
+        instructionsNotNeeded: true,
+      }),
+    )
   })
 
   it('does not show the import toggle in edit mode', async () => {

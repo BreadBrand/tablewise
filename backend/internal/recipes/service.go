@@ -35,10 +35,11 @@ var validMealTypes = map[string]bool{
 }
 
 type Recipe struct {
-	ID              uuid.UUID
-	Title           string
-	Instructions    []string
-	Servings        int
+	ID                    uuid.UUID
+	Title                 string
+	Instructions          []string
+	InstructionsNotNeeded bool
+	Servings              int
 	SourceType      string
 	SourceURL       *string
 	AttributionName *string
@@ -61,9 +62,10 @@ type IngredientInput struct {
 }
 
 type CreateInput struct {
-	Title           string
-	Instructions    []string
-	Servings        int
+	Title                 string
+	Instructions          []string
+	InstructionsNotNeeded bool
+	Servings              int
 	MealTypes       []string
 	Ingredients     []IngredientInput
 	AttributionName *string
@@ -94,11 +96,11 @@ func nonBlankSteps(steps []string) []string {
 	return result
 }
 
-func validateRecipeInput(title string, instructions []string, servings int, mealTypes []string, ingredients []IngredientInput) error {
+func validateRecipeInput(title string, instructions []string, instructionsNotNeeded bool, servings int, mealTypes []string, ingredients []IngredientInput) error {
 	if title == "" {
 		return validationErrorf("title is required")
 	}
-	if len(nonBlankSteps(instructions)) == 0 {
+	if !instructionsNotNeeded && len(nonBlankSteps(instructions)) == 0 {
 		return validationErrorf("instructions are required")
 	}
 	if servings <= 0 {
@@ -151,8 +153,12 @@ func (s *Service) CreateStarter(ctx context.Context, input CreateInput) (Recipe,
 }
 
 func (s *Service) create(ctx context.Context, ownerUserID *uuid.UUID, sourceType string, sourceURL *string, input CreateInput) (Recipe, error) {
-	if err := validateRecipeInput(input.Title, input.Instructions, input.Servings, input.MealTypes, input.Ingredients); err != nil {
+	if err := validateRecipeInput(input.Title, input.Instructions, input.InstructionsNotNeeded, input.Servings, input.MealTypes, input.Ingredients); err != nil {
 		return Recipe{}, err
+	}
+	instructions := input.Instructions
+	if input.InstructionsNotNeeded {
+		instructions = nil
 	}
 
 	tx, err := s.pool.Begin(ctx)
@@ -163,11 +169,11 @@ func (s *Service) create(ctx context.Context, ownerUserID *uuid.UUID, sourceType
 
 	var recipe Recipe
 	err = tx.QueryRow(ctx,
-		`INSERT INTO recipes (owner_user_id, title, instructions, servings, source_type, source_url, attribution_name, attribution_url)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-		 RETURNING id, title, instructions, servings, source_type, source_url, attribution_name, attribution_url`,
-		ownerUserID, input.Title, input.Instructions, input.Servings, sourceType, sourceURL, input.AttributionName, input.AttributionURL,
-	).Scan(&recipe.ID, &recipe.Title, &recipe.Instructions, &recipe.Servings, &recipe.SourceType, &recipe.SourceURL, &recipe.AttributionName, &recipe.AttributionURL)
+		`INSERT INTO recipes (owner_user_id, title, instructions, instructions_not_needed, servings, source_type, source_url, attribution_name, attribution_url)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+		 RETURNING id, title, instructions, instructions_not_needed, servings, source_type, source_url, attribution_name, attribution_url`,
+		ownerUserID, input.Title, instructions, input.InstructionsNotNeeded, input.Servings, sourceType, sourceURL, input.AttributionName, input.AttributionURL,
+	).Scan(&recipe.ID, &recipe.Title, &recipe.Instructions, &recipe.InstructionsNotNeeded, &recipe.Servings, &recipe.SourceType, &recipe.SourceURL, &recipe.AttributionName, &recipe.AttributionURL)
 	if err != nil {
 		return Recipe{}, err
 	}
@@ -204,7 +210,7 @@ type ListFilter struct {
 // for a library of any size.
 func (s *Service) List(ctx context.Context, userID uuid.UUID, filter ListFilter) ([]Recipe, error) {
 	rows, err := s.pool.Query(ctx,
-		`SELECT r.id, r.title, r.instructions, r.servings, r.source_type, r.source_url,
+		`SELECT r.id, r.title, r.instructions, r.instructions_not_needed, r.servings, r.source_type, r.source_url,
 		        r.attribution_name, r.attribution_url,
 		        COALESCE(array_agg(DISTINCT mt.meal_type) FILTER (WHERE mt.meal_type IS NOT NULL), '{}')
 		 FROM recipes r
@@ -227,7 +233,7 @@ func (s *Service) List(ctx context.Context, userID uuid.UUID, filter ListFilter)
 	var recipeList []Recipe
 	for rows.Next() {
 		var r Recipe
-		if err := rows.Scan(&r.ID, &r.Title, &r.Instructions, &r.Servings, &r.SourceType, &r.SourceURL, &r.AttributionName, &r.AttributionURL, &r.MealTypes); err != nil {
+		if err := rows.Scan(&r.ID, &r.Title, &r.Instructions, &r.InstructionsNotNeeded, &r.Servings, &r.SourceType, &r.SourceURL, &r.AttributionName, &r.AttributionURL, &r.MealTypes); err != nil {
 			return nil, err
 		}
 		recipeList = append(recipeList, r)
@@ -252,7 +258,7 @@ func (s *Service) List(ctx context.Context, userID uuid.UUID, filter ListFilter)
 func (s *Service) Get(ctx context.Context, userID, recipeID uuid.UUID) (Recipe, error) {
 	var r Recipe
 	err := s.pool.QueryRow(ctx,
-		`SELECT r.id, r.title, r.instructions, r.servings, r.source_type, r.source_url,
+		`SELECT r.id, r.title, r.instructions, r.instructions_not_needed, r.servings, r.source_type, r.source_url,
 		        r.attribution_name, r.attribution_url,
 		        COALESCE(array_agg(DISTINCT mt.meal_type) FILTER (WHERE mt.meal_type IS NOT NULL), '{}')
 		 FROM recipes r
@@ -260,7 +266,7 @@ func (s *Service) Get(ctx context.Context, userID, recipeID uuid.UUID) (Recipe, 
 		 WHERE r.id = $1 AND (r.owner_user_id = $2 OR r.source_type = 'starter')
 		 GROUP BY r.id`,
 		recipeID, userID,
-	).Scan(&r.ID, &r.Title, &r.Instructions, &r.Servings, &r.SourceType, &r.SourceURL, &r.AttributionName, &r.AttributionURL, &r.MealTypes)
+	).Scan(&r.ID, &r.Title, &r.Instructions, &r.InstructionsNotNeeded, &r.Servings, &r.SourceType, &r.SourceURL, &r.AttributionName, &r.AttributionURL, &r.MealTypes)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return Recipe{}, ErrNotFound
@@ -282,8 +288,12 @@ func (s *Service) Get(ctx context.Context, userID, recipeID uuid.UUID) (Recipe, 
 // users' recipes both come back as ErrForbidden, matching the contract's
 // "starter recipes are read-only" rule.
 func (s *Service) Update(ctx context.Context, userID, recipeID uuid.UUID, input CreateInput) (Recipe, error) {
-	if err := validateRecipeInput(input.Title, input.Instructions, input.Servings, input.MealTypes, input.Ingredients); err != nil {
+	if err := validateRecipeInput(input.Title, input.Instructions, input.InstructionsNotNeeded, input.Servings, input.MealTypes, input.Ingredients); err != nil {
 		return Recipe{}, err
+	}
+	instructions := input.Instructions
+	if input.InstructionsNotNeeded {
+		instructions = nil
 	}
 
 	tx, err := s.pool.Begin(ctx)
@@ -298,12 +308,12 @@ func (s *Service) Update(ctx context.Context, userID, recipeID uuid.UUID, input 
 
 	var recipe Recipe
 	err = tx.QueryRow(ctx,
-		`UPDATE recipes SET title = $1, instructions = $2, servings = $3,
-		        attribution_name = $4, attribution_url = $5
-		 WHERE id = $6
-		 RETURNING id, title, instructions, servings, source_type, source_url, attribution_name, attribution_url`,
-		input.Title, input.Instructions, input.Servings, input.AttributionName, input.AttributionURL, recipeID,
-	).Scan(&recipe.ID, &recipe.Title, &recipe.Instructions, &recipe.Servings, &recipe.SourceType, &recipe.SourceURL, &recipe.AttributionName, &recipe.AttributionURL)
+		`UPDATE recipes SET title = $1, instructions = $2, instructions_not_needed = $3, servings = $4,
+		        attribution_name = $5, attribution_url = $6
+		 WHERE id = $7
+		 RETURNING id, title, instructions, instructions_not_needed, servings, source_type, source_url, attribution_name, attribution_url`,
+		input.Title, instructions, input.InstructionsNotNeeded, input.Servings, input.AttributionName, input.AttributionURL, recipeID,
+	).Scan(&recipe.ID, &recipe.Title, &recipe.Instructions, &recipe.InstructionsNotNeeded, &recipe.Servings, &recipe.SourceType, &recipe.SourceURL, &recipe.AttributionName, &recipe.AttributionURL)
 	if err != nil {
 		return Recipe{}, err
 	}

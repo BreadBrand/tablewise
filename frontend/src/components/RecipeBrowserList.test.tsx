@@ -10,6 +10,7 @@ function recipe(overrides: Partial<Recipe> = {}): Recipe {
     id: 'r1',
     title: 'Oatmeal',
     instructions: ['Cook it.'],
+    instructionsNotNeeded: false,
     servings: 2,
     sourceType: 'manual',
     sourceUrl: null,

@@ -291,6 +291,50 @@ func TestCreate_ReusesAutoCreatedUnitOnSecondUse(t *testing.T) {
 	}
 }
 
+func TestCreate_InstructionsNotNeededSkipsInstructionsRequirement(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	ensureUnit(t, pool, "each", "ea", "count", 1)
+
+	recipe, err := svc.Create(context.Background(), userID, CreateInput{
+		Title:                 "Dino Nuggets",
+		InstructionsNotNeeded: true,
+		Servings:              1,
+		MealTypes:             []string{"dinner"},
+		Ingredients:           []IngredientInput{{IngredientName: "dino nuggets", Quantity: 1, Unit: "each"}},
+	})
+	if err != nil {
+		t.Fatalf("Create returned error: %v", err)
+	}
+	cleanupRecipe(t, pool, recipe.ID)
+
+	if !recipe.InstructionsNotNeeded {
+		t.Errorf("InstructionsNotNeeded = false, want true")
+	}
+	if len(recipe.Instructions) != 0 {
+		t.Errorf("Instructions = %v, want empty", recipe.Instructions)
+	}
+}
+
+func TestCreate_InstructionsStillRequiredWhenFlagFalse(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	ensureUnit(t, pool, "cup", "c", "volume", 236.588)
+
+	_, err := svc.Create(context.Background(), userID, CreateInput{
+		Title:        "No Instructions",
+		Instructions: nil,
+		Servings:     1,
+		MealTypes:    []string{"lunch"},
+		Ingredients:  []IngredientInput{{IngredientName: "salt", Quantity: 1, Unit: "cup"}},
+	})
+	if !errors.Is(err, ErrValidation) {
+		t.Errorf("Create error = %v, want ErrValidation", err)
+	}
+}
+
 func TestCreateImported_SetsSourceTypeAndSourceURL(t *testing.T) {
 	pool := testPool(t)
 	svc := NewService(pool)

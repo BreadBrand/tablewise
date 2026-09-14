@@ -113,6 +113,7 @@ export interface Recipe {
   id: string
   title: string
   instructions: string[]
+  instructionsNotNeeded: boolean
   servings: number
   sourceType: 'starter' | 'manual' | 'imported'
   sourceUrl: string | null
@@ -125,6 +126,7 @@ export interface Recipe {
 export interface RecipeInput {
   title: string
   instructions: string[]
+  instructionsNotNeeded: boolean
   servings: number
   mealTypes: string[]
   ingredients: Ingredient[]

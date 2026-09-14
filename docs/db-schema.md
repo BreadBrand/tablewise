@@ -53,7 +53,8 @@ This table is what allows "2 cups flour" and "240g flour" to merge into one groc
 | id | uuid, PK | |
 | owner_user_id | uuid, FK → users.id, nullable | null for pre-loaded starter recipes |
 | title | text, not null | |
-| instructions | text[], not null | ordered list of steps |
+| instructions | text[], nullable | ordered list of steps; null when instructions_not_needed is true |
+| instructions_not_needed | boolean, not null, default false | set when a recipe needs no prep steps (e.g. "heat nuggets", "make a sandwich") — bypasses the instructions-required validation |
 | servings | integer, not null | |
 | source_type | text, not null | enum-like: 'starter' \| 'manual' \| 'imported' |
 | source_url | text, nullable | populated when source_type = 'imported' — where the recipe was fetched from, not the same thing as attribution (a cookbook has no URL at all) |

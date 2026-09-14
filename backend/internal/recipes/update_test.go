@@ -50,6 +50,30 @@ func TestUpdate_OwnerCanReplaceTitleMealTypesAndIngredients(t *testing.T) {
 	}
 }
 
+func TestUpdate_CanSetInstructionsNotNeeded(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userA := createTestUser(t, pool)
+	recipe := createTestRecipe(t, pool, svc, userA, []string{"lunch"})
+
+	updated, err := svc.Update(context.Background(), userA, recipe.ID, CreateInput{
+		Title:                 recipe.Title,
+		InstructionsNotNeeded: true,
+		Servings:              recipe.Servings,
+		MealTypes:             []string{"lunch"},
+		Ingredients:           []IngredientInput{{IngredientName: "salt", Quantity: 1, Unit: "cup"}},
+	})
+	if err != nil {
+		t.Fatalf("Update returned error: %v", err)
+	}
+	if !updated.InstructionsNotNeeded {
+		t.Errorf("InstructionsNotNeeded = false, want true")
+	}
+	if len(updated.Instructions) != 0 {
+		t.Errorf("Instructions = %v, want empty", updated.Instructions)
+	}
+}
+
 func TestUpdate_NonOwnerReturnsErrForbidden(t *testing.T) {
 	pool := testPool(t)
 	svc := NewService(pool)

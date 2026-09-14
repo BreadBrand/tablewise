@@ -61,6 +61,7 @@ describe('App route tree: /recipes*', () => {
       id: 'r1',
       title: 'Oatmeal',
       instructions: ['Cook it.'],
+      instructionsNotNeeded: false,
       servings: 2,
       sourceType: 'manual',
       sourceUrl: null,

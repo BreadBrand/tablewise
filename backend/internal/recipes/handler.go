@@ -27,13 +27,14 @@ type ingredientRequest struct {
 }
 
 type recipeRequest struct {
-	Title           string              `json:"title"`
-	Instructions    []string            `json:"instructions"`
-	Servings        int                 `json:"servings"`
-	MealTypes       []string            `json:"mealTypes"`
-	Ingredients     []ingredientRequest `json:"ingredients"`
-	AttributionName *string             `json:"attributionName"`
-	AttributionURL  *string             `json:"attributionUrl"`
+	Title                 string              `json:"title"`
+	Instructions          []string            `json:"instructions"`
+	InstructionsNotNeeded bool                `json:"instructionsNotNeeded"`
+	Servings              int                 `json:"servings"`
+	MealTypes             []string            `json:"mealTypes"`
+	Ingredients           []ingredientRequest `json:"ingredients"`
+	AttributionName       *string             `json:"attributionName"`
+	AttributionURL        *string             `json:"attributionUrl"`
 }
 
 func (req recipeRequest) toCreateInput() (CreateInput, error) {
@@ -56,13 +57,14 @@ func (req recipeRequest) toCreateInput() (CreateInput, error) {
 	}
 
 	return CreateInput{
-		Title:           req.Title,
-		Instructions:    req.Instructions,
-		Servings:        req.Servings,
-		MealTypes:       req.MealTypes,
-		Ingredients:     ingredients,
-		AttributionName: req.AttributionName,
-		AttributionURL:  req.AttributionURL,
+		Title:                 req.Title,
+		Instructions:          req.Instructions,
+		InstructionsNotNeeded: req.InstructionsNotNeeded,
+		Servings:              req.Servings,
+		MealTypes:             req.MealTypes,
+		Ingredients:           ingredients,
+		AttributionName:       req.AttributionName,
+		AttributionURL:        req.AttributionURL,
 	}, nil
 }
 
@@ -73,16 +75,17 @@ type ingredientResponse struct {
 }
 
 type recipeResponse struct {
-	ID              string               `json:"id"`
-	Title           string               `json:"title"`
-	Instructions    []string             `json:"instructions"`
-	Servings        int                  `json:"servings"`
-	SourceType      string               `json:"sourceType"`
-	SourceURL       *string              `json:"sourceUrl"`
-	AttributionName *string              `json:"attributionName"`
-	AttributionURL  *string              `json:"attributionUrl"`
-	MealTypes       []string             `json:"mealTypes"`
-	Ingredients     []ingredientResponse `json:"ingredients"`
+	ID                    string               `json:"id"`
+	Title                 string               `json:"title"`
+	Instructions          []string             `json:"instructions"`
+	InstructionsNotNeeded bool                 `json:"instructionsNotNeeded"`
+	Servings              int                  `json:"servings"`
+	SourceType            string               `json:"sourceType"`
+	SourceURL             *string              `json:"sourceUrl"`
+	AttributionName       *string              `json:"attributionName"`
+	AttributionURL        *string              `json:"attributionUrl"`
+	MealTypes             []string             `json:"mealTypes"`
+	Ingredients           []ingredientResponse `json:"ingredients"`
 }
 
 func toRecipeResponse(r Recipe) recipeResponse {
@@ -104,16 +107,17 @@ func toRecipeResponse(r Recipe) recipeResponse {
 	}
 
 	return recipeResponse{
-		ID:              r.ID.String(),
-		Title:           r.Title,
-		Instructions:    instructions,
-		Servings:        r.Servings,
-		SourceType:      r.SourceType,
-		SourceURL:       r.SourceURL,
-		AttributionName: r.AttributionName,
-		AttributionURL:  r.AttributionURL,
-		MealTypes:       mealTypes,
-		Ingredients:     ingredients,
+		ID:                    r.ID.String(),
+		Title:                 r.Title,
+		Instructions:          instructions,
+		InstructionsNotNeeded: r.InstructionsNotNeeded,
+		Servings:              r.Servings,
+		SourceType:            r.SourceType,
+		SourceURL:             r.SourceURL,
+		AttributionName:       r.AttributionName,
+		AttributionURL:        r.AttributionURL,
+		MealTypes:             mealTypes,
+		Ingredients:           ingredients,
 	}
 }
 

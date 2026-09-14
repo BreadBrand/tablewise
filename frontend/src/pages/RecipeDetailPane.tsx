@@ -94,12 +94,16 @@ export function RecipeDetailPane() {
           ))}
         </ul>
 
-        <h2>Instructions</h2>
-        <ol className={styles.instructions}>
-          {recipe.instructions.map((step, i) => (
-            <li key={i}>{step}</li>
-          ))}
-        </ol>
+        {!recipe.instructionsNotNeeded && (
+          <>
+            <h2>Instructions</h2>
+            <ol className={styles.instructions}>
+              {recipe.instructions.map((step, i) => (
+                <li key={i}>{step}</li>
+              ))}
+            </ol>
+          </>
+        )}
       </div>
 
       {recipe.sourceType !== 'starter' && (
