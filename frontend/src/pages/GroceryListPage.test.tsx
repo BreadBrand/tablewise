@@ -228,7 +228,6 @@ describe('GroceryListPage', () => {
     mockedGet.mockResolvedValue(list())
     mockedAddManual.mockResolvedValue({
       id: 'm2',
-      ingredientId: null,
       ingredientName: 'Napkins',
       quantity: 1,
       unit: 'tablespoon',
