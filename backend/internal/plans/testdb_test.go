@@ -83,3 +83,14 @@ func createTestRecipe(t *testing.T, pool *pgxpool.Pool, ownerUserID *uuid.UUID, 
 	})
 	return id
 }
+
+func joinHousehold(t *testing.T, pool *pgxpool.Pool, a, b uuid.UUID) {
+	t.Helper()
+	var aHousehold uuid.UUID
+	if err := pool.QueryRow(context.Background(), `SELECT household_id FROM household_members WHERE user_id = $1`, a).Scan(&aHousehold); err != nil {
+		t.Fatalf("looking up a's household: %v", err)
+	}
+	if _, err := pool.Exec(context.Background(), `UPDATE household_members SET household_id = $1 WHERE user_id = $2`, aHousehold, b); err != nil {
+		t.Fatalf("joining b to a's household: %v", err)
+	}
+}

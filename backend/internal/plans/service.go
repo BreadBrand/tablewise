@@ -1,6 +1,6 @@
 // Package plans implements the weekly planner (FR12-FR17): one weekly_plans
-// row per user per week, holding day/meal-type plan_slots that each point
-// at a recipe.
+// row per household per week, holding day/meal-type plan_slots that each
+// point at a recipe. Household members share the same plan row.
 package plans
 
 import (
@@ -73,8 +73,22 @@ func validationErrorf(format string, args ...interface{}) error {
 	return fmt.Errorf("%w: %s", ErrValidation, fmt.Sprintf(format, args...))
 }
 
-// GetOrCreateWeek returns the user's plan for the given week, creating an
-// empty one if it doesn't exist yet (FR12, FR17).
+// householdIDForUser resolves the household a user belongs to. Every user
+// has exactly one household (solo by default, shared once they accept an
+// invite -- see the household package), so this is what every
+// weekly_plans lookup/write resolves through instead of the raw userID.
+func householdIDForUser(ctx context.Context, q interface {
+	QueryRow(ctx context.Context, sql string, args ...interface{}) pgx.Row
+}, userID uuid.UUID) (uuid.UUID, error) {
+	var householdID uuid.UUID
+	err := q.QueryRow(ctx, `SELECT household_id FROM household_members WHERE user_id = $1`, userID).Scan(&householdID)
+	return householdID, err
+}
+
+// GetOrCreateWeek returns the household's plan for the given week, creating
+// an empty one if it doesn't exist yet (FR12, FR17). Household members
+// share one weekly_plans row per week, so whichever member calls this
+// first creates it and every other member sees the same plan.
 func (s *Service) GetOrCreateWeek(ctx context.Context, userID uuid.UUID, weekStart time.Time) (WeeklyPlan, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -82,12 +96,17 @@ func (s *Service) GetOrCreateWeek(ctx context.Context, userID uuid.UUID, weekSta
 	}
 	defer tx.Rollback(ctx)
 
+	householdID, err := householdIDForUser(ctx, tx, userID)
+	if err != nil {
+		return WeeklyPlan{}, err
+	}
+
 	var plan WeeklyPlan
 	err = tx.QueryRow(ctx,
-		`INSERT INTO weekly_plans (user_id, week_start_date) VALUES ($1, $2)
-		 ON CONFLICT (user_id, week_start_date) DO UPDATE SET user_id = EXCLUDED.user_id
+		`INSERT INTO weekly_plans (user_id, household_id, week_start_date) VALUES ($1, $2, $3)
+		 ON CONFLICT (household_id, week_start_date) DO UPDATE SET household_id = EXCLUDED.household_id
 		 RETURNING id, week_start_date`,
-		userID, weekStart,
+		userID, householdID, weekStart,
 	).Scan(&plan.ID, &plan.WeekStartDate)
 	if err != nil {
 		return WeeklyPlan{}, err
@@ -106,12 +125,17 @@ func (s *Service) GetOrCreateWeek(ctx context.Context, userID uuid.UUID, weekSta
 	return plan, nil
 }
 
-// ListWeeks returns a summary of every week the user has a plan for, newest
-// first (FR17).
+// ListWeeks returns a summary of every week the user's household has a plan
+// for, newest first (FR17).
 func (s *Service) ListWeeks(ctx context.Context, userID uuid.UUID) ([]WeeklyPlanSummary, error) {
+	householdID, err := householdIDForUser(ctx, s.pool, userID)
+	if err != nil {
+		return nil, err
+	}
+
 	rows, err := s.pool.Query(ctx,
-		`SELECT id, week_start_date FROM weekly_plans WHERE user_id = $1 ORDER BY week_start_date DESC`,
-		userID,
+		`SELECT id, week_start_date FROM weekly_plans WHERE household_id = $1 ORDER BY week_start_date DESC`,
+		householdID,
 	)
 	if err != nil {
 		return nil, err
@@ -155,7 +179,10 @@ func (s *Service) AddSlot(ctx context.Context, userID, planID uuid.UUID, input A
 
 	var recipeTitle string
 	err = tx.QueryRow(ctx,
-		`SELECT title FROM recipes WHERE id = $1 AND (owner_user_id = $2 OR source_type = 'starter')`,
+		`SELECT title FROM recipes WHERE id = $1 AND (
+		   owner_user_id IN (SELECT user_id FROM household_members WHERE household_id = (SELECT household_id FROM household_members WHERE user_id = $2))
+		   OR source_type = 'starter'
+		 )`,
 		input.RecipeID, userID,
 	).Scan(&recipeTitle)
 	if err != nil {
@@ -328,15 +355,19 @@ func (s *Service) ResetWeek(ctx context.Context, userID, planID uuid.UUID) error
 }
 
 func checkPlanOwnership(ctx context.Context, tx pgx.Tx, userID, planID uuid.UUID) error {
-	var ownerUserID uuid.UUID
-	err := tx.QueryRow(ctx, `SELECT user_id FROM weekly_plans WHERE id = $1`, planID).Scan(&ownerUserID)
+	var planHouseholdID uuid.UUID
+	err := tx.QueryRow(ctx, `SELECT household_id FROM weekly_plans WHERE id = $1`, planID).Scan(&planHouseholdID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}
 		return err
 	}
-	if ownerUserID != userID {
+	callerHouseholdID, err := householdIDForUser(ctx, tx, userID)
+	if err != nil {
+		return err
+	}
+	if planHouseholdID != callerHouseholdID {
 		return ErrForbidden
 	}
 	return nil

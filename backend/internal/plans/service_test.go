@@ -470,6 +470,52 @@ func TestRemoveSlot_NotOwnedReturnsForbidden(t *testing.T) {
 	}
 }
 
+func TestGetOrCreateWeek_HouseholdMembersShareTheSamePlan(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userA := createTestUser(t, pool)
+	userB := createTestUser(t, pool)
+	joinHousehold(t, pool, userA, userB)
+	weekStart := time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC)
+
+	planA, err := svc.GetOrCreateWeek(context.Background(), userA, weekStart)
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek(userA) returned error: %v", err)
+	}
+	planB, err := svc.GetOrCreateWeek(context.Background(), userB, weekStart)
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek(userB) returned error: %v", err)
+	}
+	if planA.ID != planB.ID {
+		t.Errorf("planA.ID = %v, planB.ID = %v, want the same plan for household members", planA.ID, planB.ID)
+	}
+}
+
+func TestAddSlot_HouseholdMemberCanAddToPartnersPlan(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userA := createTestUser(t, pool)
+	userB := createTestUser(t, pool)
+	joinHousehold(t, pool, userA, userB)
+	recipeID := createTestRecipe(t, pool, &userA, "manual", "Test Recipe")
+	weekStart := time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC)
+
+	plan, err := svc.GetOrCreateWeek(context.Background(), userA, weekStart)
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek returned error: %v", err)
+	}
+
+	slot, err := svc.AddSlot(context.Background(), userB, plan.ID, AddSlotInput{
+		DayOfWeek: 0, MealType: "dinner", SlotOrder: 0, RecipeID: recipeID, ServingsMultiplier: 1,
+	})
+	if err != nil {
+		t.Fatalf("AddSlot(userB, plan owned via household) returned error: %v", err)
+	}
+	if slot.Recipe.ID != recipeID {
+		t.Errorf("slot.Recipe.ID = %v, want %v", slot.Recipe.ID, recipeID)
+	}
+}
+
 func TestListWeeks_ReturnsOnlyCallingUsersWeeks(t *testing.T) {
 	pool := testPool(t)
 	svc := NewService(pool)

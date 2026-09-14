@@ -272,7 +272,8 @@ func TestDeleteHandler_RecipeInUseReturns409(t *testing.T) {
 
 	var planID uuid.UUID
 	err := pool.QueryRow(context.Background(),
-		`INSERT INTO weekly_plans (user_id, week_start_date) VALUES ($1, '2026-01-05') RETURNING id`,
+		`INSERT INTO weekly_plans (user_id, household_id, week_start_date)
+		 VALUES ($1, (SELECT household_id FROM household_members WHERE user_id = $1), '2026-01-05') RETURNING id`,
 		userID,
 	).Scan(&planID)
 	if err != nil {
