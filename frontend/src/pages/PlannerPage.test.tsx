@@ -6,6 +6,7 @@ import { PlannerPage } from './PlannerPage'
 import { RECIPE_DRAG_MIME } from '../components/RecipePicker'
 import { SLOT_DRAG_MIME } from '../components/PlanSlotCell'
 import { useMediaQuery } from '../lib/useMediaQuery'
+import { formatDayLabel } from '../lib/week'
 import { TestQueryProvider } from '../test/TestQueryProvider'
 import * as api from '../lib/api'
 import type { WeeklyPlan } from '../lib/api'
@@ -424,12 +425,25 @@ describe('PlannerPage', () => {
   })
 
   it('renders the mobile day-stack view instead of the desktop grid on a narrow viewport', async () => {
-    mockedUseMediaQuery.mockReturnValue(true)
-    mockedGetWeekPlan.mockResolvedValue(emptyPlan('2026-09-06'))
+    // PlannerPage derives its default week from the real system clock
+    // (see lib/week.ts's todayWeekStart), so pin only Date -- leaving real
+    // timers in place keeps Testing Library's async findBy* polling
+    // working -- to a known Sunday, and assert against a label computed by
+    // the same formatDayLabel the component uses, rather than a string
+    // that silently goes stale as real time passes the hardcoded week.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-09-06T12:00:00Z'))
 
-    renderPage()
+    try {
+      mockedUseMediaQuery.mockReturnValue(true)
+      mockedGetWeekPlan.mockImplementation((weekStart) => Promise.resolve(emptyPlan(weekStart)))
 
-    expect(await screen.findByText('Sunday, Sep 6')).toBeInTheDocument()
-    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+      renderPage()
+
+      expect(await screen.findByText(formatDayLabel('2026-09-06', 0))).toBeInTheDocument()
+      expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
