@@ -1,0 +1,1 @@
+CREATE INDEX idx_household_invites_household_id ON household_invites(household_id);
