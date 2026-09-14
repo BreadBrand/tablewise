@@ -223,7 +223,7 @@ export function RecipeForm({ recipeId, onSaved }: Props) {
             checked={instructionsNotNeeded}
             onChange={(e) => setInstructionsNotNeeded(e.target.checked)}
           />
-          No instructions needed (e.g. a sandwich, or heating something up)
+          No instructions needed
         </label>
         {!instructionsNotNeeded && (
           <>
