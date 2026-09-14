@@ -355,3 +355,47 @@ export function addManualGroceryItem(listId: string, customName: string, quantit
 export function removeGroceryItem(itemId: string) {
   return request<void>(`/grocery-list-items/${itemId}`, { method: 'DELETE' })
 }
+
+export interface HouseholdMember {
+  userId: string
+  email: string
+}
+
+export interface HouseholdInvite {
+  id: string
+  invitingEmail: string
+  invitedEmail: string
+  status: 'pending' | 'accepted' | 'declined' | 'canceled'
+}
+
+export async function getHouseholdMembers() {
+  const { members } = await request<{ members: HouseholdMember[] }>('/household')
+  return members
+}
+
+export function getHouseholdInvites() {
+  return request<{ sent: HouseholdInvite[]; received: HouseholdInvite[] }>('/household/invites')
+}
+
+export function sendHouseholdInvite(email: string) {
+  return request<HouseholdInvite>('/household/invites', {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  })
+}
+
+export function acceptHouseholdInvite(id: string) {
+  return request<HouseholdInvite>(`/household/invites/${id}/accept`, { method: 'POST' })
+}
+
+export function declineHouseholdInvite(id: string) {
+  return request<void>(`/household/invites/${id}/decline`, { method: 'POST' })
+}
+
+export function cancelHouseholdInvite(id: string) {
+  return request<void>(`/household/invites/${id}`, { method: 'DELETE' })
+}
+
+export function leaveHousehold() {
+  return request<void>('/household/leave', { method: 'POST' })
+}

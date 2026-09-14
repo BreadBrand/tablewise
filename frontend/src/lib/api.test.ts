@@ -1,15 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   ApiError,
+  acceptHouseholdInvite,
   addManualGroceryItem,
   addSlot,
   approveGroceryList,
+  cancelHouseholdInvite,
   createRecipe,
+  declineHouseholdInvite,
   deleteRecipe,
   generateGroceryList,
   getAccessToken,
   getGroceryList,
+  getHouseholdInvites,
+  getHouseholdMembers,
   getWeekPlan,
+  leaveHousehold,
   listAmbiguities,
   listRecipes,
   listWeeks,
@@ -18,6 +24,7 @@ import {
   removeSlot,
   resolveAmbiguity,
   searchIngredients,
+  sendHouseholdInvite,
   setAccessToken,
   setGroceryItemChecked,
   signup,
@@ -329,5 +336,32 @@ describe('api client', () => {
 
     expect(fetchMock.mock.calls[0][0]).toContain('/grocery-list-items/i1')
     expect(fetchMock.mock.calls[0][1].method).toBe('DELETE')
+  })
+
+  it('getHouseholdMembers issues a GET to /household', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, { members: [{ userId: 'u1', email: 'a@example.com' }] }))
+    const members = await getHouseholdMembers()
+    expect(fetchMock.mock.calls[0][0]).toContain('/household')
+    expect(members).toEqual([{ userId: 'u1', email: 'a@example.com' }])
+  })
+
+  it('sendHouseholdInvite issues a POST to /household/invites with the email', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(201, { id: 'i1', invitingEmail: 'a@example.com', invitedEmail: 'b@example.com', status: 'pending' }))
+    await sendHouseholdInvite('b@example.com')
+    expect(fetchMock.mock.calls[0][0]).toContain('/household/invites')
+    expect(fetchMock.mock.calls[0][1].method).toBe('POST')
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ email: 'b@example.com' })
+  })
+
+  it('acceptHouseholdInvite issues a POST to /household/invites/:id/accept', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, { id: 'i1', invitingEmail: 'a@example.com', invitedEmail: 'b@example.com', status: 'accepted' }))
+    await acceptHouseholdInvite('i1')
+    expect(fetchMock.mock.calls[0][0]).toContain('/household/invites/i1/accept')
+  })
+
+  it('leaveHousehold issues a POST to /household/leave', async () => {
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }))
+    await leaveHousehold()
+    expect(fetchMock.mock.calls[0][0]).toContain('/household/leave')
   })
 })
