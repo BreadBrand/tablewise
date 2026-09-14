@@ -5,6 +5,9 @@
 *.pem
 .sqls.yml
 
+# Deploy scripts (hardcode server/host details, kept local per convention)
+deploy-*.sh
+
 # Go
 backend/bin/
 backend/*.exe
