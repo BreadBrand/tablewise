@@ -54,33 +54,28 @@ func TestInvite_UnknownEmailReturnsValidationError(t *testing.T) {
 	}
 }
 
-// TestInvite_TargetAlreadyInATwoPersonHouseholdReturnsValidationError is
-// commented out until Task 4 adds Service.Accept -- it needs Accept to
-// seed a full household before asserting Invite rejects it. Re-enable
-// verbatim in Task 4's step 1.
-//
-// func TestInvite_TargetAlreadyInATwoPersonHouseholdReturnsValidationError(t *testing.T) {
-// 	pool := testPool(t)
-// 	svc := NewService(pool)
-// 	a, _ := createTestUser(t, pool)
-// 	b, bEmail := createTestUser(t, pool)
-// 	c, _ := createTestUser(t, pool)
-//
-// 	invite, err := svc.Invite(context.Background(), a, bEmail)
-// 	if err != nil {
-// 		t.Fatalf("seeding invite a->b: %v", err)
-// 	}
-// 	if _, err := svc.Accept(context.Background(), b, invite.ID); err != nil {
-// 		t.Fatalf("seeding accept: %v", err)
-// 	}
-//
-// 	_, cEmail := createTestUser(t, pool)
-// 	_ = cEmail
-// 	_, err = svc.Invite(context.Background(), c, bEmail)
-// 	if !errors.Is(err, ErrValidation) {
-// 		t.Errorf("Invite error = %v, want ErrValidation (target already has 2 members)", err)
-// 	}
-// }
+func TestInvite_TargetAlreadyInATwoPersonHouseholdReturnsValidationError(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	a, _ := createTestUser(t, pool)
+	b, bEmail := createTestUser(t, pool)
+	c, _ := createTestUser(t, pool)
+
+	invite, err := svc.Invite(context.Background(), a, bEmail)
+	if err != nil {
+		t.Fatalf("seeding invite a->b: %v", err)
+	}
+	if _, err := svc.Accept(context.Background(), b, invite.ID); err != nil {
+		t.Fatalf("seeding accept: %v", err)
+	}
+
+	_, cEmail := createTestUser(t, pool)
+	_ = cEmail
+	_, err = svc.Invite(context.Background(), c, bEmail)
+	if !errors.Is(err, ErrValidation) {
+		t.Errorf("Invite error = %v, want ErrValidation (target already has 2 members)", err)
+	}
+}
 
 func TestListInvites_ReturnsSentAndReceived(t *testing.T) {
 	pool := testPool(t)
@@ -133,5 +128,120 @@ func TestCancel_InviterCanCancelAPendingInvite(t *testing.T) {
 	}
 	if len(sent) != 0 {
 		t.Errorf("sent invites after cancel = %d, want 0 (canceled invites are excluded)", len(sent))
+	}
+}
+
+func TestAccept_MovesInvitedUserIntoInvitingHousehold(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	a, _ := createTestUser(t, pool)
+	b, bEmail := createTestUser(t, pool)
+
+	invite, err := svc.Invite(context.Background(), a, bEmail)
+	if err != nil {
+		t.Fatalf("Invite returned error: %v", err)
+	}
+
+	accepted, err := svc.Accept(context.Background(), b, invite.ID)
+	if err != nil {
+		t.Fatalf("Accept returned error: %v", err)
+	}
+	if accepted.Status != "accepted" {
+		t.Errorf("Status = %q, want accepted", accepted.Status)
+	}
+
+	aHousehold, err := svc.HouseholdIDForUser(context.Background(), a)
+	if err != nil {
+		t.Fatalf("HouseholdIDForUser(a) returned error: %v", err)
+	}
+	bHousehold, err := svc.HouseholdIDForUser(context.Background(), b)
+	if err != nil {
+		t.Fatalf("HouseholdIDForUser(b) returned error: %v", err)
+	}
+	if aHousehold != bHousehold {
+		t.Errorf("a's household (%v) != b's household (%v) after accept", aHousehold, bHousehold)
+	}
+
+	members, err := svc.Members(context.Background(), a)
+	if err != nil {
+		t.Fatalf("Members returned error: %v", err)
+	}
+	if len(members) != 2 {
+		t.Errorf("household members = %d, want 2", len(members))
+	}
+}
+
+func TestAccept_OnlyTheInvitedUserCanAccept(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	a, _ := createTestUser(t, pool)
+	_, bEmail := createTestUser(t, pool)
+	c, _ := createTestUser(t, pool)
+
+	invite, err := svc.Invite(context.Background(), a, bEmail)
+	if err != nil {
+		t.Fatalf("Invite returned error: %v", err)
+	}
+
+	_, err = svc.Accept(context.Background(), c, invite.ID)
+	if !errors.Is(err, ErrForbidden) {
+		t.Errorf("Accept(wrong user) error = %v, want ErrForbidden", err)
+	}
+}
+
+func TestDecline_MarksInviteDeclinedWithoutMergingHouseholds(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	a, _ := createTestUser(t, pool)
+	b, bEmail := createTestUser(t, pool)
+
+	invite, err := svc.Invite(context.Background(), a, bEmail)
+	if err != nil {
+		t.Fatalf("Invite returned error: %v", err)
+	}
+
+	if err := svc.Decline(context.Background(), b, invite.ID); err != nil {
+		t.Fatalf("Decline returned error: %v", err)
+	}
+
+	aHousehold, _ := svc.HouseholdIDForUser(context.Background(), a)
+	bHousehold, _ := svc.HouseholdIDForUser(context.Background(), b)
+	if aHousehold == bHousehold {
+		t.Error("households merged after decline, want unchanged")
+	}
+}
+
+func TestLeave_GivesUserAFreshEmptyHousehold(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	a, _ := createTestUser(t, pool)
+	b, bEmail := createTestUser(t, pool)
+
+	invite, err := svc.Invite(context.Background(), a, bEmail)
+	if err != nil {
+		t.Fatalf("Invite returned error: %v", err)
+	}
+	if _, err := svc.Accept(context.Background(), b, invite.ID); err != nil {
+		t.Fatalf("Accept returned error: %v", err)
+	}
+
+	if err := svc.Leave(context.Background(), b); err != nil {
+		t.Fatalf("Leave returned error: %v", err)
+	}
+
+	aMembers, err := svc.Members(context.Background(), a)
+	if err != nil {
+		t.Fatalf("Members(a) returned error: %v", err)
+	}
+	if len(aMembers) != 1 || aMembers[0].UserID != a {
+		t.Errorf("a's household members = %+v, want just a", aMembers)
+	}
+
+	bMembers, err := svc.Members(context.Background(), b)
+	if err != nil {
+		t.Fatalf("Members(b) returned error: %v", err)
+	}
+	if len(bMembers) != 1 || bMembers[0].UserID != b {
+		t.Errorf("b's household members = %+v, want just b", bMembers)
 	}
 }

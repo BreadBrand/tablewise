@@ -1,7 +1,7 @@
 // Package household implements household accounts (FR: household
 // members, invites): resolving a user's household for scoping, and
-// managing invites between users. Accept/Decline/Leave are implemented
-// in a later task.
+// managing invites between users, including accepting, declining, and
+// leaving a household.
 package household
 
 import (
@@ -220,4 +220,68 @@ func (s *Service) setStatus(ctx context.Context, userID, inviteID uuid.UUID, sta
 	}
 	_, err = s.pool.Exec(ctx, `UPDATE household_invites SET status = $1, responded_at = now() WHERE id = $2`, status, inviteID)
 	return err
+}
+
+// Accept moves the invited user into the inviting household. Only the
+// invited user may accept their own invite.
+func (s *Service) Accept(ctx context.Context, userID, inviteID uuid.UUID) (Invite, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return Invite{}, err
+	}
+	defer tx.Rollback(ctx)
+
+	var invite Invite
+	err = tx.QueryRow(ctx,
+		`SELECT id, household_id, inviting_user_id, invited_user_id, status
+		 FROM household_invites WHERE id = $1 AND status = 'pending'`,
+		inviteID,
+	).Scan(&invite.ID, &invite.HouseholdID, &invite.InvitingUserID, &invite.InvitedUserID, &invite.Status)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Invite{}, ErrNotFound
+		}
+		return Invite{}, err
+	}
+	if invite.InvitedUserID != userID {
+		return Invite{}, ErrForbidden
+	}
+
+	if _, err := tx.Exec(ctx, `UPDATE household_members SET household_id = $1 WHERE user_id = $2`, invite.HouseholdID, userID); err != nil {
+		return Invite{}, err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE household_invites SET status = 'accepted', responded_at = now() WHERE id = $1`, inviteID); err != nil {
+		return Invite{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return Invite{}, err
+	}
+
+	invite.Status = "accepted"
+	return invite, nil
+}
+
+// Decline lets the invited user reject a pending invite.
+func (s *Service) Decline(ctx context.Context, userID, inviteID uuid.UUID) error {
+	return s.setStatus(ctx, userID, inviteID, "declined", false)
+}
+
+// Leave removes userID from their current household and gives them a
+// brand-new, empty solo household -- the remaining household member(s)
+// keep the shared plans/grocery lists/recipes.
+func (s *Service) Leave(ctx context.Context, userID uuid.UUID) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	var newHouseholdID uuid.UUID
+	if err := tx.QueryRow(ctx, `INSERT INTO households DEFAULT VALUES RETURNING id`).Scan(&newHouseholdID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE household_members SET household_id = $1 WHERE user_id = $2`, newHouseholdID, userID); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
