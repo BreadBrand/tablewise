@@ -421,7 +421,7 @@ var (
 	ingredientQuantityRe = regexp.MustCompile(`^\s*(\d+\s+\d+/\d+|\d+/\d+|\d+(\.\d+)?)\s*`)
 	unitWords            = map[string]string{
 		"cup": "cup", "cups": "cup",
-		"tablespoon": "tablespoon", "tablespoons": "tablespoon", "tbsp": "tablespoon",
+		"tablespoon": "tbls", "tablespoons": "tbls", "tbsp": "tbls", "tbls": "tbls",
 		"teaspoon": "teaspoon", "teaspoons": "teaspoon", "tsp": "teaspoon",
 		"ounce": "ounce", "ounces": "ounce", "oz": "ounce",
 		"pound": "pound", "pounds": "pound", "lb": "pound", "lbs": "pound",

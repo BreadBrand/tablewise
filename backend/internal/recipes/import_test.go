@@ -92,6 +92,13 @@ func TestParseIngredientLine(t *testing.T) {
 			wantName:     "sugar",
 		},
 		{
+			name:         "tbsp normalizes to tbls, not the retired tablespoon unit",
+			line:         "1 tbsp olive oil",
+			wantQuantity: 1,
+			wantUnit:     "tbls",
+			wantName:     "olive oil",
+		},
+		{
 			name:         "no recognized unit falls back to each",
 			line:         "3 large eggs",
 			wantQuantity: 3,
