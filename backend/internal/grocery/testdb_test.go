@@ -196,3 +196,17 @@ func addPlanSlot(t *testing.T, pool *pgxpool.Pool, planID, recipeID uuid.UUID, d
 	}
 	return id
 }
+
+func createEmptyList(t *testing.T, pool *pgxpool.Pool, planID uuid.UUID) uuid.UUID {
+	t.Helper()
+	var id uuid.UUID
+	err := pool.QueryRow(context.Background(),
+		`INSERT INTO grocery_lists (weekly_plan_id) VALUES ($1) RETURNING id`,
+		planID,
+	).Scan(&id)
+	if err != nil {
+		t.Fatalf("creating test grocery list: %v", err)
+	}
+	// grocery_lists cascades from weekly_plans, which cascades from users.
+	return id
+}

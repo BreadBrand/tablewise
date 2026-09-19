@@ -62,20 +62,24 @@ func parsePairID(id string) (a, b uuid.UUID, err error) {
 }
 
 func checkListOwnership(ctx context.Context, q queryer, userID, listID uuid.UUID) error {
-	var ownerID uuid.UUID
+	var planHouseholdID uuid.UUID
 	err := q.QueryRow(ctx,
-		`SELECT wp.user_id FROM grocery_lists gl
+		`SELECT wp.household_id FROM grocery_lists gl
 		 JOIN weekly_plans wp ON wp.id = gl.weekly_plan_id
 		 WHERE gl.id = $1`,
 		listID,
-	).Scan(&ownerID)
+	).Scan(&planHouseholdID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}
 		return err
 	}
-	if ownerID != userID {
+	var callerHouseholdID uuid.UUID
+	if err := q.QueryRow(ctx, `SELECT household_id FROM household_members WHERE user_id = $1`, userID).Scan(&callerHouseholdID); err != nil {
+		return err
+	}
+	if planHouseholdID != callerHouseholdID {
 		return ErrForbidden
 	}
 	return nil
