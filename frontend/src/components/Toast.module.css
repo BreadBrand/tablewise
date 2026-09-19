@@ -1,0 +1,22 @@
+.region {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--space-3, 1rem) + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  justify-content: center;
+  padding: 0 var(--space-3, 1rem);
+  pointer-events: none;
+  z-index: 50;
+}
+
+.toast {
+  margin: 0;
+  max-width: 28rem;
+  padding: 0.6rem 1rem;
+  border-radius: 999px;
+  background: #4e3a2e;
+  color: #ede3d0;
+  font-weight: 600;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+}
