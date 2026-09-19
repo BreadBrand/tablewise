@@ -56,4 +56,44 @@ describe('Toast', () => {
     })
     expect(onDismiss).toHaveBeenCalledWith(2)
   })
+
+  it('does not restart the timer when onDismiss is recreated (stays stable to toast id)', () => {
+    const { rerender } = render(
+      <Toast toast={{ id: 1, text: 'one' }} onDismiss={vi.fn()} />
+    )
+
+    act(() => {
+      vi.advanceTimersByTime(3_000)
+    })
+    const secondOnDismiss = vi.fn()
+    rerender(
+      <Toast toast={{ id: 1, text: 'one' }} onDismiss={secondOnDismiss} />
+    )
+
+    act(() => {
+      vi.advanceTimersByTime(1_000)
+    })
+    expect(secondOnDismiss).toHaveBeenCalledWith(1)
+  })
+
+  it('does not restart the timer when a toast with the same id is recreated, uses latest onDismiss', () => {
+    const firstOnDismiss = vi.fn()
+    const { rerender } = render(
+      <Toast toast={{ id: 1, text: 'one' }} onDismiss={firstOnDismiss} />
+    )
+
+    act(() => {
+      vi.advanceTimersByTime(3_000)
+    })
+    const secondOnDismiss = vi.fn()
+    rerender(
+      <Toast toast={{ id: 1, text: 'one' }} onDismiss={secondOnDismiss} />
+    )
+
+    act(() => {
+      vi.advanceTimersByTime(1_000)
+    })
+    expect(firstOnDismiss).not.toHaveBeenCalled()
+    expect(secondOnDismiss).toHaveBeenCalledWith(1)
+  })
 })

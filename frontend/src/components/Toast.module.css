@@ -15,8 +15,8 @@
   max-width: 28rem;
   padding: 0.6rem 1rem;
   border-radius: 999px;
-  background: #4e3a2e;
-  color: #ede3d0;
+  background: var(--color-walnut);
+  color: var(--color-oat);
   font-weight: 600;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
 }

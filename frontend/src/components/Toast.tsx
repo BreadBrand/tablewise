@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import styles from './Toast.module.css'
 
 const TOAST_MS = 4000
@@ -9,12 +9,17 @@ interface ToastProps {
 }
 
 export function Toast({ toast, onDismiss }: ToastProps) {
+  const onDismissRef = useRef(onDismiss)
+  const toastId = toast?.id
   useEffect(() => {
-    if (!toast) return
-    const id = toast.id
-    const timer = setTimeout(() => onDismiss(id), TOAST_MS)
+    onDismissRef.current = onDismiss
+  }, [onDismiss])
+
+  useEffect(() => {
+    if (toastId === undefined) return
+    const timer = setTimeout(() => onDismissRef.current(toastId), TOAST_MS)
     return () => clearTimeout(timer)
-  }, [toast, onDismiss])
+  }, [toastId])
 
   // The live region is always mounted: screen readers only announce text that
   // changes inside a region that already existed.
