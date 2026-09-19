@@ -15,6 +15,19 @@ export function getAccessToken() {
   return accessToken
 }
 
+function newClientId(): string {
+  // crypto.randomUUID needs a secure context (https or localhost); fall back so
+  // plain-http LAN development doesn't break every request.
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+}
+
+// Identifies this browser tab to the server so the live-sync stream can tell
+// "someone else changed the list" apart from the echo of our own edit.
+export const clientId: string = newClientId()
+
 export class ApiError extends Error {
   status: number
   code: string
@@ -34,6 +47,7 @@ async function request<T>(path: string, options: RequestInit = {}, retry = true)
   const headers = new Headers(options.headers)
   if (options.body) headers.set('Content-Type', 'application/json')
   if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`)
+  headers.set('X-Client-Id', clientId)
 
   const res = await fetch(`${API_BASE}${path}`, {
     ...options,
@@ -354,6 +368,16 @@ export function addManualGroceryItem(listId: string, customName: string, quantit
 
 export function removeGroceryItem(itemId: string) {
   return request<void>(`/grocery-list-items/${itemId}`, { method: 'DELETE' })
+}
+
+// Live sync: EventSource can't send an Authorization header, so the stream is
+// opened with a short-lived single-use ticket obtained through the normal API.
+export function getEventsTicket() {
+  return request<{ ticket: string }>('/events/ticket', { method: 'POST' })
+}
+
+export function eventsUrl(ticket: string) {
+  return `${API_BASE}/events?ticket=${encodeURIComponent(ticket)}`
 }
 
 export interface HouseholdMember {
