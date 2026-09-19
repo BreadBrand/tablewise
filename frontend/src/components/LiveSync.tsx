@@ -23,10 +23,38 @@ export function LiveSync() {
     openPlanIdRef.current = openPlanId
   })
 
+  // Deleted lists whose cached copy is still being observed by a mounted page.
+  const pendingDropsRef = useRef(new Set<string>())
+
+  // A deleted list's cache entry is removed only once nothing observes it. An
+  // observed query that is removed gets recreated by the page's next render and
+  // refetched through its load-or-generate function, which would regenerate the
+  // list that was just deleted.
+  const dropDeletedLists = useMemo(
+    () => () => {
+      for (const planId of pendingDropsRef.current) {
+        const key = ['groceryList', planId]
+        if ((queryClient.getQueryCache().find({ queryKey: key, exact: true })?.getObserversCount() ?? 0) > 0) continue
+        queryClient.removeQueries({ queryKey: key, exact: true })
+        pendingDropsRef.current.delete(planId)
+      }
+    },
+    [queryClient],
+  )
+
+  // Runs after each navigation has committed, i.e. once a page that was left
+  // has unmounted and stopped observing.
+  useEffect(() => {
+    dropDeletedLists()
+  }, [openPlanId, dropDeletedLists])
+
   const handlers = useMemo<HouseholdEventHandlers>(() => {
-    // Only the person looking at the deleted list needs to hear about it; on
-    // any other screen it would be noise.
     function handleDeleted(planId: string) {
+      // The cached copy is stale for everyone; drop it as soon as that is safe.
+      pendingDropsRef.current.add(planId)
+      dropDeletedLists()
+      // Only the person looking at the deleted list needs to hear about it; on
+      // any other screen it would be noise.
       if (planId !== openPlanIdRef.current) return
       // Leaving the list also makes any later deleted signal for it a no-op.
       openPlanIdRef.current = undefined
@@ -49,7 +77,7 @@ export function LiveSync() {
         }
       },
     }
-  }, [queryClient, navigate])
+  }, [queryClient, navigate, dropDeletedLists])
 
   useHouseholdEvents(true, handlers)
 
