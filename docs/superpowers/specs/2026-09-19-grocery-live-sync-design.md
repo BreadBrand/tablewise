@@ -67,10 +67,10 @@ your own edit isn't highlighted on your own screen while your *other*
 devices, with different ids, still see it.
 
 Because events carry no state, ordering and loss don't affect correctness:
-any event, in any order, leads to a fetch of the latest list, and TanStack
-Query's `invalidateQueries` cancels an in-flight fetch by default
-(`cancelRefetch: true`), so an older response shouldn't land after a newer
-one (to be pinned by a test, not assumed).
+any event, in any order, leads to a fetch of the latest list. The refresh
+path tags each fetch with a sequence number and discards a response if a
+newer refresh started meanwhile, so an older response can never overwrite a
+newer one (pinned by a test).
 
 ### Deleted lists must not be refetched
 
@@ -93,11 +93,15 @@ a delete would therefore resurrect the list on the other phone. So:
 - `Hub`: in-memory, keyed by `household_id`.
   - `Subscribe(userID, householdID) (<-chan Event, cancel func())`
   - `Publish(householdID, Event)` — never blocks and returns no error.
-    Each subscriber holds a buffer of one pending signal, so bursts
-    coalesce into a single "something changed" and a slow client cannot
-    stall a request or grow memory. A signal that arrives after the reader
-    consumed the previous one lands in the now-empty buffer, so a change
-    cannot be missed, only coalesced.
+    Each subscriber holds at most one pending entry **per plan**, and the
+    latest event type wins (delete→regenerate collapses to `changed`,
+    change→delete collapses to `deleted`). If two different tabs' events for
+    the same plan coalesce, the origin collapses to `""` so neither tab
+    ignores the batch as its own echo. A slow client therefore can neither
+    stall a request nor grow memory without bound. A signal that arrives
+    after the reader consumed the previous one is queued again, so a change
+    cannot be missed, only coalesced. (A single one-slot buffer would let an
+    event for one plan overwrite an unread event for another.)
   - `DisconnectUser(userID)` — closes all of that user's subscriptions.
 - `TicketStore`: in-memory map ticket → userID with expiry. Tickets are
   random 32-byte values, valid 30 s, and deleted on redemption.
@@ -142,9 +146,23 @@ before the write is visible:
   `RemoveItem`, `Approve`, `ResolveAmbiguity`, `ResolveUnitConflict`.
 - `groceryList.deleted`: `DeleteList`.
 
-The origin comes from the `X-Client-Id` request header, read in the handler
-and passed to the service alongside the existing arguments. The household
-id is already loaded by the ownership checks these methods run.
+The origin comes from the `X-Client-Id` request header, copied into the
+request context by a small middleware and read by the service with
+`events.OriginFromContext`, so no service signature changes. The service
+resolves the plan and household for the event with one lookup after the
+mutation commits (`DeleteList` does it before deleting, since the row is
+gone afterward).
+
+### Prerequisite fix: list-level permissions
+
+`grocery.checkListOwnership` still compares the caller to the plan's
+*creator* (`weekly_plans.user_id`) instead of their household, unlike
+`checkPlanOwnership` and `checkItemOwnership`, which the household work
+broadened. So a household member who did not create the plan gets `403` on
+add-manual-item, delete-list, approve, and the ambiguity and unit-conflict
+endpoints — live sync would be pointless if the second member cannot write.
+The implementation plan fixes it first (Task 0). Merge decisions
+(`ingredient_merge_decisions`) remain per-user; that is a separate question.
 
 ### Membership changes
 
@@ -177,7 +195,8 @@ sync can reuse it). It owns:
   are ignored.
 
 If the ticket endpoint returns 404 (new frontend, old backend), the hook
-stops retrying for the session.
+stops retrying for the session. It also does nothing where `EventSource`
+doesn't exist (jsdom, very old browsers).
 
 ### One refresh path, three triggers
 
@@ -187,8 +206,11 @@ the catch-up for events missed while suspended, and they are independent of
 each other: if the focus/visibility event is unreliable on a given phone,
 the stream reopening still catches it up. All three refetch with
 `api.getGroceryList`, then diff against the last list this screen displayed.
-The grocery query turns off TanStack's default `refetchOnWindowFocus` so two
-refetch paths don't race. If the grocery page isn't open, an event only
+The refresh is a manual fetch (not `invalidateQueries`) because the diff needs
+the before and after lists. The grocery query turns off TanStack's default
+`refetchOnWindowFocus` **and** `refetchOnReconnect` so two refetch paths don't
+race; both would otherwise go through the load-or-generate function and could
+regenerate a list that was deleted while the phone was away. If the grocery page isn't open, an event only
 marks the cached list stale; opening it later fetches fresh data with no
 highlight.
 
