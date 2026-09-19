@@ -33,7 +33,10 @@ class FakeEventSource {
     this.closed = true
   }
   emit(type: string, data: unknown = {}) {
-    const event = { data: JSON.stringify(data) } as MessageEvent
+    this.emitRaw(type, JSON.stringify(data))
+  }
+  emitRaw(type: string, raw: string) {
+    const event = { data: raw } as MessageEvent
     this.listeners.get(type)?.forEach((fn) => fn(event))
   }
 }
@@ -144,6 +147,20 @@ describe('useHouseholdEvents', () => {
     expect(handlers.onGroceryListChanged).not.toHaveBeenCalled()
   })
 
+  it('ignores a null payload and a non-string planId without throwing', async () => {
+    const handlers = makeHandlers()
+    renderHook(() => useHouseholdEvents(true, handlers))
+    await flush()
+
+    act(() => current().emitRaw('groceryList.changed', 'null'))
+    act(() => current().emit('groceryList.changed', { planId: 42, origin: 'someone-else' }))
+    act(() => current().emit('groceryList.deleted', { planId: { id: 'p1' } }))
+    act(() => current().emit('groceryList.deleted', 'a string'))
+
+    expect(handlers.onGroceryListChanged).not.toHaveBeenCalled()
+    expect(handlers.onGroceryListDeleted).not.toHaveBeenCalled()
+  })
+
   it('reconnects with a fresh ticket after an error', async () => {
     mockedTicket.mockResolvedValueOnce({ ticket: 't1' }).mockResolvedValueOnce({ ticket: 't2' })
     renderHook(() => useHouseholdEvents(true, makeHandlers()))
@@ -214,6 +231,220 @@ describe('useHouseholdEvents', () => {
     })
 
     expect(handlers.onCatchUp).toHaveBeenCalledTimes(1)
+  })
+
+  it('ignores invalid JSON without throwing', async () => {
+    const handlers = makeHandlers()
+    renderHook(() => useHouseholdEvents(true, handlers))
+    await flush()
+
+    act(() => current().emitRaw('groceryList.changed', '{not json'))
+    act(() => current().emitRaw('groceryList.deleted', ''))
+
+    expect(handlers.onGroceryListChanged).not.toHaveBeenCalled()
+    expect(handlers.onGroceryListDeleted).not.toHaveBeenCalled()
+  })
+
+  it('does not reconnect after unmount during a backoff wait', async () => {
+    const { unmount } = renderHook(() => useHouseholdEvents(true, makeHandlers()))
+    await flush()
+    act(() => current().onerror?.()) // schedules a retry in 500 ms
+
+    unmount()
+    await advance(60_000)
+
+    expect(mockedTicket).toHaveBeenCalledTimes(1)
+    expect(FakeEventSource.instances).toHaveLength(1)
+  })
+
+  it('does not open a stream when unmounted while the ticket fetch is in flight', async () => {
+    let resolveTicket!: (value: { ticket: string }) => void
+    mockedTicket.mockReset()
+    mockedTicket.mockReturnValue(new Promise((resolve) => (resolveTicket = resolve)))
+    const { unmount } = renderHook(() => useHouseholdEvents(true, makeHandlers()))
+    await flush()
+    expect(mockedTicket).toHaveBeenCalledTimes(1)
+
+    unmount()
+    resolveTicket({ ticket: 't1' })
+    await flush()
+    await advance(60_000)
+
+    expect(FakeEventSource.instances).toHaveLength(0)
+  })
+
+  it('does not retry when unmounted while a ticket fetch is failing', async () => {
+    let rejectTicket!: (err: Error) => void
+    mockedTicket.mockReset()
+    mockedTicket.mockReturnValue(new Promise((_, reject) => (rejectTicket = reject)))
+    const { unmount } = renderHook(() => useHouseholdEvents(true, makeHandlers()))
+    await flush()
+
+    unmount()
+    rejectTicket(new Error('offline'))
+    await flush()
+    await advance(60_000)
+
+    expect(mockedTicket).toHaveBeenCalledTimes(1)
+    expect(FakeEventSource.instances).toHaveLength(0)
+  })
+
+  it('stops the watchdog when unmounted', async () => {
+    const { unmount } = renderHook(() => useHouseholdEvents(true, makeHandlers()))
+    await flush()
+    act(() => current().onopen?.())
+
+    unmount()
+    await advance(5 * 60_000)
+
+    expect(mockedTicket).toHaveBeenCalledTimes(1)
+    expect(FakeEventSource.instances).toHaveLength(1)
+  })
+
+  it('removes the visibility listener on unmount', async () => {
+    const handlers = makeHandlers()
+    const { unmount } = renderHook(() => useHouseholdEvents(true, handlers))
+    await flush()
+    unmount()
+
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+
+    expect(handlers.onCatchUp).not.toHaveBeenCalled()
+  })
+
+  it('removes the visibility listener and closes the stream when enabled goes false', async () => {
+    const handlers = makeHandlers()
+    const { rerender } = renderHook(({ on }) => useHouseholdEvents(on, handlers), {
+      initialProps: { on: true },
+    })
+    await flush()
+    const es = current()
+
+    rerender({ on: false })
+
+    expect(es.closed).toBe(true)
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    expect(handlers.onCatchUp).not.toHaveBeenCalled()
+  })
+
+  it('cancels a pending retry when enabled goes false, and reconnects when re-enabled', async () => {
+    const { rerender } = renderHook(({ on }) => useHouseholdEvents(on, makeHandlers()), {
+      initialProps: { on: true },
+    })
+    await flush()
+    act(() => current().onerror?.()) // retry pending
+
+    rerender({ on: false })
+    await advance(60_000)
+    expect(mockedTicket).toHaveBeenCalledTimes(1)
+    expect(FakeEventSource.instances).toHaveLength(1)
+
+    rerender({ on: true })
+    await flush()
+    expect(mockedTicket).toHaveBeenCalledTimes(2)
+    expect(FakeEventSource.instances).toHaveLength(2)
+    expect(current().closed).toBe(false)
+  })
+
+  it('calls the latest handlers without reopening the stream', async () => {
+    const first = makeHandlers()
+    const second = makeHandlers()
+    const { rerender } = renderHook(({ h }) => useHouseholdEvents(true, h), {
+      initialProps: { h: first },
+    })
+    await flush()
+    const es = current()
+
+    rerender({ h: second })
+    act(() => es.emit('groceryList.changed', { planId: 'p1', origin: 'other' }))
+    act(() => es.onopen?.())
+
+    expect(mockedTicket).toHaveBeenCalledTimes(1)
+    expect(FakeEventSource.instances).toHaveLength(1)
+    expect(es.closed).toBe(false)
+    expect(second.onGroceryListChanged).toHaveBeenCalledWith('p1')
+    expect(second.onCatchUp).toHaveBeenCalledTimes(1)
+    expect(first.onGroceryListChanged).not.toHaveBeenCalled()
+    expect(first.onCatchUp).not.toHaveBeenCalled()
+  })
+
+  it('doubles the backoff across consecutive failed ticket requests', async () => {
+    mockedTicket.mockReset()
+    mockedTicket
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue({ ticket: 't4' })
+    renderHook(() => useHouseholdEvents(true, makeHandlers()))
+    await flush()
+    expect(mockedTicket).toHaveBeenCalledTimes(1)
+
+    await advance(499)
+    expect(mockedTicket).toHaveBeenCalledTimes(1)
+    await advance(1) // 500 ms after the first failure
+    expect(mockedTicket).toHaveBeenCalledTimes(2)
+
+    await advance(999)
+    expect(mockedTicket).toHaveBeenCalledTimes(2)
+    await advance(1) // 1000 ms after the second
+    expect(mockedTicket).toHaveBeenCalledTimes(3)
+
+    await advance(1_999)
+    expect(mockedTicket).toHaveBeenCalledTimes(3)
+    await advance(1) // 2000 ms after the third
+    expect(mockedTicket).toHaveBeenCalledTimes(4)
+    expect(current().url).toBe('/events?ticket=t4')
+  })
+
+  it('resets the backoff once a stream opens', async () => {
+    renderHook(() => useHouseholdEvents(true, makeHandlers()))
+    await flush()
+
+    act(() => current().onerror?.()) // attempt 0: retry in 500 ms
+    await advance(500)
+    act(() => current().onerror?.()) // attempt 1 without ever opening: retry in 1000 ms
+    await advance(1_000)
+    expect(FakeEventSource.instances).toHaveLength(3)
+
+    act(() => current().onopen?.()) // healthy again
+    act(() => current().onerror?.()) // would be 2000 ms had the backoff not reset
+    await advance(500)
+
+    expect(FakeEventSource.instances).toHaveLength(4)
+  })
+
+  it.each([401, 403])('keeps retrying with backoff after a %i ticket failure', async (status) => {
+    mockedTicket.mockReset()
+    mockedTicket
+      .mockRejectedValueOnce(new api.ApiError(status, 'unauthorized', 'nope'))
+      .mockResolvedValueOnce({ ticket: 't2' })
+    renderHook(() => useHouseholdEvents(true, makeHandlers()))
+    await flush()
+    expect(FakeEventSource.instances).toHaveLength(0)
+
+    await advance(500)
+
+    expect(mockedTicket).toHaveBeenCalledTimes(2)
+    expect(current().url).toBe('/events?ticket=t2')
+  })
+
+  it('does not run catch-up when the page becomes hidden', async () => {
+    const handlers = makeHandlers()
+    renderHook(() => useHouseholdEvents(true, handlers))
+    await flush()
+
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+
+    expect(handlers.onCatchUp).not.toHaveBeenCalled()
   })
 })
 

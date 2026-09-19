@@ -58,13 +58,13 @@ export function useHouseholdEvents(enabled: boolean, handlers: HouseholdEventHan
 
     function dispatch(e: MessageEvent, kind: 'changed' | 'deleted') {
       armWatchdog()
-      let payload: { planId?: string; origin?: string }
+      let payload: { planId?: unknown; origin?: unknown } | null
       try {
         payload = JSON.parse(e.data)
       } catch {
         return
       }
-      if (!payload.planId) return
+      if (typeof payload?.planId !== 'string' || !payload.planId) return
       // Our own edit echoed back: our mutation already refetches.
       if (payload.origin && payload.origin === api.clientId) return
       if (kind === 'changed') handlersRef.current.onGroceryListChanged(payload.planId)
