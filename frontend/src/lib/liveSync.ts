@@ -29,7 +29,9 @@ function withoutIds(map: ReadonlyMap<string, ReadonlySet<string>>, planId: strin
 class LiveSyncStore {
   private snapshot: LiveSyncSnapshot = { highlights: new Map(), toast: null }
   private listeners = new Set<() => void>()
-  private timers = new Set<ReturnType<typeof setTimeout>>()
+  // One expiry timer per highlighted item, keyed by plan and item id, so a
+  // re-announce restarts that item's window instead of inheriting the old one.
+  private timers = new Map<string, ReturnType<typeof setTimeout>>()
   private toastId = 0
 
   subscribe = (listener: () => void) => {
@@ -46,11 +48,17 @@ class LiveSyncStore {
     const ids = [...diff.added, ...diff.changed].map((item) => item.id)
     if (ids.length > 0) {
       this.set({ ...this.snapshot, highlights: withIds(this.snapshot.highlights, planId, ids) })
-      const timer = setTimeout(() => {
-        this.timers.delete(timer)
-        this.set({ ...this.snapshot, highlights: withoutIds(this.snapshot.highlights, planId, ids) })
-      }, HIGHLIGHT_MS)
-      this.timers.add(timer)
+      ids.forEach((id) => {
+        const key = `${planId}\n${id}`
+        clearTimeout(this.timers.get(key))
+        this.timers.set(
+          key,
+          setTimeout(() => {
+            this.timers.delete(key)
+            this.set({ ...this.snapshot, highlights: withoutIds(this.snapshot.highlights, planId, [id]) })
+          }, HIGHLIGHT_MS),
+        )
+      })
     }
 
     const text = describeDiff(diff)
@@ -69,7 +77,7 @@ class LiveSyncStore {
 
   /** For tests. */
   reset = () => {
-    this.timers.forEach(clearTimeout)
+    this.timers.forEach((timer) => clearTimeout(timer))
     this.timers.clear()
     this.snapshot = { highlights: new Map(), toast: null }
     this.listeners.forEach((listener) => listener())

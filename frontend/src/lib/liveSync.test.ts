@@ -87,4 +87,30 @@ describe('liveSync store', () => {
     liveSync.announce('p1', { added: [], removed: [], changed: [] })
     expect(liveSync.getSnapshot()).toBe(first)
   })
+
+  it('gives a re-announced item a full highlight window from its own announce time', () => {
+    liveSync.announce('p1', { added: [], removed: [], changed: [item('a')] })
+    vi.advanceTimersByTime(1000)
+    liveSync.announce('p1', { added: [], removed: [], changed: [item('a')] })
+
+    vi.advanceTimersByTime(1000) // t=2000: the first announce's window is over, the second's is not
+    expect(liveSync.getSnapshot().highlights.get('p1')?.has('a')).toBe(true)
+
+    vi.advanceTimersByTime(1000) // t=3000
+    expect(liveSync.getSnapshot().highlights.get('p1')?.size ?? 0).toBe(0)
+  })
+
+  it('reset clears pending highlight timers so they never fire afterwards', () => {
+    liveSync.announce('p1', { added: [item('a')], removed: [], changed: [] })
+    liveSync.reset()
+
+    const afterReset = liveSync.getSnapshot()
+    const listener = vi.fn()
+    liveSync.subscribe(listener)
+    expect(vi.getTimerCount()).toBe(0)
+
+    vi.advanceTimersByTime(HIGHLIGHT_MS * 2)
+    expect(listener).not.toHaveBeenCalled()
+    expect(liveSync.getSnapshot()).toBe(afterReset)
+  })
 })
