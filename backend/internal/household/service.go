@@ -41,7 +41,28 @@ type Invite struct {
 }
 
 type Service struct {
-	pool *pgxpool.Pool
+	pool         *pgxpool.Pool
+	disconnector SessionDisconnector
+}
+
+// SessionDisconnector closes a user's open live-sync streams. It is called
+// when their household changes so they reconnect and resolve the new one;
+// without it they would keep receiving events for the household they left.
+type SessionDisconnector interface {
+	DisconnectUser(userID uuid.UUID)
+}
+
+// WithDisconnector attaches a SessionDisconnector and returns the service for
+// chaining. It is optional: nil makes disconnecting a no-op.
+func (s *Service) WithDisconnector(d SessionDisconnector) *Service {
+	s.disconnector = d
+	return s
+}
+
+func (s *Service) disconnect(userID uuid.UUID) {
+	if s.disconnector != nil {
+		s.disconnector.DisconnectUser(userID)
+	}
 }
 
 func NewService(pool *pgxpool.Pool) *Service {
@@ -268,6 +289,7 @@ func (s *Service) Accept(ctx context.Context, userID, inviteID uuid.UUID) (Invit
 	if err := tx.Commit(ctx); err != nil {
 		return Invite{}, err
 	}
+	s.disconnect(userID)
 
 	invite.Status = "accepted"
 	return invite, nil
@@ -295,5 +317,9 @@ func (s *Service) Leave(ctx context.Context, userID uuid.UUID) error {
 	if _, err := tx.Exec(ctx, `UPDATE household_members SET household_id = $1 WHERE user_id = $2`, newHouseholdID, userID); err != nil {
 		return err
 	}
-	return tx.Commit(ctx)
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	s.disconnect(userID)
+	return nil
 }

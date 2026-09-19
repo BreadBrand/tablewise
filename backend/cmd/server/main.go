@@ -49,7 +49,7 @@ func main() {
 	groceryService := grocery.NewService(pool).WithNotifier(eventsHub)
 	groceryHandler := grocery.NewHandler(groceryService)
 
-	householdService := household.NewService(pool)
+	householdService := household.NewService(pool).WithDisconnector(eventsHub)
 	householdHandler := household.NewHandler(householdService)
 
 	eventsHandler := events.NewHandler(eventsHub, streamTickets, householdService, events.DefaultConfig())
