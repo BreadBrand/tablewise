@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -6,6 +6,7 @@ import { GroceryListPage } from './GroceryListPage'
 import { TestQueryProvider } from '../test/TestQueryProvider'
 import * as api from '../lib/api'
 import { ApiError } from '../lib/api'
+import { liveSync } from '../lib/liveSync'
 import type { AmbiguousPair, GroceryList, UnitConflict } from '../lib/api'
 
 vi.mock('../lib/api', async () => {
@@ -85,6 +86,39 @@ describe('GroceryListPage', () => {
     mockedAddManual.mockReset()
     mockedDeleteList.mockReset().mockResolvedValue(undefined)
     vi.spyOn(window, 'confirm').mockReturnValue(true)
+  })
+
+  it('highlights a row when a remote change added or changed it, and clears it afterward', async () => {
+    liveSync.reset()
+    mockedGet.mockResolvedValue(list())
+    renderAt('p1')
+
+    const row = (await screen.findByLabelText('Check off flour')).closest('div') as HTMLElement
+    expect(row).not.toHaveAttribute('data-highlighted')
+
+    act(() => {
+      liveSync.announce('p1', { added: [], removed: [], changed: [list().items[0]] })
+    })
+    expect(row).toHaveAttribute('data-highlighted', 'true')
+
+    act(() => {
+      liveSync.reset()
+    })
+    expect(row).not.toHaveAttribute('data-highlighted')
+  })
+
+  it("does not highlight another plan's items", async () => {
+    liveSync.reset()
+    mockedGet.mockResolvedValue(list())
+    renderAt('p1')
+
+    const row = (await screen.findByLabelText('Check off flour')).closest('div') as HTMLElement
+    act(() => {
+      liveSync.announce('other-plan', { added: [], removed: [], changed: [list().items[0]] })
+    })
+
+    expect(row).not.toHaveAttribute('data-highlighted')
+    liveSync.reset()
   })
 
   it('auto-generates the list on first visit, with no manual click required', async () => {
