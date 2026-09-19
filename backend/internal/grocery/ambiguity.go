@@ -262,7 +262,11 @@ func (s *Service) ResolveAmbiguity(ctx context.Context, userID, listID uuid.UUID
 		}
 	}
 
-	return tx.Commit(ctx)
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	s.notifyListChanged(ctx, listID)
+	return nil
 }
 
 // mergeItemsForIngredients recombines the current line items of one or more
@@ -397,5 +401,6 @@ func (s *Service) Approve(ctx context.Context, userID, listID uuid.UUID) (List, 
 		return List{}, err
 	}
 
+	s.notifyListChanged(ctx, listID)
 	return s.loadList(ctx, listID)
 }
