@@ -47,7 +47,8 @@ func scanItem(row pgx.Row) (Item, error) {
 // user has now seen the item's current quantity, whether they're
 // acknowledging a drift (checking again) or resetting it (unchecking).
 func (s *Service) SetItemChecked(ctx context.Context, userID, itemID uuid.UUID, isChecked bool) (Item, error) {
-	if _, err := checkItemOwnership(ctx, s.pool, userID, itemID); err != nil {
+	listID, err := checkItemOwnership(ctx, s.pool, userID, itemID)
+	if err != nil {
 		return Item{}, err
 	}
 
@@ -59,6 +60,7 @@ func (s *Service) SetItemChecked(ctx context.Context, userID, itemID uuid.UUID, 
 	); err != nil {
 		return Item{}, err
 	}
+	s.notifyListChanged(ctx, listID)
 	return s.getItem(ctx, itemID)
 }
 
@@ -113,15 +115,20 @@ func (s *Service) AddManualItem(ctx context.Context, userID, listID uuid.UUID, c
 		return Item{}, err
 	}
 
+	s.notifyListChanged(ctx, listID)
 	return s.getItem(ctx, itemID)
 }
 
 // RemoveItem deletes a grocery-list item -- used for both removing a
 // manually-added item (FR22) and, generally, any item the user wants gone.
 func (s *Service) RemoveItem(ctx context.Context, userID, itemID uuid.UUID) error {
-	if _, err := checkItemOwnership(ctx, s.pool, userID, itemID); err != nil {
+	listID, err := checkItemOwnership(ctx, s.pool, userID, itemID)
+	if err != nil {
 		return err
 	}
-	_, err := s.pool.Exec(ctx, `DELETE FROM grocery_list_items WHERE id = $1`, itemID)
-	return err
+	if _, err := s.pool.Exec(ctx, `DELETE FROM grocery_list_items WHERE id = $1`, itemID); err != nil {
+		return err
+	}
+	s.notifyListChanged(ctx, listID)
+	return nil
 }

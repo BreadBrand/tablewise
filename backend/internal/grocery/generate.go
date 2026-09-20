@@ -58,6 +58,7 @@ func (s *Service) Generate(ctx context.Context, userID, planID uuid.UUID) (List,
 		return List{}, err
 	}
 
+	s.notifyListChanged(ctx, listID)
 	return s.loadList(ctx, listID)
 }
 

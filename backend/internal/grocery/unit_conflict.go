@@ -162,5 +162,9 @@ func (s *Service) ResolveUnitConflict(ctx context.Context, userID, listID, ingre
 		return err
 	}
 
-	return tx.Commit(ctx)
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	s.notifyListChanged(ctx, listID)
+	return nil
 }

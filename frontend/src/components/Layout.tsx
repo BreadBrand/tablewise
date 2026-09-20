@@ -1,5 +1,6 @@
 import { Link, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '../lib/AuthContext'
+import { LiveSync } from './LiveSync'
 import styles from './Layout.module.css'
 
 export function Layout() {
@@ -45,6 +46,7 @@ export function Layout() {
       <main className={styles.main}>
         <Outlet />
       </main>
+      {isAuthenticated && <LiveSync />}
     </div>
   )
 }

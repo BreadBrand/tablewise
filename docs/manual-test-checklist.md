@@ -50,6 +50,19 @@ desktop/mobile UIs that swap at 768px.
 - [ ] Olive/moss brand color contrast in bright conditions / dark mode if present
 - [ ] Landing page layout across mobile/tablet/desktop breakpoints
 
+## Live sync (two devices in one household)
+- [ ] Both phones open on the same grocery list, foreground: add an item on one → it appears on the other within a couple of seconds, briefly highlighted, with an "… added" toast
+- [ ] Check and uncheck an item on one phone → the other phone's row updates and highlights, with no toast
+- [ ] Remove an item on one phone → the other phone shows "… removed"
+- [ ] Both phones add/check items at the same moment → both end up with the same list; nothing is lost
+- [ ] Your own edit is not highlighted or toasted on the phone you made it on
+- [ ] Background one phone (switch apps or lock it for a few minutes), change the list on the other, bring the first back → it catches up and highlights what changed
+- [ ] Delete the list on one phone while the other has it open → the other shows "Grocery list deleted" and lands on the planner (the list is not regenerated)
+- [ ] Leave the household on one phone, then add an item on the other → the leaver's phone does not receive it
+- [ ] Turn on reduced motion in the OS → the highlight is a static outline instead of a fade
+- [ ] Add a manual item, delete the list, and approve a list as the household member who did **not** create the plan → each works (previously 403)
+- [ ] Airplane mode on, then off → the app reconnects and catches up without a manual refresh
+
 ## Cross-cutting
 - [ ] Refresh mid-flow (mid-bottom-sheet, mid-form) → no crash, reasonable recovery
 - [ ] Browser back/forward through planner → grocery list → recipe detail → no stale state/duplicate requests

@@ -195,3 +195,24 @@ Fetching an arbitrary user-submitted URL from the server is an SSRF (server-side
 - **Enforce a request timeout** (a few seconds) so a slow or hanging target can't tie up server resources.
 - **Enforce a max response size** (a couple MB) before parsing, so an oversized page can't be used to exhaust memory.
 - **Per-user rate limit** (e.g. 20 imports/day) — this is the abuse/cost half, separate from the SSRF protections above and lower priority to implement first.
+
+## Live events (household stream)
+
+Server-Sent Events that tell a household's open clients "something changed, refetch." Events are invalidation signals only: they never carry list contents, and clients always refetch current state. Writes stay on the ordinary endpoints above.
+
+| Method | Path | Body | Response | Notes |
+|---|---|---|---|---|
+| POST | /events/ticket | — | `200` `{ ticket: string }` | Authenticated. A random single-use ticket valid for 30 s. `EventSource` cannot send an `Authorization` header, so the stream authenticates with this instead |
+| GET | /events?ticket=… | — | `200` `text/event-stream` | The ticket is the credential; `401` if it is unknown, already used, or expired. Scoped to the household the ticket's user belongs to when it is redeemed |
+
+Every request may carry `X-Client-Id: <per-tab id, ≤ 64 bytes>`; it is echoed as `origin` on the events that request causes, so a tab can ignore the echo of its own edits.
+
+Stream events (`event:` name → `data:` JSON):
+
+| Event | Data | Meaning |
+|---|---|---|
+| `groceryList.changed` | `{ planId, origin }` | That plan's grocery list changed (item added/checked/removed, regenerated, approved, ambiguity or unit conflict resolved); refetch it |
+| `groceryList.deleted` | `{ planId, origin }` | That plan's list was deleted; do **not** refetch (the load-or-generate path would recreate it) |
+| `ping` | `{}` | Sent immediately on open and every 25 s. Lets the client detect a dead connection |
+
+Streams close after about 30 minutes, when the user's household changes (`accept`/`leave`), or on disconnect; clients reconnect with a fresh ticket. Events to the same plan that arrive before a slow reader wakes are coalesced (the latest type wins; differing origins collapse to `""`).

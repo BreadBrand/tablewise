@@ -3,12 +3,15 @@ package grocery
 import (
 	"context"
 	"errors"
+	"log"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"tablewise/backend/internal/events"
 )
 
 var (
@@ -37,7 +40,60 @@ type List struct {
 }
 
 type Service struct {
-	pool *pgxpool.Pool
+	pool     *pgxpool.Pool
+	notifier Notifier
+}
+
+// Notifier receives a household-scoped event after a grocery mutation has
+// committed. It is optional: a nil notifier makes every publish a no-op.
+type Notifier interface {
+	Publish(householdID uuid.UUID, ev events.Event)
+}
+
+// WithNotifier attaches a Notifier and returns the service for chaining.
+func (s *Service) WithNotifier(n Notifier) *Service {
+	s.notifier = n
+	return s
+}
+
+// listTarget resolves a list to the plan and household an event about it
+// should be addressed to.
+func listTarget(ctx context.Context, q queryer, listID uuid.UUID) (planID, householdID uuid.UUID, err error) {
+	err = q.QueryRow(ctx,
+		`SELECT wp.id, wp.household_id FROM grocery_lists gl
+		 JOIN weekly_plans wp ON wp.id = gl.weekly_plan_id
+		 WHERE gl.id = $1`,
+		listID,
+	).Scan(&planID, &householdID)
+	return planID, householdID, err
+}
+
+// notify publishes best-effort: the mutation has already committed, so a
+// failure here (or a caller that already gave up) must never fail the request.
+// The context is detached from cancellation but keeps its values, so the
+// origin tag survives.
+func (s *Service) notify(ctx context.Context, eventType string, planID, householdID uuid.UUID) {
+	if s.notifier == nil {
+		return
+	}
+	s.notifier.Publish(householdID, events.Event{
+		Type:   eventType,
+		PlanID: planID,
+		Origin: events.OriginFromContext(ctx),
+	})
+}
+
+func (s *Service) notifyListChanged(ctx context.Context, listID uuid.UUID) {
+	if s.notifier == nil {
+		return
+	}
+	ctx = context.WithoutCancel(ctx)
+	planID, householdID, err := listTarget(ctx, s.pool, listID)
+	if err != nil {
+		log.Printf("grocery: resolving list %v for a live-sync event: %v", listID, err)
+		return
+	}
+	s.notify(ctx, events.TypeGroceryListChanged, planID, householdID)
 }
 
 func NewService(pool *pgxpool.Pool) *Service {
@@ -119,8 +175,23 @@ func (s *Service) DeleteList(ctx context.Context, userID, listID uuid.UUID) erro
 	if err := checkListOwnership(ctx, s.pool, userID, listID); err != nil {
 		return err
 	}
-	_, err := s.pool.Exec(ctx, `DELETE FROM grocery_lists WHERE id = $1`, listID)
-	return err
+	// Resolve where the event goes before the row it is resolved from is gone.
+	var planID, householdID uuid.UUID
+	var targetErr error
+	if s.notifier != nil {
+		planID, householdID, targetErr = listTarget(ctx, s.pool, listID)
+	}
+	if _, err := s.pool.Exec(ctx, `DELETE FROM grocery_lists WHERE id = $1`, listID); err != nil {
+		return err
+	}
+	if s.notifier != nil {
+		if targetErr != nil {
+			log.Printf("grocery: resolving list %v for a live-sync event: %v", listID, targetErr)
+		} else {
+			s.notify(context.WithoutCancel(ctx), events.TypeGroceryListDeleted, planID, householdID)
+		}
+	}
+	return nil
 }
 
 func (s *Service) loadList(ctx context.Context, listID uuid.UUID) (List, error) {

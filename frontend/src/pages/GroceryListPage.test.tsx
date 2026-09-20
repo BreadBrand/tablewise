@@ -1,11 +1,12 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GroceryListPage } from './GroceryListPage'
 import { TestQueryProvider } from '../test/TestQueryProvider'
 import * as api from '../lib/api'
 import { ApiError } from '../lib/api'
+import { liveSync } from '../lib/liveSync'
 import type { AmbiguousPair, GroceryList, UnitConflict } from '../lib/api'
 
 vi.mock('../lib/api', async () => {
@@ -66,7 +67,20 @@ function renderAt(planId: string) {
   )
 }
 
+// React Query's focusManager reads document.visibilityState and listens for
+// 'visibilitychange' on window; browsers fire it on document and it bubbles up.
+// The stub is removed in afterEach so it does not leak into other tests.
+function setVisibility(state: 'visible' | 'hidden') {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state })
+  document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))
+}
+
 describe('GroceryListPage', () => {
+  afterEach(() => {
+    // Removes the own-property stub so the jsdom default shows through again.
+    delete (document as { visibilityState?: unknown }).visibilityState
+  })
+
   beforeEach(() => {
     mockedGet.mockReset()
     mockedGenerate.mockReset()
@@ -85,6 +99,39 @@ describe('GroceryListPage', () => {
     mockedAddManual.mockReset()
     mockedDeleteList.mockReset().mockResolvedValue(undefined)
     vi.spyOn(window, 'confirm').mockReturnValue(true)
+  })
+
+  it('highlights a row when a remote change added or changed it, and clears it afterward', async () => {
+    liveSync.reset()
+    mockedGet.mockResolvedValue(list())
+    renderAt('p1')
+
+    const row = (await screen.findByLabelText('Check off flour')).closest('div') as HTMLElement
+    expect(row).not.toHaveAttribute('data-highlighted')
+
+    act(() => {
+      liveSync.announce('p1', { added: [], removed: [], changed: [list().items[0]] })
+    })
+    expect(row).toHaveAttribute('data-highlighted', 'true')
+
+    act(() => {
+      liveSync.reset()
+    })
+    expect(row).not.toHaveAttribute('data-highlighted')
+  })
+
+  it("does not highlight another plan's items", async () => {
+    liveSync.reset()
+    mockedGet.mockResolvedValue(list())
+    renderAt('p1')
+
+    const row = (await screen.findByLabelText('Check off flour')).closest('div') as HTMLElement
+    act(() => {
+      liveSync.announce('other-plan', { added: [], removed: [], changed: [list().items[0]] })
+    })
+
+    expect(row).not.toHaveAttribute('data-highlighted')
+    liveSync.reset()
   })
 
   it('auto-generates the list on first visit, with no manual click required', async () => {
@@ -118,6 +165,43 @@ describe('GroceryListPage', () => {
     renderAt('p1')
 
     expect(await screen.findByText('2 cups flour')).toBeInTheDocument()
+  })
+
+  // The list query's queryFn regenerates a list on a 404, so any background
+  // refetch after another member deleted the list would resurrect it. Live
+  // sync's catch-up owns those triggers; the page must not refetch itself.
+  // TestQueryProvider leaves react-query's focus/reconnect defaults on and
+  // staleTime at 0, so removing either opt-out makes these refetch.
+  it('does not refetch (or regenerate) the list when the tab returns to the foreground', async () => {
+    mockedGet.mockResolvedValue(list())
+    renderAt('p1')
+    await screen.findByText('2 cups flour')
+    expect(mockedGet).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      setVisibility('hidden')
+      setVisibility('visible')
+      window.dispatchEvent(new Event('focus'))
+    })
+
+    expect(mockedGet).toHaveBeenCalledTimes(1)
+    expect(mockedGenerate).not.toHaveBeenCalled()
+  })
+
+  it('does not refetch (or regenerate) the list when the network reconnects', async () => {
+    mockedGet.mockResolvedValue(list())
+    renderAt('p1')
+    await screen.findByText('2 cups flour')
+    expect(mockedGet).toHaveBeenCalledTimes(1)
+
+    // onlineManager only notifies on a change of state, so go offline first.
+    await act(async () => {
+      window.dispatchEvent(new Event('offline'))
+      window.dispatchEvent(new Event('online'))
+    })
+
+    expect(mockedGet).toHaveBeenCalledTimes(1)
+    expect(mockedGenerate).not.toHaveBeenCalled()
   })
 
   it('deletes the list after confirmation and navigates to the planner', async () => {

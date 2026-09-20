@@ -4,12 +4,14 @@ import (
 	"context"
 	"log"
 	"net/http"
+	"time"
 
 	"github.com/joho/godotenv"
 
 	"tablewise/backend/internal/auth"
 	"tablewise/backend/internal/config"
 	"tablewise/backend/internal/db"
+	"tablewise/backend/internal/events"
 	"tablewise/backend/internal/grocery"
 	"tablewise/backend/internal/household"
 	"tablewise/backend/internal/httpapi"
@@ -32,6 +34,9 @@ func main() {
 	}
 	defer pool.Close()
 
+	eventsHub := events.NewHub()
+	streamTickets := events.NewTicketStore(30 * time.Second)
+
 	authService := auth.NewService(pool, cfg.JWTSigningSecret, cfg.AccessTokenTTL, cfg.RefreshTokenTTL)
 	authHandler := auth.NewHandler(authService, auth.WithSecureCookies(cfg.IsProduction()))
 
@@ -41,13 +46,15 @@ func main() {
 	plansService := plans.NewService(pool)
 	plansHandler := plans.NewHandler(plansService)
 
-	groceryService := grocery.NewService(pool)
+	groceryService := grocery.NewService(pool).WithNotifier(eventsHub)
 	groceryHandler := grocery.NewHandler(groceryService)
 
-	householdService := household.NewService(pool)
+	householdService := household.NewService(pool).WithDisconnector(eventsHub)
 	householdHandler := household.NewHandler(householdService)
 
-	router := httpapi.NewRouter(cfg.JWTSigningSecret, cfg.FrontendOrigin, authHandler, recipesHandler, plansHandler, groceryHandler, householdHandler)
+	eventsHandler := events.NewHandler(eventsHub, streamTickets, householdService, events.DefaultConfig())
+
+	router := httpapi.NewRouter(cfg.JWTSigningSecret, cfg.FrontendOrigin, authHandler, recipesHandler, plansHandler, groceryHandler, householdHandler, eventsHandler)
 
 	addr := ":" + cfg.Port
 	log.Printf("listening on %s", addr)

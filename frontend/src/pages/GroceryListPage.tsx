@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as api from '../lib/api'
 import { ApiError } from '../lib/api'
 import { formatIngredientLine } from '../lib/formatIngredient'
+import { useLiveSync } from '../lib/liveSync'
 import styles from './GroceryListPage.module.css'
 
 // No list exists yet for a freshly-created plan (404) -- generate it
@@ -46,7 +47,13 @@ export function GroceryListPage() {
     queryKey: ['groceryList', planId],
     queryFn: () => loadOrGenerateGroceryList(planId!),
     enabled: Boolean(planId),
+    // Live sync's catch-up (stream reopen / page visible) owns these two
+    // triggers. Left on, they would refetch through loadOrGenerateGroceryList,
+    // which regenerates a list that was deleted while this phone was away.
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   })
+  const highlighted = useLiveSync().highlights.get(planId ?? '')
 
   // Fetching ambiguities/unit-conflicts is best-effort and independent of
   // whether the list itself loaded -- a failure here must never be
@@ -356,7 +363,11 @@ export function GroceryListPage() {
 
       <div className={styles.itemList}>
         {list.items.map((item) => (
-          <div key={item.id} className={styles.item}>
+          <div
+            key={item.id}
+            className={styles.item}
+            data-highlighted={highlighted?.has(item.id) ? 'true' : undefined}
+          >
             <input
               type="checkbox"
               checked={item.isChecked}

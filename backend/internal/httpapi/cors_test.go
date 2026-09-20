@@ -38,8 +38,11 @@ func TestWithCORS_PreflightRequestGetsAllowHeaders(t *testing.T) {
 		// don't enforce CORS and won't catch the regression.
 		t.Errorf("Access-Control-Allow-Methods = %q, want it to include PATCH", got)
 	}
-	if rec.Header().Get("Access-Control-Allow-Headers") == "" {
-		t.Error("Access-Control-Allow-Headers is empty")
+	if got := rec.Header().Get("Access-Control-Allow-Headers"); !strings.Contains(got, "X-Client-Id") {
+		// The frontend sends X-Client-Id on every request (live-sync origin
+		// tagging); without it the preflight fails and every call breaks in a
+		// cross-origin (dev) setup.
+		t.Errorf("Access-Control-Allow-Headers = %q, want it to include X-Client-Id", got)
 	}
 	if nextCalled {
 		t.Error("preflight OPTIONS request should not reach the next handler")

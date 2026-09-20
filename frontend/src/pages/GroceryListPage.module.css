@@ -217,3 +217,25 @@
   flex: 1 1 8rem;
   min-width: 0;
 }
+
+@keyframes itemHighlightFade {
+  from {
+    background: rgba(138, 155, 110, 0.4);
+  }
+  to {
+    background: transparent;
+  }
+}
+
+.item[data-highlighted='true'] {
+  animation: itemHighlightFade 2s ease-out;
+  border-radius: 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .item[data-highlighted='true'] {
+    animation: none;
+    outline: 2px solid rgba(138, 155, 110, 0.9);
+    outline-offset: 2px;
+  }
+}
