@@ -184,3 +184,43 @@ excessive floating-point noise ("430.19399999999996 grams",
 display (the underlying stored/summed value is untouched) — also fixed the
 singular/plural check to use the rounded value, so e.g. `0.9999999999999998`
 now correctly reads "1 cup" rather than "1 cups".
+
+### BUG-4: Merged volume quantities are shown in milliliters, a unit no recipe uses
+
+**Status:** fixed 2026-09-20
+**Found:** 2026-09-20, manual testing on a generated list ("4.93 milliliters baking soda", "168.81 milliliters butter")
+
+BUG-3's fix meant to stop mixed volume/weight ingredients defaulting to
+grams so that they would read in "cups/tbsp/etc.", but it targeted the volume
+*base* unit, which is milliliters. So the fix moved "335 grams butter" to
+"335 milliliters butter", not to a unit anyone measures butter in. Two paths
+in `aggregateLines` ended in milliliters:
+
+- a volume line plus a weight line for an ingredient with a density and no
+  preferred unit (0.5 tsp + 3 g baking soda showed as 4.93 ml; that is exactly
+  one teaspoon);
+- several volume units for one ingredient (cup + tbsp), which were collapsed
+  into the base unit.
+
+The same function also recombines lines when a stored merge decision folds one
+ingredient into another, so it hit lists that way too: 10 tbsp "butter" plus 20
+g "butter, melted" showed as 168.81 ml.
+
+There was no way to pick a better unit. The preferred-unit choice only surfaces
+for ingredients that stay split across a volume and a weight line, which means
+ingredients with no density; these had one, so they merged silently.
+
+**Fix (option 1, as agreed):** a merged volume line is shown in the volume unit
+the recipes themselves used the most of, measured in base units (5 tsp is a
+bigger number than 1 cup but far less volume). Ties go to the larger unit, then
+the lower unit id, so a regenerate cannot flip a line between units. A
+preferred unit set by the user still wins, and weight still collapses to grams.
+The two examples above become "1 teaspoon baking soda" and "11.42 tbls butter".
+Covered in `aggregate_test.go` (both reported cases, the base-unit comparison,
+determinism), `generate_test.go`, and `merge_units_test.go` (the merge-decision
+path).
+
+**Not changed:** lists already generated keep their milliliter lines until
+Regenerate is pressed. The staleness fingerprint tracks what the plan needs, not
+which unit it is shown in, so no "plan changed" notice appears for this.
+

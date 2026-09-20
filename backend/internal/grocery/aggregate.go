@@ -77,11 +77,13 @@ type bucket struct {
 // aggregateLines applies FR19/FR20: sum exact ingredient+unit matches
 // directly (preserving the original unit for a clean display, e.g. "3
 // cup"); when the same ingredient appears in different volume or different
-// weight units, convert to that type's base unit and sum, since those
-// really are the same physical quantity under a real conversion ratio;
-// when it appears in both a volume and a weight unit, merge into grams via
-// the ingredient's density if known, otherwise emit them as separate lines
-// per FR20. Count units never participate in cross-type merging (there's
+// weight units, convert and sum, since those really are the same physical
+// quantity under a real conversion ratio -- weight in grams, volume in
+// whichever of the recipes' own volume units contributes most (never in the
+// base unit, milliliters, which no recipe uses); when it appears in both a
+// volume and a weight unit, merge through the ingredient's density if known
+// (into the user's preferred unit, else that same volume unit), otherwise
+// emit them as separate lines per FR20. Count units never participate in cross-type merging (there's
 // no density path for "piece"), and -- unlike volume/weight -- different
 // count units are never merged into each other either: two count units
 // (e.g. "slice" and "piece") share a unit_type by coincidence, not because
@@ -138,10 +140,13 @@ func aggregateLines(lines []rawLine, baseUnits map[string]unitRef) []mergedLine 
 			byType[t] = append(byType[t], b)
 		}
 
-		// Collapse multiple buckets of the same unit_type into one, in the
-		// type's base unit -- legitimate for volume/weight, where every unit
-		// of that type really does measure the same physical quantity and
-		// conversion_to_base is a real ratio between them. Not done for
+		// Collapse multiple buckets of the same unit_type into one --
+		// legitimate for volume/weight, where every unit of that type really
+		// does measure the same physical quantity and conversion_to_base is a
+		// real ratio between them. Weight collapses into the base unit
+		// (grams). Volume collapses into the volume unit the recipes
+		// themselves used the most of (see dominantBucket), because the base
+		// unit, milliliters, is not one a cook measures in. Not done for
 		// count: two different count units (e.g. "slice" and "piece") only
 		// share unit_type by coincidence, not because they're
 		// interconvertible -- each stays its own separate line below
@@ -158,11 +163,20 @@ func aggregateLines(lines []rawLine, baseUnits map[string]unitRef) []mergedLine 
 				collapsed[t] = buckets[0]
 				continue
 			}
-			base := baseUnits[t]
 			total := 0.0
 			for _, b := range buckets {
 				total += b.qty * b.conversionToBase
 			}
+			if t == "volume" {
+				if dom := dominantBucket(buckets); dom.conversionToBase > 0 {
+					collapsed[t] = &bucket{
+						unitID: dom.unitID, unitName: dom.unitName,
+						conversionToBase: dom.conversionToBase, qty: total / dom.conversionToBase,
+					}
+					continue
+				}
+			}
+			base := baseUnits[t]
 			collapsed[t] = &bucket{unitID: base.ID, unitName: base.Name, conversionToBase: 1, qty: total}
 		}
 
@@ -179,12 +193,15 @@ func aggregateLines(lines []rawLine, baseUnits map[string]unitRef) []mergedLine 
 			totalGrams := weightInGrams + volumeInML*(*st.density)
 
 			// Target the ingredient's preferred unit if one has been set
-			// (via a unit-conflict resolution); otherwise default to the
-			// volume base unit (milliliter), since a home cook's usual
-			// units are cups/tbsp, not grams -- most seeded ingredients
+			// (via a unit-conflict resolution); otherwise default to volume,
+			// since a home cook's usual units are cups/tbsp, not grams --
+			// most seeded ingredients
 			// have a density but no preferred_unit_id, so this default is
 			// what nearly every mixed-unit ingredient hits until a user
-			// explicitly picks grams.
+			// explicitly picks grams. The unit is the volume unit the
+			// recipes already used (volume.unitID -- the only one, or the
+			// dominant one after the collapse above), not the base unit:
+			// "1 teaspoon", not "4.93 milliliters".
 			var targetID uuid.UUID
 			var targetName, targetType string
 			var targetQty float64
@@ -196,6 +213,9 @@ func aggregateLines(lines []rawLine, baseUnits map[string]unitRef) []mergedLine 
 				} else {
 					targetQty = totalGrams / pu.ConversionToBase
 				}
+			} else if volume.conversionToBase > 0 {
+				targetID, targetName, targetType = volume.unitID, volume.unitName, "volume"
+				targetQty = totalGrams / *st.density / volume.conversionToBase
 			} else {
 				volumeBase := baseUnits["volume"]
 				targetID, targetName, targetType = volumeBase.ID, volumeBase.Name, "volume"
@@ -235,4 +255,30 @@ func aggregateLines(lines []rawLine, baseUnits map[string]unitRef) []mergedLine 
 	}
 
 	return result
+}
+
+// dominantBucket picks the unit a merged volume line is shown in: the bucket
+// that contributes the most volume, measured in base units (5 tsp is a bigger
+// number than 1 cup but far less volume). The choice has to be a total order,
+// because buckets come from a map and a regenerate must not flip a list line
+// between units by chance: on equal contribution the larger unit wins, then
+// the lower unit id.
+func dominantBucket(buckets []*bucket) *bucket {
+	best := buckets[0]
+	for _, b := range buckets[1:] {
+		bContribution, bestContribution := b.qty*b.conversionToBase, best.qty*best.conversionToBase
+		switch {
+		case bContribution != bestContribution:
+			if bContribution > bestContribution {
+				best = b
+			}
+		case b.conversionToBase != best.conversionToBase:
+			if b.conversionToBase > best.conversionToBase {
+				best = b
+			}
+		case b.unitID.String() < best.unitID.String():
+			best = b
+		}
+	}
+	return best
 }

@@ -82,13 +82,12 @@ func TestGenerate_CrossTypeMergesViaDensity_DefaultsToVolume(t *testing.T) {
 	if len(list.Items) != 1 {
 		t.Fatalf("Items = %+v, want 1 merged line (density available)", list.Items)
 	}
-	if list.Items[0].Unit != "milliliter" {
-		t.Errorf("Unit = %q, want milliliter (the volume base unit; no preferred unit was set)", list.Items[0].Unit)
+	if list.Items[0].Unit != "cup" {
+		t.Errorf("Unit = %q, want cup (the recipe's own volume unit; no preferred unit was set)", list.Items[0].Unit)
 	}
-	totalGrams := 100 + 2*236.588*0.5072
-	wantML := totalGrams / 0.5072
-	if diff := list.Items[0].Quantity - wantML; diff > 0.01 || diff < -0.01 {
-		t.Errorf("Quantity = %v, want ~%v", list.Items[0].Quantity, wantML)
+	wantCups := 2 + 100/0.5072/236.588
+	if diff := list.Items[0].Quantity - wantCups; diff > 0.001 || diff < -0.001 {
+		t.Errorf("Quantity = %v, want ~%v cups", list.Items[0].Quantity, wantCups)
 	}
 }
 
