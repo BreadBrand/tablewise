@@ -151,7 +151,7 @@ LEFT JOIN ingredient_densities idens ON idens.ingredient_id = ri.ingredient_id
 WHERE ps.weekly_plan_id = :planId
 ```
 
-One round-trip regardless of how many slots/recipes are in the plan. Group the returned rows by `ingredient_id` (exact match only — this is the automatic merge, per FR19), convert quantities to a common base unit (via `conversion_to_base`, and via `grams_per_milliliter` for cross-type merges), sum, and only then apply the regenerate-merge rules below against existing `grocery_list_items` rows.
+One round-trip regardless of how many slots/recipes are in the plan. Group the returned rows by `ingredient_id` (exact match only — this is the automatic merge, per FR19), convert quantities to a common base unit (via `conversion_to_base`, and via `grams_per_milliliter` for cross-type merges), sum, express the total in a unit a cook would recognise (weight in grams; volume in whichever of the ingredient's own volume units contributes most, or the user's preferred unit if one is set, never in milliliters unless a recipe used them), and only then apply the regenerate-merge rules below against existing `grocery_list_items` rows.
 
 ## Ambiguity detection
 

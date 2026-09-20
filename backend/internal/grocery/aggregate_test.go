@@ -14,6 +14,7 @@ var (
 
 	cupID   = uuid.New()
 	tbspID  = uuid.New()
+	tspID   = uuid.New()
 	gramID  = uuid.New()
 	mlID    = uuid.New()
 	pieceID = uuid.New()
@@ -75,7 +76,10 @@ func TestAggregateLines_AppliesServingsMultiplier(t *testing.T) {
 	}
 }
 
-func TestAggregateLines_DifferentUnitsSameTypeConvertToBase(t *testing.T) {
+// Different volume units really are the same physical quantity, so they sum.
+// The total is shown in the unit that contributes most, i.e. one the recipes
+// already used, not in the base unit (milliliters), which no recipe uses.
+func TestAggregateLines_DifferentVolumeUnitsSumInTheLargestContributingUnit(t *testing.T) {
 	lines := []rawLine{
 		line(flourID, "flour", 1, 1, cupID, "cup", "volume", 236.588, nil),
 		line(flourID, "flour", 1, 1, tbspID, "tablespoon", "volume", 14.7868, nil),
@@ -86,12 +90,43 @@ func TestAggregateLines_DifferentUnitsSameTypeConvertToBase(t *testing.T) {
 	if len(result) != 1 {
 		t.Fatalf("result = %+v, want 1 merged line", result)
 	}
-	if result[0].UnitID != mlID {
-		t.Errorf("merged unit = %v, want the base volume unit (ml)", result[0].UnitID)
+	if result[0].UnitID != cupID || result[0].UnitName != "cup" {
+		t.Errorf("merged unit = %v %q, want cup (the unit contributing most), not the base unit", result[0].UnitID, result[0].UnitName)
 	}
-	want := 236.588 + 14.7868
-	if diff := result[0].Quantity - want; diff > 0.001 || diff < -0.001 {
-		t.Errorf("Quantity = %v, want ~%v", result[0].Quantity, want)
+	want := (236.588 + 14.7868) / 236.588
+	if diff := result[0].Quantity - want; diff > 0.0001 || diff < -0.0001 {
+		t.Errorf("Quantity = %v, want ~%v cups", result[0].Quantity, want)
+	}
+}
+
+// Which unit "contributes most" is measured in base units, not by the raw
+// number: 5 teaspoons has the bigger number, but 1 cup is far more volume.
+func TestAggregateLines_LargestContributionIsMeasuredInBaseUnits(t *testing.T) {
+	lines := []rawLine{
+		line(flourID, "flour", 1, 1, cupID, "cup", "volume", 236.588, nil),
+		line(flourID, "flour", 5, 1, tspID, "teaspoon", "volume", 4.92892, nil),
+	}
+
+	result := aggregateLines(lines, baseUnits())
+
+	if len(result) != 1 || result[0].UnitID != cupID {
+		t.Fatalf("result = %+v, want 1 line in cups (1 cup = 236.6 ml outweighs 5 tsp = 24.6 ml)", result)
+	}
+}
+
+// The unit choice must not depend on map iteration order, or a regenerate could
+// flip a list line between units on its own.
+func TestAggregateLines_UnitChoiceIsDeterministic(t *testing.T) {
+	// Equal contributions: 1 cup and 236.588 ml both come to 236.588 ml.
+	for i := 0; i < 50; i++ {
+		lines := []rawLine{
+			line(flourID, "flour", 1, 1, cupID, "cup", "volume", 236.588, nil),
+			line(flourID, "flour", 236.588, 1, mlID, "milliliter", "volume", 1, nil),
+		}
+		result := aggregateLines(lines, baseUnits())
+		if len(result) != 1 || result[0].UnitID != cupID {
+			t.Fatalf("run %d: result = %+v, want cup every time (the larger unit wins a tie)", i, result)
+		}
 	}
 }
 
@@ -99,11 +134,12 @@ func TestAggregateLines_DifferentUnitsSameTypeConvertToBase(t *testing.T) {
 // no-PreferredUnit case: most seeded ingredients (flour, sugar, butter, ...)
 // have a density but no preferred_unit_id (backend/cmd/seed/main.go never
 // sets one), so this is the default nearly every home-cook mixed-unit
-// ingredient hits. It must default to the *volume* base unit (a home cook's
-// usual units are cups/tbsp, not grams) unless the user has explicitly
-// picked a unit via unit-conflict resolution -- see
+// ingredient hits. It must default to *volume* (a home cook's usual units are
+// cups/tbsp, not grams) unless the user has explicitly picked a unit via
+// unit-conflict resolution -- see
 // TestAggregateLines_CrossTypeMergeTargetsPreferredWeightUnit for the
-// explicit-grams case.
+// explicit-grams case. The volume unit shown is the one the recipes already
+// used, never the base unit (milliliters).
 func TestAggregateLines_CrossTypeMergesViaDensity_DefaultsToVolume(t *testing.T) {
 	density := densityOf(0.5072) // grams per ml, roughly all-purpose flour
 	lines := []rawLine{
@@ -116,16 +152,54 @@ func TestAggregateLines_CrossTypeMergesViaDensity_DefaultsToVolume(t *testing.T)
 	if len(result) != 1 {
 		t.Fatalf("result = %+v, want 1 merged line (density available)", result)
 	}
-	if result[0].UnitID != mlID {
-		t.Errorf("merged unit = %v, want the volume base unit (ml) -- no preferred unit was set, so it must not default to weight", result[0].UnitID)
+	if result[0].UnitID != cupID {
+		t.Errorf("merged unit = %v %q, want cup -- the recipe's own volume unit, not milliliters and not weight", result[0].UnitID, result[0].UnitName)
 	}
-	totalGrams := 100 + 2*236.588*0.5072
-	wantML := totalGrams / 0.5072
-	if diff := result[0].Quantity - wantML; diff > 0.01 || diff < -0.01 {
-		t.Errorf("Quantity = %v, want ~%v", result[0].Quantity, wantML)
+	wantCups := 2 + 100/0.5072/236.588
+	if diff := result[0].Quantity - wantCups; diff > 0.001 || diff < -0.001 {
+		t.Errorf("Quantity = %v, want ~%v cups", result[0].Quantity, wantCups)
 	}
 	if result[0].LineKey.UnitType != "volume" {
 		t.Errorf("LineKey.UnitType = %q, want volume", result[0].LineKey.UnitType)
+	}
+}
+
+// The reported case: 0.5 tsp from one recipe plus 3 g from another, with a
+// density on file. It used to show "4.93 milliliters"; it is exactly 1 tsp.
+func TestAggregateLines_BakingSodaTeaspoonPlusGramsIsOneTeaspoon(t *testing.T) {
+	density := densityOf(1.2173)
+	lines := []rawLine{
+		line(flourID, "baking soda", 0.5, 1, tspID, "teaspoon", "volume", 4.92892, density),
+		line(flourID, "baking soda", 3, 1, gramID, "gram", "weight", 1, density),
+	}
+
+	result := aggregateLines(lines, baseUnits())
+
+	if len(result) != 1 || result[0].UnitID != tspID || result[0].UnitName != "teaspoon" {
+		t.Fatalf("result = %+v, want 1 line in teaspoons", result)
+	}
+	if diff := result[0].Quantity - 1; diff > 0.01 || diff < -0.01 {
+		t.Errorf("Quantity = %v, want ~1 teaspoon", result[0].Quantity)
+	}
+}
+
+// The reported case: 10 tbsp of butter plus 20 g (a merged "butter, melted"
+// line), density 0.9552. It used to show "168.81 milliliters".
+func TestAggregateLines_ButterTablespoonsPlusGramsStaysInTablespoons(t *testing.T) {
+	density := densityOf(0.9552)
+	lines := []rawLine{
+		line(milkID, "butter", 10, 1, tbspID, "tbls", "volume", 14.7868, density),
+		line(milkID, "butter", 20, 1, gramID, "gram", "weight", 1, density),
+	}
+
+	result := aggregateLines(lines, baseUnits())
+
+	if len(result) != 1 || result[0].UnitID != tbspID {
+		t.Fatalf("result = %+v, want 1 line in tbls", result)
+	}
+	want := 10 + 20/0.9552/14.7868
+	if diff := result[0].Quantity - want; diff > 0.001 || diff < -0.001 {
+		t.Errorf("Quantity = %v, want ~%v tbls", result[0].Quantity, want)
 	}
 }
 
