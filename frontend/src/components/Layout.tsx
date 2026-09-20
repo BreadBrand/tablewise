@@ -1,4 +1,4 @@
-import { Link, Outlet, useNavigate } from 'react-router-dom'
+import { Link, Outlet, useMatch, useNavigate } from 'react-router-dom'
 import { useAuth } from '../lib/AuthContext'
 import { LiveSync } from './LiveSync'
 import styles from './Layout.module.css'
@@ -6,6 +6,7 @@ import styles from './Layout.module.css'
 export function Layout() {
   const { isAuthenticated, logout } = useAuth()
   const navigate = useNavigate()
+  const isPlanner = useMatch('/planner') !== null
 
   async function handleLogout() {
     await logout()
@@ -13,7 +14,7 @@ export function Layout() {
   }
 
   return (
-    <div>
+    <div className={isPlanner ? styles.pinned : undefined}>
       <nav className={styles.nav}>
         <Link to="/recipes" className={styles.brand}>
           <img src="/logo-1.svg" alt="" className={styles.mark} />

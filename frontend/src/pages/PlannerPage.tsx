@@ -119,7 +119,7 @@ export function PlannerPage() {
   }
 
   return (
-    <div>
+    <div className={styles.page}>
       <h1>Weekly Planner</h1>
       <div className={styles.toolbar}>
         <button type="button" className="secondary" onClick={() => setWeekStart((w) => addWeeks(w, -1))}>
