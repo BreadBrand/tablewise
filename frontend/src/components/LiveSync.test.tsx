@@ -98,6 +98,8 @@ const groceryList: api.GroceryList = {
   generatedAt: '2026-09-06T12:00:00Z',
   status: 'unresolved',
   approvedAt: null,
+  stale: false,
+  autoRegenerate: false,
   items: [
     { id: 'i1', ingredientName: 'flour', quantity: 2, unit: 'cup', isChecked: false, isManual: false, quantityUpdatedSinceChecked: false },
   ],

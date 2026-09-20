@@ -12,9 +12,15 @@ import styles from './GroceryListPage.module.css'
 // separate "Generate" button first. A failure to generate is tagged
 // distinctly from a genuine load failure so the two render different
 // messages.
+//
+// A list made while the plan was still empty, then planned afterwards, is
+// filled in the same way: the server flags it `autoRegenerate` only when
+// regenerating cannot undo anything the user did. If that regeneration fails,
+// keep the list we have; it is still flagged `stale`, so the banner offers it.
 async function loadOrGenerateGroceryList(planId: string): Promise<api.GroceryList> {
+  let existing: api.GroceryList
   try {
-    return await api.getGroceryList(planId)
+    existing = await api.getGroceryList(planId)
   } catch (err) {
     if (err instanceof ApiError && err.status === 404) {
       try {
@@ -25,6 +31,14 @@ async function loadOrGenerateGroceryList(planId: string): Promise<api.GroceryLis
     }
     throw err
   }
+  if (existing.autoRegenerate) {
+    try {
+      return await api.generateGroceryList(planId)
+    } catch {
+      return existing
+    }
+  }
+  return existing
 }
 
 // FR18-22: generate/view a plan's grocery list, resolve FR20a-d ambiguities,
@@ -277,6 +291,15 @@ export function GroceryListPage() {
       </div>
 
       {error && <p className="error-text">{error}</p>}
+
+      {list.stale && (
+        <p className={styles.staleNotice} role="status">
+          The plan has changed since this list was made.
+          <button type="button" className="secondary" onClick={handleGenerate}>
+            Update from plan
+          </button>
+        </p>
+      )}
 
       {ambiguities.length > 0 && (
         <div className={styles.callout}>
