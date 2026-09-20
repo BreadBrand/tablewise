@@ -119,6 +119,7 @@ This table is what allows "2 cups flour" and "240g flour" to merge into one groc
 | generated_at | timestamptz, not null, default now() | |
 | status | text, not null, default 'unresolved' | enum-like: 'unresolved' \| 'approved' — see FR20a–FR20d |
 | approved_at | timestamptz, nullable | set when the user approves the list (FR20d) |
+| plan_hash | text, nullable | SHA-256 of the plan's ingredient requirements when the list was last generated; compared on read to report `stale`. NULL for lists created before it existed |
 
 ### ingredient_merge_decisions
 | column | type | notes |
