@@ -121,6 +121,8 @@ REST over JSON. Base path: `/api/v1`. Access token sent as `Authorization: Beare
   "generatedAt": "2026-09-06T12:00:00Z",
   "status": "unresolved | approved",
   "approvedAt": "2026-09-06T12:00:00Z | null",
+  "stale": false,
+  "autoRegenerate": false,
   "items": [
     {
       "id": "uuid",
@@ -185,6 +187,15 @@ A list starts `status = 'unresolved'`. It can only move to `'approved'` (via `PO
   - if `is_checked = true` — do not delete it. Instead set `is_manual = true` on the existing row, leaving quantity/checked state untouched. It survives future regenerates as a detached, user-owned item.
 
 Rule of thumb: a plan-derived row is only ever silently deleted if it's both no-longer-needed and unchecked. Anything the user has interacted with (checked it off, or added it manually) survives a regenerate.
+
+## Grocery list staleness
+
+`GET /plans/:planId/grocery-list` reports whether the list is out of date with its plan:
+
+- `stale` — the plan needs something different from what the list was last generated for. Computed by comparing a fingerprint of the plan's ingredient requirements (recipe ingredient × slot, with units, servings, densities and preferred units) with the one stored when the list was generated. Moving a recipe to another day, or renaming an ingredient, does not change it; adding a recipe, changing servings, or editing a recipe's ingredients does.
+- `autoRegenerate` — `stale`, the list was generated while the plan needed nothing, and it is not `approved`. Regenerating then cannot undo anything the user did, so the client calls `POST /plans/:planId/grocery-list` without asking. Manual items are kept, as for any regenerate.
+
+Both are `false` on the response to `POST`. For a list created before fingerprints existed, the first `GET` stores the current fingerprint and returns both `false`; this is the only write a `GET` performs and it publishes no event.
 
 ## URL import security (`POST /recipes/import`)
 

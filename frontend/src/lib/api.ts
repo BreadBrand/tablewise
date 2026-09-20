@@ -274,6 +274,10 @@ export interface GroceryList {
   generatedAt: string
   status: 'unresolved' | 'approved'
   approvedAt: string | null
+  /** The plan needs something different from what this list was last generated for. */
+  stale: boolean
+  /** Stale, and regenerating cannot undo anything the user did: the page should do it without asking. */
+  autoRegenerate: boolean
   items: GroceryListItem[]
 }
 

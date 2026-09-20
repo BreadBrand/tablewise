@@ -37,11 +37,13 @@ func toItemResponse(i Item) itemResponse {
 }
 
 type listResponse struct {
-	ID          string         `json:"id"`
-	GeneratedAt string         `json:"generatedAt"`
-	Status      string         `json:"status"`
-	ApprovedAt  *string        `json:"approvedAt"`
-	Items       []itemResponse `json:"items"`
+	ID             string         `json:"id"`
+	GeneratedAt    string         `json:"generatedAt"`
+	Status         string         `json:"status"`
+	ApprovedAt     *string        `json:"approvedAt"`
+	Items          []itemResponse `json:"items"`
+	Stale          bool           `json:"stale"`
+	AutoRegenerate bool           `json:"autoRegenerate"`
 }
 
 func toListResponse(l List) listResponse {
@@ -57,6 +59,7 @@ func toListResponse(l List) listResponse {
 	return listResponse{
 		ID: l.ID.String(), GeneratedAt: l.GeneratedAt.Format(timeLayout),
 		Status: l.Status, ApprovedAt: approvedAt, Items: items,
+		Stale: l.Stale, AutoRegenerate: l.AutoRegenerate,
 	}
 }
 

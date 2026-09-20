@@ -36,6 +36,12 @@ func (s *Service) Generate(ctx context.Context, userID, planID uuid.UUID) (List,
 	if err != nil {
 		return List{}, err
 	}
+	if _, err := tx.Exec(ctx,
+		`UPDATE grocery_lists SET plan_hash = $1 WHERE id = $2`,
+		planFingerprint(rawLines), listID,
+	); err != nil {
+		return List{}, err
+	}
 	baseUnits, err := getBaseUnits(ctx, tx)
 	if err != nil {
 		return List{}, err

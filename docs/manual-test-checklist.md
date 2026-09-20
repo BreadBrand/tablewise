@@ -63,6 +63,15 @@ desktop/mobile UIs that swap at 768px.
 - [ ] Add a manual item, delete the list, and approve a list as the household member who did **not** create the plan → each works (previously 403)
 - [ ] Airplane mode on, then off → the app reconnects and catches up without a manual refresh
 
+## Grocery list vs. plan changes
+- [ ] Open a week with no recipes, open the grocery list, add a manual item (e.g. ketchup). Go back, drag recipes into the week, open the grocery list → the recipes' ingredients appear and the manual item is still there, with no banner
+- [ ] With that list showing plan items, add another recipe to the week and open the list → a banner says the plan changed; the list is unchanged until you press "Update from plan"; afterwards the banner is gone and the new ingredients are there
+- [ ] Move a recipe to a different day and open the list → no banner
+- [ ] Edit a planned recipe's ingredient quantity and open the list → banner
+- [ ] Approve a list, then add a recipe to the week → banner (the list is not regenerated on its own)
+- [ ] Remove every planned item from a list by hand, then add a recipe to the week → banner, and the removed items are not brought back until you press "Update from plan"
+- [ ] With the list open on a second device, fill in the plan on the first and open the list there → the second device highlights the newly added rows
+
 ## Cross-cutting
 - [ ] Refresh mid-flow (mid-bottom-sheet, mid-form) → no crash, reasonable recovery
 - [ ] Browser back/forward through planner → grocery list → recipe detail → no stale state/duplicate requests

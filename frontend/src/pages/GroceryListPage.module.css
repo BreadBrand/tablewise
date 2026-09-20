@@ -239,3 +239,20 @@
     outline-offset: 2px;
   }
 }
+
+.staleNotice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  background: var(--color-oat-light);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  padding: var(--space-2) var(--space-3);
+  margin: 0 0 var(--space-3);
+}
+
+.staleNotice button {
+  font-size: 0.8rem;
+  padding: 0.3rem 0.7rem;
+}

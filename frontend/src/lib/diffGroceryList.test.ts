@@ -16,7 +16,7 @@ function item(id: string, name: string, overrides: Partial<GroceryListItem> = {}
 }
 
 function list(...items: GroceryListItem[]): GroceryList {
-  return { id: 'l1', generatedAt: '2026-09-06T12:00:00Z', status: 'unresolved', approvedAt: null, items }
+  return { id: 'l1', generatedAt: '2026-09-06T12:00:00Z', status: 'unresolved', approvedAt: null, stale: false, autoRegenerate: false, items }
 }
 
 describe('diffGroceryList', () => {

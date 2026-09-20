@@ -47,6 +47,8 @@ function list(overrides: Partial<GroceryList> = {}): GroceryList {
     generatedAt: '2026-09-06T12:00:00Z',
     status: 'unresolved',
     approvedAt: null,
+    stale: false,
+    autoRegenerate: false,
     items: [
       { id: 'i1', ingredientName: 'flour', quantity: 2, unit: 'cup', isChecked: false, isManual: false, quantityUpdatedSinceChecked: false },
     ],
@@ -165,6 +167,55 @@ describe('GroceryListPage', () => {
     renderAt('p1')
 
     expect(await screen.findByText('2 cups flour')).toBeInTheDocument()
+  })
+
+  it('regenerates on its own when the list was made before the plan was filled in', async () => {
+    mockedGet.mockResolvedValue(list({ stale: true, autoRegenerate: true, items: [] }))
+    mockedGenerate.mockResolvedValue(list())
+    renderAt('p1')
+
+    expect(await screen.findByText('2 cups flour')).toBeInTheDocument()
+    expect(mockedGenerate).toHaveBeenCalledWith('p1')
+    expect(screen.queryByText(/plan has changed since this list was made/)).not.toBeInTheDocument()
+  })
+
+  it('shows a banner instead of regenerating when the list is stale but not safe to fill in silently', async () => {
+    mockedGet.mockResolvedValue(list({ stale: true }))
+    renderAt('p1')
+
+    expect(await screen.findByText(/plan has changed since this list was made/)).toBeInTheDocument()
+    expect(screen.getByText('2 cups flour')).toBeInTheDocument()
+    expect(mockedGenerate).not.toHaveBeenCalled()
+  })
+
+  it('updates the list from the plan when the banner button is pressed', async () => {
+    mockedGet.mockResolvedValue(list({ stale: true }))
+    mockedGenerate.mockResolvedValue(list())
+    const user = userEvent.setup()
+    renderAt('p1')
+
+    await user.click(await screen.findByRole('button', { name: 'Update from plan' }))
+
+    await waitFor(() => expect(screen.queryByText(/plan has changed since this list was made/)).not.toBeInTheDocument())
+    expect(mockedGenerate).toHaveBeenCalledWith('p1')
+  })
+
+  it('keeps the list and shows the banner when the automatic regeneration fails', async () => {
+    mockedGet.mockResolvedValue(list({ stale: true, autoRegenerate: true }))
+    mockedGenerate.mockRejectedValue(new Error('boom'))
+    renderAt('p1')
+
+    expect(await screen.findByText('2 cups flour')).toBeInTheDocument()
+    expect(screen.getByText(/plan has changed since this list was made/)).toBeInTheDocument()
+  })
+
+  it('shows no banner for a fresh list', async () => {
+    mockedGet.mockResolvedValue(list())
+    renderAt('p1')
+
+    expect(await screen.findByText('2 cups flour')).toBeInTheDocument()
+    expect(screen.queryByText(/plan has changed since this list was made/)).not.toBeInTheDocument()
+    expect(mockedGenerate).not.toHaveBeenCalled()
   })
 
   // The list query's queryFn regenerates a list on a 404, so any background
