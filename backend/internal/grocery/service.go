@@ -37,6 +37,12 @@ type List struct {
 	Status      string
 	ApprovedAt  *time.Time
 	Items       []Item
+	// Stale reports that the plan needs something different from what the list
+	// was last generated for. AutoRegenerate additionally says regenerating
+	// cannot undo anything the user did (see applyStaleness). Both are only
+	// filled in by GetForPlan; a list just returned by Generate is fresh.
+	Stale          bool
+	AutoRegenerate bool
 }
 
 type Service struct {
@@ -162,7 +168,14 @@ func (s *Service) GetForPlan(ctx context.Context, userID, planID uuid.UUID) (Lis
 		return List{}, err
 	}
 
-	return s.loadList(ctx, listID)
+	list, err := s.loadList(ctx, listID)
+	if err != nil {
+		return List{}, err
+	}
+	if err := s.applyStaleness(ctx, planID, &list); err != nil {
+		return List{}, err
+	}
+	return list, nil
 }
 
 // DeleteList removes a plan's grocery list entirely (grocery_list_items
