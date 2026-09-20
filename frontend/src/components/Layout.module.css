@@ -121,3 +121,25 @@
     padding: var(--space-6);
   }
 }
+
+/* On desktop the planner pins the page to the window height, so the recipe list
+   and the week grid scroll inside their own panels and the page itself does not.
+   PlannerPage switches to its desktop layout at the same breakpoint
+   (min-width: 769px, see PlannerPage.module.css); keep the two in step. */
+@media (min-width: 769px) {
+  .pinned {
+    height: 100svh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .pinned .nav {
+    flex-shrink: 0;
+  }
+
+  .pinned .main {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+  }
+}
