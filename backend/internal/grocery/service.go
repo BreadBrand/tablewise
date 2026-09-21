@@ -31,6 +31,15 @@ type Item struct {
 	QuantityUpdatedSinceChecked bool
 }
 
+// AutoMerge records that two ingredients on a list were combined because a stored verdict says
+// they are one purchase, so the page can say so after the merged line is gone.
+type AutoMerge struct {
+	FoldedIngredientID uuid.UUID
+	FoldedName         string
+	KeptName           string
+	Source             string // "rules" or "llm"
+}
+
 type List struct {
 	ID          uuid.UUID
 	GeneratedAt time.Time
@@ -43,6 +52,8 @@ type List struct {
 	// filled in by GetForPlan; a list just returned by Generate is fresh.
 	Stale          bool
 	AutoRegenerate bool
+	// AutoMerges lists what the last generation combined automatically (see verdicts.go).
+	AutoMerges []AutoMerge
 }
 
 type Service struct {
@@ -244,6 +255,31 @@ func (s *Service) loadList(ctx context.Context, listID uuid.UUID) (List, error) 
 		return List{}, err
 	}
 	list.Items = items
+
+	merges, err := s.pool.Query(ctx,
+		`SELECT m.folded_ingredient_id, fi.name, ki.name, m.source
+		 FROM grocery_list_auto_merges m
+		 JOIN ingredients fi ON fi.id = m.folded_ingredient_id
+		 JOIN ingredients ki ON ki.id = m.kept_ingredient_id
+		 WHERE m.grocery_list_id = $1
+		 ORDER BY ki.name, fi.name`,
+		listID,
+	)
+	if err != nil {
+		return List{}, err
+	}
+	defer merges.Close()
+	list.AutoMerges = []AutoMerge{}
+	for merges.Next() {
+		var m AutoMerge
+		if err := merges.Scan(&m.FoldedIngredientID, &m.FoldedName, &m.KeptName, &m.Source); err != nil {
+			return List{}, err
+		}
+		list.AutoMerges = append(list.AutoMerges, m)
+	}
+	if err := merges.Err(); err != nil {
+		return List{}, err
+	}
 
 	return list, nil
 }
