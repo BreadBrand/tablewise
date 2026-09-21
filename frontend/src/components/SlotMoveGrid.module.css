@@ -1,0 +1,54 @@
+.grid {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: var(--space-1);
+  table-layout: fixed;
+}
+
+.grid thead td:first-child,
+.dayHeader {
+  width: 5.5rem;
+}
+
+.mealHeader {
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: capitalize;
+  color: var(--text-muted);
+  letter-spacing: 0.02em;
+  padding-bottom: var(--space-1);
+}
+
+.dayHeader {
+  text-align: left;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--color-olive-text);
+  white-space: nowrap;
+}
+
+.cell {
+  width: 100%;
+  /* A comfortable touch target: the row is what is tapped, not a small icon. */
+  min-height: 2.5rem;
+  padding: 0;
+  background: var(--color-oat-light);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1.5px var(--border);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.cell:hover:not(:disabled) {
+  background: var(--color-oat);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+.current {
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  cursor: default;
+}

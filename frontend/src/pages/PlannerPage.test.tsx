@@ -1,11 +1,12 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PlannerPage } from './PlannerPage'
 import { RECIPE_DRAG_MIME } from '../components/RecipePicker'
 import { SLOT_DRAG_MIME } from '../components/PlanSlotCell'
 import { useMediaQuery } from '../lib/useMediaQuery'
+import { liveSync } from '../lib/liveSync'
 import { formatDayLabel } from '../lib/week'
 import { TestQueryProvider } from '../test/TestQueryProvider'
 import * as api from '../lib/api'
@@ -79,6 +80,7 @@ describe('PlannerPage', () => {
     mockedListRecipes.mockReset().mockResolvedValue([])
     mockedUseMediaQuery.mockReset().mockReturnValue(false)
     vi.spyOn(window, 'confirm').mockReturnValue(true)
+    liveSync.reset()
   })
 
   it('loads the current week on mount and shows the week label', async () => {
@@ -445,5 +447,54 @@ describe('PlannerPage', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+  describe('moving a recipe on a phone', () => {
+    // Same clock pinning as the mobile-view test above: the default week comes
+    // from the real clock, so fix it to a known Sunday.
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(new Date('2026-09-06T12:00:00Z'))
+      mockedUseMediaQuery.mockReturnValue(true)
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    function planWithOatmealOnSundayBreakfast(weekStart: string): WeeklyPlan {
+      return {
+        id: 'p1',
+        weekStartDate: weekStart,
+        slots: [
+          { id: 's1', dayOfWeek: 0, mealType: 'breakfast', slotOrder: 0, servingsMultiplier: 1, recipe: { id: 'r1', title: 'Oatmeal' } },
+        ],
+      }
+    }
+
+    it('moves the recipe through the sheet and confirms where it went', async () => {
+      mockedGetWeekPlan.mockImplementation((weekStart) => Promise.resolve(planWithOatmealOnSundayBreakfast(weekStart)))
+      mockedMoveSlot.mockResolvedValue({ id: 's1', dayOfWeek: 1, mealType: 'lunch', slotOrder: 0, servingsMultiplier: 1, recipe: { id: 'r1', title: 'Oatmeal' } })
+      const user = userEvent.setup()
+      renderPage()
+
+      await user.click(await screen.findByRole('button', { name: 'Move Oatmeal' }))
+      await user.click(screen.getByRole('button', { name: 'Mon, Sep 7 lunch' }))
+
+      // Appended to the end of an empty cell, like the desktop drag.
+      await waitFor(() => expect(mockedMoveSlot).toHaveBeenCalledWith('p1', 's1', 1, 'lunch', 0))
+      await waitFor(() => expect(liveSync.getSnapshot().toast?.text).toBe('Moved Oatmeal to Mon lunch'))
+    })
+
+    it('shows an error and no confirmation when the move fails', async () => {
+      mockedGetWeekPlan.mockImplementation((weekStart) => Promise.resolve(planWithOatmealOnSundayBreakfast(weekStart)))
+      mockedMoveSlot.mockRejectedValue(new Error('boom'))
+      const user = userEvent.setup()
+      renderPage()
+
+      await user.click(await screen.findByRole('button', { name: 'Move Oatmeal' }))
+      await user.click(screen.getByRole('button', { name: 'Mon, Sep 7 lunch' }))
+
+      expect(await screen.findByText('Could not move that recipe.')).toBeInTheDocument()
+      expect(liveSync.getSnapshot().toast).toBeNull()
+    })
   })
 })

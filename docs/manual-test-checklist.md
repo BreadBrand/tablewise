@@ -72,6 +72,16 @@ desktop/mobile UIs that swap at 768px.
 - [ ] Remove every planned item from a list by hand, then add a recipe to the week → banner, and the removed items are not brought back until you press "Update from plan"
 - [ ] With the list open on a second device, fill in the plan on the first and open the list there → the second device highlights the newly added rows
 
+## Moving a recipe on a phone
+- [ ] On a phone, every placed recipe has a "Move" button; empty slots don't
+- [ ] Tap Move → a sheet titled "Move <recipe>" shows a 7-day × 4-meal grid, with the recipe's current cell greyed out ("here") and a number in each cell that already has recipes
+- [ ] Tap another cell → the sheet closes, the recipe is now under that day and meal (at the end if others were there), and a toast reads "Moved <recipe> to <day> <meal>"
+- [ ] Close the sheet with ✕, the backdrop, or Escape → nothing moves and no toast appears
+- [ ] Airplane mode on, then try a move → "Could not move that recipe." and no "Moved…" toast
+- [ ] The grid fits without sideways scrolling on a small phone, and each cell is easy to hit with a thumb
+- [ ] After a move, open the grocery list → no "plan changed" banner (moving a recipe does not change what to buy)
+- [ ] With the other phone open on the planner, the move shows up there after a refresh (the planner itself is not live-synced)
+
 ## Cross-cutting
 - [ ] Refresh mid-flow (mid-bottom-sheet, mid-form) → no crash, reasonable recovery
 - [ ] Browser back/forward through planner → grocery list → recipe detail → no stale state/duplicate requests
