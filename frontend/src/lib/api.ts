@@ -269,6 +269,13 @@ export interface GroceryListItem {
   quantityUpdatedSinceChecked: boolean
 }
 
+export interface AutoMerge {
+  foldedIngredientId: string
+  foldedName: string
+  keptName: string
+  source: 'rules' | 'llm'
+}
+
 export interface GroceryList {
   id: string
   generatedAt: string
@@ -278,6 +285,8 @@ export interface GroceryList {
   stale: boolean
   /** Stale, and regenerating cannot undo anything the user did: the page should do it without asking. */
   autoRegenerate: boolean
+  /** Ingredients the list combined because a stored verdict says they are one purchase. */
+  autoMerges: AutoMerge[]
   items: GroceryListItem[]
 }
 
@@ -297,6 +306,10 @@ export function getGroceryList(planId: string) {
 
 export function deleteGroceryList(listId: string) {
   return request<void>(`/grocery-lists/${listId}`, { method: 'DELETE' })
+}
+
+export function undoAutoMerge(listId: string, foldedIngredientId: string) {
+  return request<GroceryList>(`/grocery-lists/${listId}/auto-merges/${foldedIngredientId}/undo`, { method: 'POST' })
 }
 
 export function listAmbiguities(listId: string) {

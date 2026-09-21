@@ -100,6 +100,7 @@ const groceryList: api.GroceryList = {
   approvedAt: null,
   stale: false,
   autoRegenerate: false,
+  autoMerges: [],
   items: [
     { id: 'i1', ingredientName: 'flour', quantity: 2, unit: 'cup', isChecked: false, isManual: false, quantityUpdatedSinceChecked: false },
   ],
