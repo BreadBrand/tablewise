@@ -29,3 +29,9 @@ A related but distinct situation: not two *different* ingredients that might be 
 ## Why all three exist
 
 FR7a reduces how often duplicates get created in the first place, but can't do anything about ingredients that already exist by the time it would matter — bulk-seeded data and imported recipes both bypass it entirely. FR20a–FR20d and unit conflict resolution are the safety net that catches whatever slips through — same-ingredient identity in one case, same-ingredient units in the other — without ever requiring, or permitting, a recipe's actual content to be altered.
+
+## Cleaning the matching name (part B)
+
+How `ingredients.name` should be cleaned so that "garlic cloves, minced" and "garlic cloves, roasted" stop
+being separate ingredients was compared offline on the dev data; the results, the decision (simple rules plus
+an LLM pairwise judge, no Python service) and the prompts are in `docs/ingredient-identity-experiment.md`.
