@@ -129,4 +129,98 @@ describe('MobilePlannerView', () => {
 
     await waitFor(() => expect(onUpdateServings).toHaveBeenCalledWith('s1', 3))
   })
+  describe('moving a placed recipe', () => {
+    function planWithTwoDinners(): WeeklyPlan {
+      return {
+        id: 'p1',
+        weekStartDate: '2026-09-06',
+        slots: [
+          { id: 's1', dayOfWeek: 0, mealType: 'dinner', slotOrder: 0, servingsMultiplier: 1, recipe: { id: 'r1', title: 'Chili' } },
+          { id: 's2', dayOfWeek: 1, mealType: 'dinner', slotOrder: 0, servingsMultiplier: 1, recipe: { id: 'r2', title: 'Soup' } },
+        ],
+      }
+    }
+
+    function renderMovable(onMove = vi.fn()) {
+      render(
+        <MobilePlannerView
+          plan={planWithTwoDinners()}
+          weekStart="2026-09-06"
+          onAssign={vi.fn()}
+          onUpdateServings={vi.fn()}
+          onRemove={vi.fn()}
+          onMove={onMove}
+        />,
+      )
+      return onMove
+    }
+
+    it('offers a Move button on each placed recipe', () => {
+      renderMovable()
+
+      expect(screen.getByRole('button', { name: 'Move Chili' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Move Soup' })).toBeInTheDocument()
+      expect(screen.getAllByRole('button', { name: /^Move / })).toHaveLength(2)
+    })
+
+    it('has no Move button when the page gives it no way to move', () => {
+      render(
+        <MobilePlannerView
+          plan={planWithTwoDinners()}
+          weekStart="2026-09-06"
+          onAssign={vi.fn()}
+          onUpdateServings={vi.fn()}
+          onRemove={vi.fn()}
+        />,
+      )
+
+      expect(screen.queryByRole('button', { name: /^Move / })).not.toBeInTheDocument()
+    })
+
+    it('opens a sheet with a day-by-meal grid and disables the recipe\'s current cell', async () => {
+      const user = userEvent.setup()
+      renderMovable()
+
+      await user.click(screen.getByRole('button', { name: 'Move Chili' }))
+
+      expect(screen.getByRole('heading', { name: 'Move Chili' })).toBeInTheDocument()
+      // 7 days x 4 meals, all tappable except where the recipe already is.
+      expect(screen.getByRole('button', { name: 'Sun, Sep 6 dinner (current location)' })).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Mon, Sep 7 lunch' })).toBeEnabled()
+      expect(screen.getByRole('button', { name: 'Sat, Sep 12 snack' })).toBeEnabled()
+    })
+
+    it('shows how many recipes are already in a cell', async () => {
+      const user = userEvent.setup()
+      renderMovable()
+
+      await user.click(screen.getByRole('button', { name: 'Move Chili' }))
+
+      expect(screen.getByRole('button', { name: 'Mon, Sep 7 dinner' })).toHaveTextContent('1')
+      expect(screen.getByRole('button', { name: 'Mon, Sep 7 lunch' })).not.toHaveTextContent('1')
+    })
+
+    it('moves the recipe when a destination cell is tapped, then closes the sheet', async () => {
+      const user = userEvent.setup()
+      const onMove = renderMovable()
+
+      await user.click(screen.getByRole('button', { name: 'Move Chili' }))
+      await user.click(screen.getByRole('button', { name: 'Tue, Sep 8 lunch' }))
+
+      expect(onMove).toHaveBeenCalledTimes(1)
+      expect(onMove).toHaveBeenCalledWith('s1', 2, 'lunch')
+      expect(screen.queryByRole('heading', { name: 'Move Chili' })).not.toBeInTheDocument()
+    })
+
+    it('does not move anything when the sheet is dismissed', async () => {
+      const user = userEvent.setup()
+      const onMove = renderMovable()
+
+      await user.click(screen.getByRole('button', { name: 'Move Chili' }))
+      await user.keyboard('{Escape}')
+
+      expect(onMove).not.toHaveBeenCalled()
+      expect(screen.queryByRole('heading', { name: 'Move Chili' })).not.toBeInTheDocument()
+    })
+  })
 })

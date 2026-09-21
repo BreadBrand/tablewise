@@ -4,6 +4,7 @@ import { formatDayLabel } from '../lib/week'
 import { ServingsInput } from './ServingsInput'
 import { BottomSheet } from './BottomSheet'
 import { RecipeSearchPicker } from './RecipeSearchPicker'
+import { SlotMoveGrid } from './SlotMoveGrid'
 import styles from './MobilePlannerView.module.css'
 
 const MEAL_TYPES = ['breakfast', 'lunch', 'dinner', 'snack']
@@ -27,6 +28,9 @@ interface Props {
   onAssign: (dayOfWeek: number, mealType: string, recipeId: string) => void
   onUpdateServings: (slotId: string, multiplier: number) => void
   onRemove: (slotId: string) => void
+  // Optional, like PlanSlotCell's: without it there is nothing to do with a
+  // Move button, so none is shown.
+  onMove?: (slotId: string, dayOfWeek: number, mealType: string) => void
 }
 
 // Mobile/narrow-viewport planner: the desktop 7x4 table doesn't fit a phone
@@ -35,9 +39,17 @@ interface Props {
 // sheet scoped to exactly that slot opens with a search/pick list -> tap a
 // recipe to assign it and close the sheet. No drag-and-drop, no separate
 // "select a recipe first" step -- each sheet already knows which slot it's
-// for.
-export function MobilePlannerView({ plan, weekStart, onAssign, onUpdateServings, onRemove }: Props) {
+// for. Moving a placed recipe works the same way: tap its Move button, and a
+// sheet shows the whole week as a day-by-meal grid to tap a destination in.
+export function MobilePlannerView({ plan, weekStart, onAssign, onUpdateServings, onRemove, onMove }: Props) {
   const [openSlot, setOpenSlot] = useState<OpenSlot | null>(null)
+  const [movingSlot, setMovingSlot] = useState<PlanSlot | null>(null)
+
+  function handleMoveTo(dayOfWeek: number, mealType: string) {
+    if (!movingSlot || !onMove) return
+    onMove(movingSlot.id, dayOfWeek, mealType)
+    setMovingSlot(null)
+  }
 
   function handlePick(recipeId: string) {
     if (!openSlot) return
@@ -64,6 +76,16 @@ export function MobilePlannerView({ plan, weekStart, onAssign, onUpdateServings,
                           &times;
                           <ServingsInput slot={slot} onUpdateServings={onUpdateServings} className={styles.servingsInput} />
                         </label>
+                        {onMove && (
+                          <button
+                            type="button"
+                            className={styles.moveButton}
+                            onClick={() => setMovingSlot(slot)}
+                            aria-label={`Move ${slot.recipe.title}`}
+                          >
+                            Move
+                          </button>
+                        )}
                         <button
                           type="button"
                           className={styles.removeButton}
@@ -91,6 +113,23 @@ export function MobilePlannerView({ plan, weekStart, onAssign, onUpdateServings,
         title={openSlot ? `Add to ${formatDayLabel(weekStart, openSlot.dayOfWeek)} – ${openSlot.mealType}` : ''}
       >
         <RecipeSearchPicker onPick={handlePick} />
+      </BottomSheet>
+
+      <BottomSheet
+        isOpen={movingSlot !== null}
+        onClose={() => setMovingSlot(null)}
+        title={movingSlot ? `Move ${movingSlot.recipe.title}` : ''}
+      >
+        {movingSlot && (
+          <SlotMoveGrid
+            plan={plan}
+            weekStart={weekStart}
+            slot={movingSlot}
+            days={DAYS_OF_WEEK}
+            mealTypes={MEAL_TYPES}
+            onPick={handleMoveTo}
+          />
+        )}
       </BottomSheet>
     </div>
   )

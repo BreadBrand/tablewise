@@ -7,6 +7,7 @@ import { RecipePicker, type SelectedRecipe } from '../components/RecipePicker'
 import { PlanSlotCell } from '../components/PlanSlotCell'
 import { MobilePlannerView } from '../components/MobilePlannerView'
 import { useMediaQuery } from '../lib/useMediaQuery'
+import { liveSync } from '../lib/liveSync'
 import styles from './PlannerPage.module.css'
 
 const MEAL_TYPES = ['breakfast', 'lunch', 'dinner', 'snack']
@@ -112,6 +113,16 @@ export function PlannerPage() {
     moveMutation.mutate({ slotId, dayOfWeek, mealType })
   }
 
+  // The phone's move sheet can put the recipe well out of view, so the move is
+  // confirmed with a toast, but only once the server has accepted it.
+  function handleMobileMove(slotId: string, dayOfWeek: number, mealType: string) {
+    const title = plan?.slots.find((s) => s.id === slotId)?.recipe.title ?? 'Recipe'
+    moveMutation.mutate(
+      { slotId, dayOfWeek, mealType },
+      { onSuccess: () => liveSync.showToast(`Moved ${title} to ${DAY_NAMES[dayOfWeek].slice(0, 3)} ${mealType}`) },
+    )
+  }
+
   function handleResetWeek() {
     if (!plan || plan.slots.length === 0) return
     if (!confirm('Clear every recipe from this week’s plan? This cannot be undone.')) return
@@ -150,6 +161,7 @@ export function PlannerPage() {
           onAssign={handleAssign}
           onUpdateServings={handleUpdateServings}
           onRemove={handleRemove}
+          onMove={handleMobileMove}
         />
       ) : (
         <>

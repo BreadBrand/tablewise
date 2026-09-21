@@ -61,6 +61,21 @@
   padding: 0.25rem 0.4rem;
 }
 
+.moveButton {
+  background: transparent;
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1.5px var(--border);
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0.3rem 0.6rem;
+}
+
+.moveButton:hover {
+  background: var(--color-oat-light);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+  transform: none;
+}
+
 .removeButton {
   background: transparent;
   color: var(--text-muted);
