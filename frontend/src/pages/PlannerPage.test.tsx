@@ -9,6 +9,7 @@ import { useMediaQuery } from '../lib/useMediaQuery'
 import { liveSync } from '../lib/liveSync'
 import { formatDayLabel } from '../lib/week'
 import { TestQueryProvider } from '../test/TestQueryProvider'
+import { dialogButton } from '../test/dialog'
 import * as api from '../lib/api'
 import type { WeeklyPlan } from '../lib/api'
 
@@ -79,7 +80,6 @@ describe('PlannerPage', () => {
     mockedUpdateSlotServings.mockReset()
     mockedListRecipes.mockReset().mockResolvedValue([])
     mockedUseMediaQuery.mockReset().mockReturnValue(false)
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     liveSync.reset()
   })
 
@@ -309,6 +309,7 @@ describe('PlannerPage', () => {
 
     await screen.findByText('Oatmeal')
     await user.click(screen.getByText('Reset plan'))
+    await user.click(dialogButton('Clear plan'))
 
     expect(mockedResetWeek).toHaveBeenCalledWith('p1')
     await waitFor(() => expect(screen.queryByText('Oatmeal')).not.toBeInTheDocument())
@@ -331,12 +332,16 @@ describe('PlannerPage', () => {
       ],
     }
     mockedGetWeekPlan.mockResolvedValue(planWithSlot)
-    vi.spyOn(window, 'confirm').mockReturnValue(false)
+    const nativeConfirm = vi.spyOn(window, 'confirm')
     const user = userEvent.setup()
     renderPage()
 
     await screen.findByText('Oatmeal')
     await user.click(screen.getByText('Reset plan'))
+    await user.click(dialogButton('Cancel'))
+
+    expect(nativeConfirm).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 
     expect(mockedResetWeek).not.toHaveBeenCalled()
     expect(screen.getByText('Oatmeal')).toBeInTheDocument()
@@ -364,6 +369,7 @@ describe('PlannerPage', () => {
 
     await screen.findByText('Oatmeal')
     await user.click(screen.getByText('Reset plan'))
+    await user.click(dialogButton('Clear plan'))
 
     expect(await screen.findByText('Could not reset this week’s plan.')).toBeInTheDocument()
     expect(screen.getByText('Oatmeal')).toBeInTheDocument()

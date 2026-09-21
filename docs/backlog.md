@@ -54,6 +54,39 @@ holding place so requests don't get lost before they're picked up.
   database at last count, next to the one real account). Point tests at their
   own database, or roll each test back, so real dev data can never be
   touched.
+- **Resetting a week's plan should clear its grocery list too** — *(raised
+  2026-09-20; revises the choice recorded under Done, "Reset plan button")*.
+  Today "Reset plan" clears the plan's slots and leaves the grocery list
+  alone, so the recipes' ingredients stay on the list until Regenerate is
+  pressed (the list only shows the "plan changed" banner). The intent is that
+  a reset clears the list as well. **Open question, decide later: do the items
+  added by hand survive?** The current lean is to keep them: someone who wants
+  the whole list gone can already use Delete list, so a reset, which is about
+  the plan, should not also throw away staples they typed in. Options:
+  1. Delete the whole list (manual items included).
+  2. Clear only the plan-derived items and keep the manual ones. The existing
+     regenerate rules already do exactly this against an emptied plan:
+     unchecked plan items are removed, and checked ones are detached and kept
+     as manual. It would also leave the list ready for the automatic fill-in
+     when the week is planned again, since its stored fingerprint would be the
+     empty plan's (unless the list had been approved).
+  3. Leave it as it is now.
+  Whichever is chosen, the reset dialog should say what happens to the list;
+  its current text only mentions the recipes. See `PlannerPage`
+  (`handleResetWeek`, `handleConfirmReset`) and `Service.ResetWeek`.
+- **The edit-recipe flow has no way back** — *(raised 2026-09-20)*. Clicking
+  Edit on a recipe opens the form as a separate page
+  (`/recipes/:id/edit`, `RecipeFormPage`) with no link back to the recipe, so
+  the only way out is the browser's back button. Two directions, undecided:
+  - **Breadcrumb** (Recipes › Chicken Francese › Edit): small, keeps a URL for
+    each view, behaves the same on a phone and on desktop.
+  - **Edit form in a modal on the recipe page:** you never leave the recipe,
+    and the pieces exist (`RecipeForm` is shared, and `Modal` is how "+ New
+    recipe" already works from the planner). A long form in a dialog needs
+    thought on a phone (a full-height sheet?) and for what happens to unsaved
+    changes when it is closed.
+  They could also be combined. Either way, Save and Cancel should return to
+  the recipe.
 
 ## Done
 
@@ -142,6 +175,15 @@ holding place so requests don't get lost before they're picked up.
   Frontend only: `SlotMoveGrid`, reusing `PUT /plans/:id/slots/:slotId/move`.
   A move does not change the grocery-list staleness fingerprint, so it raises
   no banner.
+- **In-app confirmation dialog instead of the browser's `confirm()`** — delete
+  recipe, reset plan and delete grocery list now ask through a shared
+  `ConfirmDialog` (built on `Modal`, with a new `narrow` width) rather than the
+  native browser dialog. The confirm button names the action ("Delete recipe",
+  "Clear plan", "Delete list"), focus starts on Cancel so a stray Enter cannot
+  destroy anything, and Escape, the backdrop and the × all cancel. The
+  delete-list dialog warns that items added by hand are deleted with the list,
+  which the old one-line prompt did not say. Frontend only; no native
+  `confirm()` calls remain in the app.
 
 ## Ingredient identity (spec already written, implementation on hold)
 

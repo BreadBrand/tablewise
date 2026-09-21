@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GroceryListPage } from './GroceryListPage'
 import { TestQueryProvider } from '../test/TestQueryProvider'
+import { dialogButton } from '../test/dialog'
 import * as api from '../lib/api'
 import { ApiError } from '../lib/api'
 import { liveSync } from '../lib/liveSync'
@@ -100,7 +101,6 @@ describe('GroceryListPage', () => {
     mockedRemove.mockReset().mockResolvedValue(undefined)
     mockedAddManual.mockReset()
     mockedDeleteList.mockReset().mockResolvedValue(undefined)
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
   })
 
   it('highlights a row when a remote change added or changed it, and clears it afterward', async () => {
@@ -262,19 +262,38 @@ describe('GroceryListPage', () => {
 
     await screen.findByText('2 cups flour')
     await user.click(screen.getByText('Delete list'))
+    await user.click(dialogButton('Delete list'))
 
     expect(mockedDeleteList).toHaveBeenCalledWith('l1')
     expect(await screen.findByText('planner page')).toBeInTheDocument()
   })
 
-  it('does not delete the list when the user cancels the confirmation', async () => {
+  it('warns that items added by hand are deleted with the list', async () => {
     mockedGet.mockResolvedValue(list())
-    vi.spyOn(window, 'confirm').mockReturnValue(false)
     const user = userEvent.setup()
     renderAt('p1')
 
     await screen.findByText('2 cups flour')
     await user.click(screen.getByText('Delete list'))
+
+    expect(screen.getByRole('dialog', { name: 'Delete this grocery list?' })).toHaveTextContent(
+      /including items you added yourself/,
+    )
+    expect(mockedDeleteList).not.toHaveBeenCalled()
+  })
+
+  it('does not delete the list when the user cancels the confirmation', async () => {
+    mockedGet.mockResolvedValue(list())
+    const nativeConfirm = vi.spyOn(window, 'confirm')
+    const user = userEvent.setup()
+    renderAt('p1')
+
+    await screen.findByText('2 cups flour')
+    await user.click(screen.getByText('Delete list'))
+    await user.click(dialogButton('Cancel'))
+
+    expect(nativeConfirm).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 
     expect(mockedDeleteList).not.toHaveBeenCalled()
     expect(screen.getByText('2 cups flour')).toBeInTheDocument()
@@ -288,6 +307,7 @@ describe('GroceryListPage', () => {
 
     await screen.findByText('2 cups flour')
     await user.click(screen.getByText('Delete list'))
+    await user.click(dialogButton('Delete list'))
 
     expect(await screen.findByText('Could not delete the grocery list. Try again.')).toBeInTheDocument()
     expect(screen.getByText('2 cups flour')).toBeInTheDocument()

@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { RecipeDetailPane } from './RecipeDetailPane'
 import { TestQueryProvider } from '../test/TestQueryProvider'
 import * as api from '../lib/api'
+import { dialogButton } from '../test/dialog'
 import type { Recipe } from '../lib/api'
 
 vi.mock('../lib/api', async () => {
@@ -98,12 +99,12 @@ describe('RecipeDetailPane', () => {
   it('deletes the recipe after confirmation and navigates to /recipes', async () => {
     mockedGet.mockResolvedValue(recipe({ sourceType: 'manual' }))
     mockedDelete.mockResolvedValue(undefined)
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     const user = userEvent.setup()
     renderAt('r1')
 
     await screen.findByText('Delete')
     await user.click(screen.getByText('Delete'))
+    await user.click(dialogButton('Delete recipe'))
 
     expect(mockedDelete).toHaveBeenCalledWith('r1')
     expect(await screen.findByText('recipes root')).toBeInTheDocument()
@@ -114,12 +115,12 @@ describe('RecipeDetailPane', () => {
     mockedDelete.mockRejectedValue(
       new api.ApiError(409, 'recipe_in_use', 'This recipe is used in a weekly plan. Remove it from your plan before deleting it.'),
     )
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     const user = userEvent.setup()
     renderAt('r1')
 
     await screen.findByText('Delete')
     await user.click(screen.getByText('Delete'))
+    await user.click(dialogButton('Delete recipe'))
 
     expect(await screen.findByText(/used in a weekly plan/)).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Chicken Francese' })).toBeInTheDocument()
@@ -151,12 +152,16 @@ describe('RecipeDetailPane', () => {
 
   it('does not delete when the user cancels the confirmation', async () => {
     mockedGet.mockResolvedValue(recipe({ sourceType: 'manual' }))
-    vi.spyOn(window, 'confirm').mockReturnValue(false)
+    const nativeConfirm = vi.spyOn(window, 'confirm')
     const user = userEvent.setup()
     renderAt('r1')
 
     await screen.findByText('Delete')
     await user.click(screen.getByText('Delete'))
+    await user.click(dialogButton('Cancel'))
+
+    expect(nativeConfirm).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 
     expect(mockedDelete).not.toHaveBeenCalled()
     expect(screen.getByRole('heading', { name: 'Chicken Francese' })).toBeInTheDocument()
