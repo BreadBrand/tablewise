@@ -465,7 +465,7 @@ func TestRecordRulesVerdicts_IsRepeatable(t *testing.T) {
 	}
 }
 
-func TestRecordRulesVerdicts_ReplacesAModelVerdictButNotTheOtherWayAround(t *testing.T) {
+func TestRecordRulesVerdicts_ReplacesAModelVerdict(t *testing.T) {
 	tx := txForTest(t)
 	ctx := context.Background()
 	u := uuid.New().String()
