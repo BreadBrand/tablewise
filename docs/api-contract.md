@@ -50,6 +50,18 @@ REST over JSON. Base path: `/api/v1`. Access token sent as `Authorization: Beare
 }
 ```
 
+`ingredients[].ingredientName` is the recipe's **own text for that line**
+(`recipe_ingredients.raw_text`), verbatim as it was entered or imported. It is
+not the linked ingredient's canonical name (`ingredients.name`), which is what
+grocery matching uses; today the two are equal for every line, and they may
+diverge once ingredient names are cleaned up. On write, `ingredientName` is
+stored as sent, even when `ingredientId` links an existing ingredient. If
+`ingredientId` is sent with no `ingredientName`, the linked ingredient's name is
+used, so a line's text is never empty. The response does not yet return each
+line's `ingredientId`; it must before any cleanup of ingredient names ships, or
+editing a recipe would re-create the ingredient from its text (see
+`docs/superpowers/specs/2026-09-11-ingredient-raw-text.md`).
+
 ## Weekly Planner
 
 | Method | Path | Request body | Response | Covers |

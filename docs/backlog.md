@@ -184,11 +184,31 @@ holding place so requests don't get lost before they're picked up.
   delete-list dialog warns that items added by hand are deleted with the list,
   which the old one-line prompt did not say. Frontend only; no native
   `confirm()` calls remain in the app.
+- **Recipe lines keep their own text** (ingredient identity, part A) —
+  `recipe_ingredients.raw_text` stores exactly what a recipe says for each
+  ingredient line, independent of `ingredients.name`, which grocery matching
+  uses. Nothing changes on screen today (the two are equal on every line), but
+  a later cleanup of ingredient names can no longer change what a recipe
+  displays. Migration 29 backfilled all lines; a linked ingredient sent with no
+  typed text falls back to the ingredient's name so the text is never empty.
+  Spec: `docs/superpowers/specs/2026-09-11-ingredient-raw-text.md`.
 
-## Ingredient identity (spec already written, implementation on hold)
+## Ingredient identity
 
-- Separate recipe display text from grocery-matching name — see
-  `docs/superpowers/specs/2026-09-11-ingredient-raw-text.md`. Recipes should
-  show their own ingredient text as entered; only the grocery list should
-  use the parsed/canonical name. Holding on implementation until the parser
-  approach (rules-based / LLM / hybrid) is decided.
+- **Part A, the schema seam: done** (see Done). A recipe now keeps its own line
+  text, independent of the ingredient name grocery matching uses.
+- **Part B, cleaning the matching name: undecided, under discussion.**
+  `ingredients.name` is still whatever was typed, so "garlic cloves, minced",
+  "…, roasted" and "garlic, minced" are separate ingredients (about 45% of the
+  dev ingredient names carry a comma clause), and every one needs a merge
+  prompt answered by hand (73 answered so far in dev). Candidates: rules that
+  strip prep clauses; a statistical ingredient-phrase tagger (the user recalls
+  the New York Times' open-source recipe parser, a non-LLM model; to be
+  researched and checked before relying on it); an LLM; or a hybrid such as
+  parsing first and asking an LLM only about the remaining names, cached per
+  distinct name. Ways to decide with evidence: run each on the ingredient names
+  and the 73 recorded merge decisions as a labelled set. Cases any approach must
+  not merge silently: "buttermilk" / "peanut butter" versus "butter", and
+  "butter or oil" (a choice). Prerequisite before anything ships: return
+  `ingredientId` per recipe line and have the edit form send it back (see the
+  spec's "Prerequisite for the normalization follow-up").
