@@ -131,6 +131,33 @@ describe('RecipeFormPage', () => {
     await waitFor(() => expect(mockedUpdate).toHaveBeenCalledWith('r1', expect.objectContaining({ title: 'Oatmeal' })))
   })
 
+  it('keeps a saved line\'s ingredient link when it is saved untouched, and drops it for a line whose text was edited', async () => {
+    mockedGet.mockResolvedValue({
+      ...existingRecipe(),
+      ingredients: [
+        { ingredientId: 'i-oats', ingredientName: 'oats', quantity: 1, unit: 'cup' },
+        { ingredientId: 'i-sugar', ingredientName: 'brown sugar', quantity: 2, unit: 'cup' },
+      ],
+    })
+    mockedUpdate.mockResolvedValue(existingRecipe())
+    mockedSearch.mockResolvedValue([])
+    const user = userEvent.setup()
+    renderEdit('r1')
+
+    await screen.findByDisplayValue('Oatmeal')
+    // Loaded lines are not "just confirmed", so no per-line note.
+    expect(screen.queryByText(/Using existing ingredient/)).not.toBeInTheDocument()
+
+    await user.type(screen.getByDisplayValue('brown sugar'), ', packed')
+    await user.click(screen.getByRole('button', { name: /save changes/i }))
+
+    await waitFor(() => expect(mockedUpdate).toHaveBeenCalled())
+    const sent = mockedUpdate.mock.calls[0][1].ingredients
+    expect(sent[0]).toMatchObject({ ingredientId: 'i-oats', ingredientName: 'oats' })
+    expect(sent[1]).toMatchObject({ ingredientName: 'brown sugar, packed' })
+    expect(sent[1].ingredientId).toBeUndefined()
+  })
+
   it('shows the server validation error and does not navigate away', async () => {
     mockedCreate.mockRejectedValue(new api.ApiError(400, 'validation_error', 'unknown unit "handful"'))
     const user = userEvent.setup()

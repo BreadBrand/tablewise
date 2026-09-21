@@ -49,6 +49,10 @@ type Recipe struct {
 }
 
 type RecipeIngredient struct {
+	// IngredientID is the ingredient this line links to (the name grocery matching uses).
+	// IngredientName is the recipe's own text for the line, which can differ from it. The edit
+	// form sends the id back so saving does not re-resolve the line by its text.
+	IngredientID   uuid.UUID
 	IngredientName string
 	Quantity       float64
 	Unit           string
@@ -452,7 +456,7 @@ func (s *Service) loadIngredients(ctx context.Context, recipeIDs []uuid.UUID) (m
 	}
 
 	rows, err := s.pool.Query(ctx,
-		`SELECT ri.recipe_id, ri.raw_text, ri.quantity, u.name
+		`SELECT ri.recipe_id, ri.ingredient_id, ri.raw_text, ri.quantity, u.name
 		 FROM recipe_ingredients ri
 		 JOIN units u ON u.id = ri.unit_id
 		 WHERE ri.recipe_id = ANY($1)
@@ -467,7 +471,7 @@ func (s *Service) loadIngredients(ctx context.Context, recipeIDs []uuid.UUID) (m
 	for rows.Next() {
 		var recipeID uuid.UUID
 		var ri RecipeIngredient
-		if err := rows.Scan(&recipeID, &ri.IngredientName, &ri.Quantity, &ri.Unit); err != nil {
+		if err := rows.Scan(&recipeID, &ri.IngredientID, &ri.IngredientName, &ri.Quantity, &ri.Unit); err != nil {
 			return nil, err
 		}
 		result[recipeID] = append(result[recipeID], ri)
@@ -521,6 +525,7 @@ func insertIngredientLines(ctx context.Context, tx pgx.Tx, recipeID uuid.UUID, l
 		}
 
 		result = append(result, RecipeIngredient{
+			IngredientID:   ingredientID,
 			IngredientName: lineText,
 			Quantity:       line.Quantity,
 			Unit:           unitName,

@@ -15,9 +15,15 @@ interface Props {
 // silent autocomplete. Confirming locks in ingredientId (server reuses that
 // row); editing the name afterward un-confirms it, since the typed text no
 // longer matches what was confirmed.
+//
+// A row can also arrive already carrying an ingredientId, when the edit form
+// loads a saved recipe: the id is kept so saving does not re-resolve the line by
+// its text. Nothing was just confirmed in that case, so the "Using existing
+// ingredient" note is only shown for a link made in this session.
 export function IngredientRow({ value, onChange, onRemove, units }: Props) {
   const [suggestions, setSuggestions] = useState<api.IngredientMatch[]>([])
   const [dismissed, setDismissed] = useState(false)
+  const [confirmedHere, setConfirmedHere] = useState(false)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
   useEffect(() => {
@@ -41,11 +47,13 @@ export function IngredientRow({ value, onChange, onRemove, units }: Props) {
 
   function handleNameChange(name: string) {
     setDismissed(false)
+    setConfirmedHere(false)
     onChange({ ...value, ingredientName: name, ingredientId: undefined })
   }
 
   function confirmSuggestion(match: api.IngredientMatch) {
     onChange({ ...value, ingredientName: match.name, ingredientId: match.id })
+    setConfirmedHere(true)
     setSuggestions([])
   }
 
@@ -96,7 +104,7 @@ export function IngredientRow({ value, onChange, onRemove, units }: Props) {
         </button>
       </div>
 
-      {value.ingredientId && (
+      {value.ingredientId && confirmedHere && (
         <p className={styles.confirmedNote}>Using existing ingredient &ldquo;{value.ingredientName}&rdquo;</p>
       )}
 
