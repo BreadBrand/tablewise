@@ -62,7 +62,9 @@ holding place so requests don't get lost before they're picked up.
   wins when members disagree while converting existing data (suggested:
   "separate", since a wrong merge hides an ingredient and a wrong split only
   adds a line), and whether decisions stay with the household when someone
-  leaves or joins (suggested: yes).
+  leaves or joins (suggested: yes). *Note (2026-09-21):* the planned LLM judge (see
+  Ingredient identity below) should store its verdicts per household from the start,
+  which would settle option A for those decisions.
 - **Remember plan items the user removed on purpose** — regenerating a list
   brings back plan-derived items the user deleted from it. That is why the
   automatic fill-in (see Done: list staleness) is limited to lists made on an
@@ -217,18 +219,21 @@ holding place so requests don't get lost before they're picked up.
 
 - **Part A, the schema seam: done** (see Done). A recipe now keeps its own line
   text, independent of the ingredient name grocery matching uses.
-- **Part B, cleaning the matching name: undecided, under discussion.**
-  `ingredients.name` is still whatever was typed, so "garlic cloves, minced",
-  "…, roasted" and "garlic, minced" are separate ingredients (about 45% of the
-  dev ingredient names carry a comma clause), and every one needs a merge
-  prompt answered by hand (73 answered so far in dev). Candidates: rules that
-  strip prep clauses; a statistical ingredient-phrase tagger (the user recalls
-  the New York Times' open-source recipe parser, a non-LLM model; to be
-  researched and checked before relying on it); an LLM; or a hybrid such as
-  parsing first and asking an LLM only about the remaining names, cached per
-  distinct name. Ways to decide with evidence: run each on the ingredient names
-  and the 73 recorded merge decisions as a labelled set. Cases any approach must
-  not merge silently: "buttermilk" / "peanut butter" versus "butter", and
-  "butter or oil" (a choice). Prerequisite before anything ships: return
-  `ingredientId` per recipe line and have the edit form send it back (see the
-  spec's "Prerequisite for the normalization follow-up").
+- **Part B, cleaning the matching name: direction chosen 2026-09-21** (evidence,
+  numbers and the exact prompts are in
+  `docs/ingredient-identity-experiment.md`). Simple rules for prep clauses in Go
+  (cut at the first comma, with a guard for commas inside names), then an LLM
+  **pairwise judge** on the pairs that remain ("would one grocery purchase satisfy
+  both lines?": same, different, or unsure), cached per pair, with a person only on
+  "unsure" and every automatic merge shown with an undo. **No Python service.** On
+  the dev data the judge settled 61 of 73 recorded pairs and handed back 12 (kosher
+  versus table salt, low-sodium stock, alternatives) for a person; prep clauses
+  need no model at all. **Not yet specced or built.** Needs: an Anthropic API key
+  with its own billing (a subscription cannot power a deployed app); each recipe
+  line's `ingredientId` returned and sent back by the edit form (see the spec's
+  "Prerequisite for the normalization follow-up"); a decision on where and when the
+  judge runs (at list generation, for the pairs flagged on that list) and what the
+  list shows while waiting; and per-household storage of its verdicts (see
+  "Household-level merge decisions" above). Guardrails: never auto-merge lines that
+  offer alternatives, record whether a model or a person decided, and let a person's
+  decision always override.
