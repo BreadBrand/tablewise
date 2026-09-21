@@ -318,7 +318,8 @@ func TestRegenerate_ReflectsRecipeIngredientQuantityEditedAfterPlanning(t *testi
 		t.Fatalf("clearing recipe ingredients: %v", err)
 	}
 	if _, err := pool.Exec(context.Background(),
-		`INSERT INTO recipe_ingredients (recipe_id, ingredient_id, quantity, unit_id, display_order) VALUES ($1, $2, $3, $4, 0)`,
+		`INSERT INTO recipe_ingredients (recipe_id, ingredient_id, quantity, unit_id, display_order, raw_text)
+		 SELECT $1, $2, $3, $4, 0, i.name FROM ingredients i WHERE i.id = $2`,
 		recipe, ingredientID, 5.0, cupID,
 	); err != nil {
 		t.Fatalf("re-inserting edited recipe ingredient: %v", err)

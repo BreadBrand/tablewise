@@ -160,8 +160,8 @@ func createTestRecipeWithIngredient(t *testing.T, pool *pgxpool.Pool, ownerID, i
 	})
 
 	_, err = pool.Exec(ctx,
-		`INSERT INTO recipe_ingredients (recipe_id, ingredient_id, quantity, unit_id, display_order)
-		 VALUES ($1, $2, $3, $4, 0)`,
+		`INSERT INTO recipe_ingredients (recipe_id, ingredient_id, quantity, unit_id, display_order, raw_text)
+		 SELECT $1, $2, $3, $4, 0, i.name FROM ingredients i WHERE i.id = $2`,
 		recipeID, ingredientID, quantity, unitID,
 	)
 	if err != nil {

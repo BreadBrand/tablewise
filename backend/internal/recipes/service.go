@@ -452,9 +452,8 @@ func (s *Service) loadIngredients(ctx context.Context, recipeIDs []uuid.UUID) (m
 	}
 
 	rows, err := s.pool.Query(ctx,
-		`SELECT ri.recipe_id, i.name, ri.quantity, u.name
+		`SELECT ri.recipe_id, ri.raw_text, ri.quantity, u.name
 		 FROM recipe_ingredients ri
-		 JOIN ingredients i ON i.id = ri.ingredient_id
 		 JOIN units u ON u.id = ri.unit_id
 		 WHERE ri.recipe_id = ANY($1)
 		 ORDER BY ri.recipe_id, ri.display_order`,
@@ -493,9 +492,18 @@ func insertIngredientLines(ctx context.Context, tx pgx.Tx, recipeID uuid.UUID, l
 	result := make([]RecipeIngredient, 0, len(lines))
 
 	for i, line := range lines {
-		ingredientID, ingredientName, err := resolveIngredient(ctx, tx, line)
+		ingredientID, canonicalName, err := resolveIngredient(ctx, tx, line)
 		if err != nil {
 			return nil, err
+		}
+
+		// The line shows what the recipe says, verbatim; the ingredient row
+		// (canonicalName) is only what grocery matching uses. A line linked to an
+		// existing ingredient with no typed text falls back to that ingredient's
+		// name, so the stored text is never empty.
+		lineText := line.IngredientName
+		if lineText == "" {
+			lineText = canonicalName
 		}
 
 		unitID, unitName, err := resolveUnit(ctx, tx, line.Unit)
@@ -504,16 +512,16 @@ func insertIngredientLines(ctx context.Context, tx pgx.Tx, recipeID uuid.UUID, l
 		}
 
 		_, err = tx.Exec(ctx,
-			`INSERT INTO recipe_ingredients (recipe_id, ingredient_id, quantity, unit_id, display_order)
-			 VALUES ($1, $2, $3, $4, $5)`,
-			recipeID, ingredientID, line.Quantity, unitID, i,
+			`INSERT INTO recipe_ingredients (recipe_id, ingredient_id, quantity, unit_id, display_order, raw_text)
+			 VALUES ($1, $2, $3, $4, $5, $6)`,
+			recipeID, ingredientID, line.Quantity, unitID, i, lineText,
 		)
 		if err != nil {
 			return nil, err
 		}
 
 		result = append(result, RecipeIngredient{
-			IngredientName: ingredientName,
+			IngredientName: lineText,
 			Quantity:       line.Quantity,
 			Unit:           unitName,
 		})

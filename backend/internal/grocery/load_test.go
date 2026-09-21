@@ -34,8 +34,8 @@ func createLoadTestRecipe(t *testing.T, pool *pgxpool.Pool, ownerID uuid.UUID, i
 
 	for i, ingredientID := range ingredientIDs {
 		_, err = pool.Exec(ctx,
-			`INSERT INTO recipe_ingredients (recipe_id, ingredient_id, quantity, unit_id, display_order)
-			 VALUES ($1, $2, $3, $4, $5)`,
+			`INSERT INTO recipe_ingredients (recipe_id, ingredient_id, quantity, unit_id, display_order, raw_text)
+			 SELECT $1, $2, $3, $4, $5, i.name FROM ingredients i WHERE i.id = $2`,
 			recipeID, ingredientID, float64(i%3+1), unitID, i,
 		)
 		if err != nil {
