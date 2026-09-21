@@ -98,6 +98,14 @@ desktop/mobile UIs that swap at 768px.
 - [ ] Open a saved recipe for editing → no line shows "Using existing ingredient" (that note appears only right after you choose "use this" on a suggestion); edit the text of one line and save → only that line is looked up again by its new text
 - [ ] Plan a recipe and open the grocery list → its ingredients appear under their usual names
 
+## Automatic merging (rules)
+- [ ] Add two recipes whose ingredient lines differ only in preparation ("garlic cloves, minced" and "garlic cloves, roasted"), plan both, open the grocery list → one garlic line with the quantities added, and a "Combined automatically" section naming the folded one
+- [ ] Press Undo on it → the two lines come back, the section disappears, and regenerating keeps them apart
+- [ ] With Amber's account (same household), regenerate the list → the undone pair is still apart there too
+- [ ] "butter" and "butter or oil", and "boneless, skinless chicken breasts" against "chicken breasts", are NOT combined automatically
+- [ ] A list with automatic merges can still be approved
+- [ ] With two phones on the same list, Undo on one → the other updates by itself
+
 ## Cross-cutting
 - [ ] Refresh mid-flow (mid-bottom-sheet, mid-form) → no crash, reasonable recovery
 - [ ] Browser back/forward through planner → grocery list → recipe detail → no stale state/duplicate requests

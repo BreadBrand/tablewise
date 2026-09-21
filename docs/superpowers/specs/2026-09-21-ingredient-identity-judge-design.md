@@ -1,6 +1,6 @@
 # Ingredient identity part B: rules and an LLM pairwise judge
 
-Status: draft for review
+Status: phase 1 implemented; phase 2 (the judge) not started
 Date: 2026-09-21
 Evidence: `docs/ingredient-identity-experiment.md` (results, corrected key, prompts)
 Builds on: part A (`recipe_ingredients.raw_text`) and the ingredient-id round trip, both shipped.
@@ -90,7 +90,8 @@ tested against a fixture of representative real names.
 ## Producing verdicts (background)
 
 **Trigger.** After a recipe save or import commits, every ingredient that was newly created (not
-reused) is queued for judging. All new ingredients from one save are one job.
+reused) is queued for judging. (In phase 1 the rules step runs inline in the recipe-save transaction,
+since it is cheap and deterministic; the queue arrives with the judge in phase 2.) All new ingredients from one save are one job.
 
 **For each new ingredient N:**
 1. *Rules:* compute N's key and compare it with the key of every existing ingredient (a full pass over
@@ -104,7 +105,7 @@ reused) is queued for judging. All new ingredients from one save are one job.
 never blocks the request. If a job fails or the server restarts, no verdict is stored and the pair
 falls back to a person; building a list re-queues any unjudged pair it meets, so the gap heals.
 
-**Backfill.** A one-time command (`go run ./cmd/judge-backfill`) applies the rules to the existing
+**Backfill.** A one-time flag on the server binary (`tablewise-api -backfill-identity` for the rules; the judge is added to it in phase 2) applies the rules to the existing
 catalogue and judges the existing similar pairs (about 160 today, a handful of calls). It also
 re-judges `llm` rows with an older `prompt_version`. Run deliberately, once, after deploy.
 

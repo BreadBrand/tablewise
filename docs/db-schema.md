@@ -138,6 +138,33 @@ This table is what allows "2 cups flour" and "240g flour" to merge into one groc
 
 The check constraint enforces canonical ordering (ingredient_a_id < ingredient_b_id) at the database level, so a pair can never be stored twice in reverse even if application code has a bug. This is what makes FR20a–FR20d work: when grocery-list generation finds two distinct ingredients that look like the same real-world item (e.g. via a similarity check — Postgres's pg_trgm trigram similarity is a reasonable MVP approach), it first sorts the pair into (lower id, higher id) order and checks this table for an existing decision. A stored 'merge' or 'separate' decision is applied automatically and silently. Only pairs with no stored decision yet get flagged as ambiguous for the user to resolve — once resolved, the decision is saved here and never asked again for that pair.
 
+### ingredient_pair_verdicts
+| column | type | notes |
+|---|---|---|
+| ingredient_a_id | uuid, FK → ingredients.id, not null | ordered: a < b, like `ingredient_merge_decisions` |
+| ingredient_b_id | uuid, FK → ingredients.id, not null | |
+| verdict | text, not null | 'same' \| 'different' \| 'unsure' |
+| source | text, not null | 'rules' \| 'llm'. A 'rules' row is never overwritten by another source |
+| reason | text, not null, default '' | the judge's reason (empty for rules) |
+| model | text, not null, default '' | the model that judged it (empty for rules) |
+| prompt_version | integer, not null, default 0 | which judge prompt produced it (0 for rules) |
+| created_at | timestamptz, not null, default now() | |
+| | | primary key (ingredient_a_id, ingredient_b_id) |
+| | | check (ingredient_a_id < ingredient_b_id) |
+
+Verdicts are global, not per user: a verdict about two names is a fact about the names, so each pair is settled once for everyone. Today the only source is the rules (`internal/identity.MatchKey`): a "same" row is written when a recipe save creates an ingredient whose key equals an existing one's. A person's own decision in `ingredient_merge_decisions` always overrides a verdict.
+
+### grocery_list_auto_merges
+| column | type | notes |
+|---|---|---|
+| grocery_list_id | uuid, FK → grocery_lists.id, not null | |
+| folded_ingredient_id | uuid, FK → ingredients.id, not null | the ingredient that was combined into another |
+| kept_ingredient_id | uuid, FK → ingredients.id, not null | the shorter-named ingredient that survived |
+| source | text, not null | 'rules' \| 'llm' |
+| | | primary key (grocery_list_id, folded_ingredient_id) |
+
+Rebuilt on every generation; it exists so the list can say what it combined after the merged line is gone.
+
 `keep_ingredient_id` lets the user pick which of the two ingredient *names* survives a merge (e.g. "olive oil" vs. "extra virgin olive oil") rather than the system arbitrarily keeping whichever has the lower uuid. It's remembered the same way `decision` is — set once, applied silently on every future list that contains this pair.
 
 ### refresh_tokens
@@ -171,6 +198,8 @@ The check constraint enforces canonical ordering (ingredient_a_id < ingredient_b
 - `grocery_lists` 1—N `grocery_list_items`
 - `users` 1—N `refresh_tokens`
 - `users` 1—N `ingredient_merge_decisions`
+- `ingredients` N—N `ingredients` through `ingredient_pair_verdicts`
+- `grocery_lists` 1—N `grocery_list_auto_merges`
 
 ## Suggested indexes
 

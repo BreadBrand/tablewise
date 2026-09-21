@@ -139,6 +139,7 @@ new text, as when creating.
   "approvedAt": "2026-09-06T12:00:00Z | null",
   "stale": false,
   "autoRegenerate": false,
+  "autoMerges": [{ "foldedIngredientId": "uuid", "foldedName": "large eggs", "keptName": "eggs", "source": "rules" }],
   "items": [
     {
       "id": "uuid",
@@ -203,6 +204,14 @@ A list starts `status = 'unresolved'`. It can only move to `'approved'` (via `PO
   - if `is_checked = true` — do not delete it. Instead set `is_manual = true` on the existing row, leaving quantity/checked state untouched. It survives future regenerates as a detached, user-owned item.
 
 Rule of thumb: a plan-derived row is only ever silently deleted if it's both no-longer-needed and unchecked. Anything the user has interacted with (checked it off, or added it manually) survives a regenerate.
+
+## Automatic merging (verdicts)
+
+`ingredient_pair_verdicts` records, per pair of ingredients, whether one grocery purchase satisfies both (`same`), not (`different`), or a person should decide (`unsure`). Today the only source is the rules: when a recipe save creates a new ingredient, every existing ingredient with the same `MatchKey` (lower-case, parentheses and a trailing prep clause removed, last word singular) gets a `same` verdict. `tablewise-api -backfill-identity` writes them for ingredients that already exist.
+
+When a list is generated, after a person's own merge decisions are applied, the ingredients on the list that `same` verdicts connect are merged as whole groups, keeping the shorter name (fewer words, then fewer characters, then the lower id). A person's `keep separate` decision beats a verdict, and a group that contains a pair that must stay apart (a person's keep-separate or a `different` verdict) is left alone. Manual items are never merged. Each folded ingredient is recorded in `grocery_list_auto_merges` and returned as `autoMerges` (always an array). Automatic merges never block approval.
+
+`POST /grocery-lists/:id/auto-merges/:foldedIngredientId/undo` → `200` the regenerated list; `404` if that ingredient was not combined automatically on this list; `403` outside the household. It records `keep separate` for the two ingredients for every current member of the caller's household (decisions are stored per user), then regenerates. It does not cover a member who joins later.
 
 ## Grocery list staleness
 
