@@ -69,6 +69,7 @@ func (req recipeRequest) toCreateInput() (CreateInput, error) {
 }
 
 type ingredientResponse struct {
+	IngredientID   string  `json:"ingredientId"`
 	IngredientName string  `json:"ingredientName"`
 	Quantity       float64 `json:"quantity"`
 	Unit           string  `json:"unit"`
@@ -92,6 +93,7 @@ func toRecipeResponse(r Recipe) recipeResponse {
 	ingredients := make([]ingredientResponse, len(r.Ingredients))
 	for i, ing := range r.Ingredients {
 		ingredients[i] = ingredientResponse{
+			IngredientID:   ing.IngredientID.String(),
 			IngredientName: ing.IngredientName,
 			Quantity:       ing.Quantity,
 			Unit:           ing.Unit,

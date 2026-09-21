@@ -122,4 +122,28 @@ describe('IngredientRow (FR7a)', () => {
 
     expect(onRemove).toHaveBeenCalledOnce()
   })
+  describe('a row loaded with a saved ingredientId (the edit form)', () => {
+    const saved: Ingredient = { ingredientId: 'i-garlic', ingredientName: 'garlic cloves, minced', quantity: 2, unit: 'cup' }
+
+    it('does not announce a link or search for matches, since nothing was just confirmed', async () => {
+      render(<IngredientRow value={saved} onChange={vi.fn()} onRemove={vi.fn()} units={UNITS} />)
+
+      await new Promise((resolve) => setTimeout(resolve, 400)) // longer than the search debounce
+
+      expect(screen.queryByText(/Using existing ingredient/)).not.toBeInTheDocument()
+      expect(mockedSearch).not.toHaveBeenCalled()
+    })
+
+    it('drops the link as soon as its text is edited', async () => {
+      const onChange = vi.fn()
+      const user = userEvent.setup()
+      render(<IngredientRow value={saved} onChange={onChange} onRemove={vi.fn()} units={UNITS} />)
+
+      await user.type(screen.getByPlaceholderText('Ingredient name'), '!')
+
+      expect(onChange).toHaveBeenLastCalledWith(
+        expect.objectContaining({ ingredientName: 'garlic cloves, minced!', ingredientId: undefined }),
+      )
+    })
+  })
 })
