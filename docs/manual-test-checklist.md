@@ -82,6 +82,14 @@ desktop/mobile UIs that swap at 768px.
 - [ ] After a move, open the grocery list → no "plan changed" banner (moving a recipe does not change what to buy)
 - [ ] With the other phone open on the planner, the move shows up there after a refresh (the planner itself is not live-synced)
 
+## Confirmation dialogs
+- [ ] Recipe → Delete, Planner → Reset plan, Grocery list → Delete list: each opens an in-app dialog (never the browser's own popup) with a clear title and a red confirm button that names the action
+- [ ] The Delete list dialog says items you added yourself are deleted too
+- [ ] Cancel, ✕, tapping outside the dialog and Escape all close it and leave everything as it was
+- [ ] Cancel is already focused when the dialog opens (on a keyboard, pressing Enter does not delete anything)
+- [ ] Confirming actually does it: the recipe is gone and you land on Recipes; the plan is cleared; the list is deleted and you land on the Planner
+- [ ] On a phone the dialog fits the screen and both buttons are easy to tap
+
 ## Cross-cutting
 - [ ] Refresh mid-flow (mid-bottom-sheet, mid-form) → no crash, reasonable recovery
 - [ ] Browser back/forward through planner → grocery list → recipe detail → no stale state/duplicate requests

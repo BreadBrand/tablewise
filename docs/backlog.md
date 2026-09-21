@@ -142,6 +142,15 @@ holding place so requests don't get lost before they're picked up.
   Frontend only: `SlotMoveGrid`, reusing `PUT /plans/:id/slots/:slotId/move`.
   A move does not change the grocery-list staleness fingerprint, so it raises
   no banner.
+- **In-app confirmation dialog instead of the browser's `confirm()`** — delete
+  recipe, reset plan and delete grocery list now ask through a shared
+  `ConfirmDialog` (built on `Modal`, with a new `narrow` width) rather than the
+  native browser dialog. The confirm button names the action ("Delete recipe",
+  "Clear plan", "Delete list"), focus starts on Cancel so a stray Enter cannot
+  destroy anything, and Escape, the backdrop and the × all cancel. The
+  delete-list dialog warns that items added by hand are deleted with the list,
+  which the old one-line prompt did not say. Frontend only; no native
+  `confirm()` calls remain in the app.
 
 ## Ingredient identity (spec already written, implementation on hold)
 
