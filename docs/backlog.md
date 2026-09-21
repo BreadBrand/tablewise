@@ -18,7 +18,15 @@ holding place so requests don't get lost before they're picked up.
 - **Move a recipe between plan slots on mobile** — *(up next)* same intent as
   the desktop drag now shipped below, but touch-friendly (tap a placed
   recipe, then tap the destination slot), since drag-and-drop doesn't
-  translate well to mobile.
+  translate well to mobile. *Design agreed 2026-09-20:* a "Move" button on
+  each placed recipe opens a bottom sheet (same pattern as "+ Add") showing a
+  7-day x 4-meal grid; the current cell is disabled and each cell shows how
+  many recipes are already there. One tap moves the recipe (appended to the
+  end of the destination cell, as on desktop) and a toast says where it went.
+  Chosen over "tap the recipe, then tap 'Move here' on every meal group"
+  because that means scrolling 28 groups on a phone. Frontend only: reuses
+  `PUT /plans/:id/slots/:slotId/move`, and a move does not change the
+  grocery-list staleness fingerprint, so it raises no banner.
 - **Grams ↔ cups toggle on grocery list items** — a per-item, per-viewing
   display toggle to flip a merged line between its weight and volume form
   (using the ingredient's known density), without changing the stored
@@ -41,6 +49,23 @@ holding place so requests don't get lost before they're picked up.
   toggle, both) and how it composes with the picker's existing
   search/meal-type filters (do favorites stay pinned above filtered
   results, or only show unfiltered?).
+- **Household-level merge decisions** — `ingredient_merge_decisions` are
+  stored per user (`applyExistingMergeDecisions` filters on `user_id`), so in
+  a two-person household whoever's device triggers a regeneration decides
+  which "same ingredient" answers apply, and the other member's answers are
+  ignored. Key them to the household instead. Needs a migration and a rule
+  for existing per-user rows where the two members decided differently.
+- **Remember plan items the user removed on purpose** — regenerating a list
+  brings back plan-derived items the user deleted from it. That is why the
+  automatic fill-in (see Done: list staleness) is limited to lists made on an
+  empty plan. A soft-delete, or a per-list dismissals table, would let
+  regenerate skip them, and would allow automatic regeneration for every
+  stale list.
+- **Separate database for `go test`** — tests run against the same database
+  as the dev server and leave throwaway users behind (about 900 in the dev
+  database at last count, next to the one real account). Point tests at their
+  own database, or roll each test back, so real dev data can never be
+  touched.
 
 ## Done
 
@@ -85,6 +110,39 @@ holding place so requests don't get lost before they're picked up.
   `aggregate.go` so two different count units for the same ingredient
   (e.g. "slice" and "piece") stay separate lines instead of incorrectly
   summing together.
+
+- **Live grocery-list sync between household members** (PR #1, deployed and
+  verified on two phones and through Cloudflare Tunnel + Caddy) — a change on
+  one phone appears on the other within a second or two, highlighted, with an
+  "added" / "removed" toast; deleting a list sends the other device back to
+  the planner. Server-sent events (`GET /api/v1/events`, single-use ticket
+  from `POST /api/v1/events/ticket`) fed by an in-memory hub, so the backend
+  must stay a single process. Design:
+  `docs/superpowers/specs/2026-09-19-grocery-live-sync-design.md`. Shipped
+  with a permissions fix: the list-level endpoints (add item, delete,
+  approve, ambiguities, unit conflicts) compared against the plan's creator,
+  so a household member who did not create the plan got a 403; they now check
+  the household.
+- **Grocery list stays in step with the plan** (PR #2) — a list made while the
+  week was empty (to add staples) used to ignore recipes planned afterwards
+  until Regenerate was pressed, and Delete list was the only other way out
+  (which also deleted the manual items). `grocery_lists.plan_hash` stores a
+  fingerprint of what the plan needed; `GET` reports `stale` and
+  `autoRegenerate`. A list made on an empty plan fills itself in on the next
+  visit and keeps its manual items; any other stale list shows an "Update
+  from plan" banner. Design:
+  `docs/superpowers/specs/2026-09-20-grocery-list-staleness-design.md`.
+- **Planner pinned to the window on desktop** (PR #3) — only the recipe list
+  and the week grid scroll, each inside its own panel; the page itself no
+  longer does. The mobile planner is unchanged.
+- **Merged volume quantities in the recipes' own unit** (PR #4, BUG-4 in
+  `docs/bugs.md`) — mixed volume/weight and multi-volume ingredients showed in
+  milliliters ("4.93 milliliters baking soda"); they now show in the volume
+  unit the recipes used most ("1 teaspoon"). Lists generated earlier keep
+  their milliliter lines until Regenerate is pressed.
+- **Ingredient-line pluralization** (PR #5) — "tblss", "eachs" and "pinchs"
+  came from adding an "s" to every unit. Now a suffix rule; the compact
+  `tbls` unit name was kept on purpose.
 
 ## Ingredient identity (spec already written, implementation on hold)
 
