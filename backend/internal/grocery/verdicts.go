@@ -3,10 +3,12 @@ package grocery
 import (
 	"bytes"
 	"context"
+	"errors"
 	"sort"
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 )
 
 type idPair struct{ lo, hi uuid.UUID }
@@ -227,4 +229,44 @@ func applyVerdictMerges(ctx context.Context, tx queryer, userID, listID uuid.UUI
 		}
 	}
 	return nil
+}
+
+// UndoAutoMerge splits an automatic merge. It records "keep separate" for the folded and kept
+// ingredients for every current member of the caller's household (a person's decisions are stored
+// per user, so recording it only for the caller would let a partner's next regeneration merge the
+// pair again), then regenerates the list. It does not cover a member who joins later.
+func (s *Service) UndoAutoMerge(ctx context.Context, userID, listID, foldedIngredientID uuid.UUID) (List, error) {
+	if err := checkListOwnership(ctx, s.pool, userID, listID); err != nil {
+		return List{}, err
+	}
+	var keptID uuid.UUID
+	err := s.pool.QueryRow(ctx,
+		`SELECT kept_ingredient_id FROM grocery_list_auto_merges WHERE grocery_list_id = $1 AND folded_ingredient_id = $2`,
+		listID, foldedIngredientID,
+	).Scan(&keptID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return List{}, ErrNotFound
+		}
+		return List{}, err
+	}
+
+	lo, hi := sortIDs(foldedIngredientID, keptID)
+	if _, err := s.pool.Exec(ctx,
+		`INSERT INTO ingredient_merge_decisions (user_id, ingredient_a_id, ingredient_b_id, decision, keep_ingredient_id)
+		 SELECT hm.user_id, $2, $3, 'separate', NULL
+		 FROM household_members hm
+		 WHERE hm.household_id = (SELECT household_id FROM household_members WHERE user_id = $1)
+		 ON CONFLICT (user_id, ingredient_a_id, ingredient_b_id)
+		 DO UPDATE SET decision = 'separate', keep_ingredient_id = NULL`,
+		userID, lo, hi,
+	); err != nil {
+		return List{}, err
+	}
+
+	planID, _, err := listTarget(ctx, s.pool, listID)
+	if err != nil {
+		return List{}, err
+	}
+	return s.Generate(ctx, userID, planID)
 }

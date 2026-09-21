@@ -119,6 +119,31 @@ func (h *Handler) GetForPlan(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, toListResponse(list))
 }
 
+func (h *Handler) UndoAutoMerge(w http.ResponseWriter, r *http.Request) {
+	userID, ok := auth.UserIDFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "unauthenticated", "missing authenticated user")
+		return
+	}
+	listID, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		writeError(w, http.StatusNotFound, "not_found", "grocery list not found")
+		return
+	}
+	foldedID, err := uuid.Parse(r.PathValue("foldedIngredientId"))
+	if err != nil {
+		writeError(w, http.StatusNotFound, "not_found", "automatic merge not found")
+		return
+	}
+
+	list, err := h.svc.UndoAutoMerge(r.Context(), userID, listID, foldedID)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, toListResponse(list))
+}
+
 func (h *Handler) DeleteList(w http.ResponseWriter, r *http.Request) {
 	userID, ok := auth.UserIDFromContext(r.Context())
 	if !ok {

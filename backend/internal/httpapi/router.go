@@ -46,6 +46,7 @@ func NewRouter(jwtSecret []byte, frontendOrigin string, authHandler *auth.Handle
 	mux.Handle("GET /api/v1/grocery-lists/{id}/unit-conflicts", requireAuth(http.HandlerFunc(groceryHandler.ListUnitConflicts)))
 	mux.Handle("POST /api/v1/grocery-lists/{id}/unit-conflicts/{ingredientId}/resolve", requireAuth(http.HandlerFunc(groceryHandler.ResolveUnitConflict)))
 	mux.Handle("POST /api/v1/grocery-lists/{id}/approve", requireAuth(http.HandlerFunc(groceryHandler.Approve)))
+	mux.Handle("POST /api/v1/grocery-lists/{id}/auto-merges/{foldedIngredientId}/undo", requireAuth(http.HandlerFunc(groceryHandler.UndoAutoMerge)))
 	mux.Handle("POST /api/v1/grocery-lists/{id}/items", requireAuth(http.HandlerFunc(groceryHandler.AddManualItem)))
 	mux.Handle("PATCH /api/v1/grocery-list-items/{id}", requireAuth(http.HandlerFunc(groceryHandler.SetItemChecked)))
 	mux.Handle("DELETE /api/v1/grocery-list-items/{id}", requireAuth(http.HandlerFunc(groceryHandler.RemoveItem)))
