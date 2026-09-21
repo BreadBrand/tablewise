@@ -95,6 +95,7 @@ desktop/mobile UIs that swap at 768px.
 - [ ] Choose "use this" on a "did you mean…?" suggestion → the line shows the suggested name, as before
 - [ ] Open a recipe, press Edit, then Save without touching the ingredients → every line reads the same, and searching for that ingredient while adding another still finds a single match (no duplicate was created)
 - [ ] Import a recipe from a URL → the ingredient lines read as they do on the source page
+- [ ] Open a saved recipe for editing → no line shows "Using existing ingredient" (that note appears only right after you choose "use this" on a suggestion); edit the text of one line and save → only that line is looked up again by its new text
 - [ ] Plan a recipe and open the grocery list → its ingredients appear under their usual names
 
 ## Cross-cutting

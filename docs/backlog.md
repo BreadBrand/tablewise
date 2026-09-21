@@ -192,6 +192,14 @@ holding place so requests don't get lost before they're picked up.
   displays. Migration 29 backfilled all lines; a linked ingredient sent with no
   typed text falls back to the ingredient's name so the text is never empty.
   Spec: `docs/superpowers/specs/2026-09-11-ingredient-raw-text.md`.
+- **Recipe lines carry their ingredient link through an edit** (ingredient
+  identity, prerequisite for cleaning ingredient names) — the recipe response now
+  returns each line's `ingredientId` and the edit form sends it back for lines whose
+  text was not changed, so re-saving a recipe no longer re-resolves each line by its
+  text. Invisible today (the text equals the canonical name); it is what stops a
+  later cleanup of ingredient names from being undone by editing a recipe. The
+  "Using existing ingredient" note is now shown only for a link confirmed in the
+  current session.
 
 ## Ingredient identity
 

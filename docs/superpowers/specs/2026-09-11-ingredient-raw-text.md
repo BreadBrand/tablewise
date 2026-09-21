@@ -184,6 +184,8 @@ grocery-matching identity are no longer the same field.
 
 ## Prerequisite for the normalization follow-up
 
+**Done 2026-09-21:** the recipe response now returns each line's `ingredientId` (`recipe_ingredients.ingredient_id`) and the edit form sends it back for unedited lines; the "Using existing ingredient" note is shown only for a link confirmed in the current session, not for lines loaded with a saved id. What follows is the reasoning that made it necessary.
+
 The recipe response does not return each line's `ingredientId`, and the edit
 form reseeds its rows from that response, so saving an edited recipe re-resolves
 every line **by its text**. That is harmless while text equals the canonical

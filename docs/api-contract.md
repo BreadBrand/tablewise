@@ -45,7 +45,7 @@ REST over JSON. Base path: `/api/v1`. Access token sent as `Authorization: Beare
   "attributionUrl": "string | null",
   "mealTypes": ["breakfast", "snack"],
   "ingredients": [
-    { "ingredientName": "flour", "quantity": 2, "unit": "cup" }
+    { "ingredientId": "uuid", "ingredientName": "flour", "quantity": 2, "unit": "cup" }
   ]
 }
 ```
@@ -57,10 +57,14 @@ grocery matching uses; today the two are equal for every line, and they may
 diverge once ingredient names are cleaned up. On write, `ingredientName` is
 stored as sent, even when `ingredientId` links an existing ingredient. If
 `ingredientId` is sent with no `ingredientName`, the linked ingredient's name is
-used, so a line's text is never empty. The response does not yet return each
-line's `ingredientId`; it must before any cleanup of ingredient names ships, or
-editing a recipe would re-create the ingredient from its text (see
-`docs/superpowers/specs/2026-09-11-ingredient-raw-text.md`).
+used, so a line's text is never empty.
+
+`ingredients[].ingredientId` is the ingredient the line links to. The edit form
+sends it back for every line whose text it did not change, so re-saving a recipe
+keeps the link instead of re-resolving the line by its text (which, once names are
+cleaned up, would create a new ingredient from the recipe's wording and undo the
+cleanup). A line whose text is edited is sent without an id and is resolved by its
+new text, as when creating.
 
 ## Weekly Planner
 
