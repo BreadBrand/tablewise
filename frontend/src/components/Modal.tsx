@@ -7,6 +7,9 @@ interface Props {
   onClose: () => void
   title: string
   children: ReactNode
+  // A compact width for short prompts (see ConfirmDialog); the default suits
+  // forms.
+  narrow?: boolean
 }
 
 // A generic centered dialog: backdrop, Escape/backdrop/close-button to
@@ -24,7 +27,7 @@ interface Props {
 // entire modal no matter how high the modal's own z-index is set. Portaling
 // to body sidesteps the whole class of "some ancestor's stacking context
 // traps this" bug, not just this one instance of it.
-export function Modal({ isOpen, onClose, title, children }: Props) {
+export function Modal({ isOpen, onClose, title, children, narrow = false }: Props) {
   useEffect(() => {
     if (!isOpen) return
 
@@ -52,7 +55,7 @@ export function Modal({ isOpen, onClose, title, children }: Props) {
         if (e.target === e.currentTarget) onClose()
       }}
     >
-      <div className={styles.dialog} role="dialog" aria-modal="true" aria-label={title}>
+      <div className={narrow ? `${styles.dialog} ${styles.narrow}` : styles.dialog} role="dialog" aria-modal="true" aria-label={title}>
         <div className={styles.header}>
           <h2>{title}</h2>
           <button type="button" className={styles.closeButton} onClick={onClose} aria-label="Close">

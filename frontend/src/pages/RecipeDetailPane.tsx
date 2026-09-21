@@ -1,8 +1,9 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as api from '../lib/api'
 import { formatIngredientLine } from '../lib/formatIngredient'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 import styles from './RecipeDetailPane.module.css'
 
 // Rendered at the /recipes/:id child route (see RecipesLayout). No "back to
@@ -13,6 +14,7 @@ export function RecipeDetailPane() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const [confirmingDelete, setConfirmingDelete] = useState(false)
 
   const { data: recipe, error } = useQuery({
     queryKey: ['recipe', id],
@@ -45,7 +47,12 @@ export function RecipeDetailPane() {
 
   function handleDelete() {
     if (!id) return
-    if (!confirm('Delete this recipe?')) return
+    setConfirmingDelete(true)
+  }
+
+  function handleConfirmDelete() {
+    if (!id) return
+    setConfirmingDelete(false)
     deleteMutation.mutate(id)
   }
 
@@ -116,6 +123,15 @@ export function RecipeDetailPane() {
           </button>
         </div>
       )}
+
+      <ConfirmDialog
+        isOpen={confirmingDelete}
+        title="Delete this recipe?"
+        message={`“${recipe.title}” will be removed from your recipes. This cannot be undone.`}
+        confirmLabel="Delete recipe"
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setConfirmingDelete(false)}
+      />
     </div>
   )
 }

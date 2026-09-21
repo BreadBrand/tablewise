@@ -22,6 +22,10 @@
   overflow: hidden;
 }
 
+.narrow {
+  max-width: 420px;
+}
+
 .header {
   display: flex;
   align-items: center;

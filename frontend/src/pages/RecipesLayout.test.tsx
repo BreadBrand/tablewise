@@ -8,6 +8,7 @@ import { RecipeDetailPane } from './RecipeDetailPane'
 import { TestQueryProvider } from '../test/TestQueryProvider'
 import { useMediaQuery } from '../lib/useMediaQuery'
 import * as api from '../lib/api'
+import { dialogButton } from '../test/dialog'
 import type { Recipe } from '../lib/api'
 
 vi.mock('../lib/api', async () => {
@@ -152,13 +153,13 @@ describe('RecipesLayout', () => {
     mockedDelete.mockRejectedValue(
       new api.ApiError(409, 'recipe_in_use', 'This recipe is used in a weekly plan. Remove it from your plan before deleting it.'),
     )
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     const user = userEvent.setup()
     renderAt('/recipes')
 
     await user.click(await screen.findByRole('link', { name: /Oatmeal/ }))
     await screen.findByRole('heading', { name: 'Oatmeal' })
     await user.click(screen.getByText('Delete'))
+    await user.click(dialogButton('Delete recipe'))
     expect(await screen.findByText(/used in a weekly plan/)).toBeInTheDocument()
 
     await user.click(screen.getByRole('link', { name: /Pancakes/ }))

@@ -5,6 +5,7 @@ import * as api from '../lib/api'
 import { ApiError } from '../lib/api'
 import { formatIngredientLine } from '../lib/formatIngredient'
 import { useLiveSync } from '../lib/liveSync'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 import styles from './GroceryListPage.module.css'
 
 // No list exists yet for a freshly-created plan (404) -- generate it
@@ -48,6 +49,7 @@ export function GroceryListPage() {
   const { planId } = useParams<{ planId: string }>()
   const navigate = useNavigate()
   const [error, setError] = useState<string | null>(null)
+  const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [manualName, setManualName] = useState('')
   const [manualQuantity, setManualQuantity] = useState(1)
   const [manualUnit, setManualUnit] = useState('')
@@ -201,7 +203,11 @@ export function GroceryListPage() {
   }
 
   function handleDeleteList() {
-    if (!confirm('Delete this grocery list? This cannot be undone.')) return
+    setConfirmingDelete(true)
+  }
+
+  function handleConfirmDelete() {
+    setConfirmingDelete(false)
     deleteListMutation.mutate()
   }
 
@@ -448,6 +454,15 @@ export function GroceryListPage() {
         </select>
         <button type="submit">Add</button>
       </form>
+
+      <ConfirmDialog
+        isOpen={confirmingDelete}
+        title="Delete this grocery list?"
+        message="This removes the list and every item on it, including items you added yourself. This cannot be undone."
+        confirmLabel="Delete list"
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setConfirmingDelete(false)}
+      />
     </div>
   )
 }

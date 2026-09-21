@@ -6,6 +6,7 @@ import { addWeeks, DAY_NAMES, todayWeekStart } from '../lib/week'
 import { RecipePicker, type SelectedRecipe } from '../components/RecipePicker'
 import { PlanSlotCell } from '../components/PlanSlotCell'
 import { MobilePlannerView } from '../components/MobilePlannerView'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 import { useMediaQuery } from '../lib/useMediaQuery'
 import { liveSync } from '../lib/liveSync'
 import styles from './PlannerPage.module.css'
@@ -26,6 +27,7 @@ export function PlannerPage() {
   const isMobile = useMediaQuery('(max-width: 768px)')
   const [weekStart, setWeekStart] = useState(todayWeekStart)
   const [error, setError] = useState<string | null>(null)
+  const [confirmingReset, setConfirmingReset] = useState(false)
   // Drag-and-drop (native HTML5 DnD) has no keyboard equivalent, so a
   // selected recipe here + a PlanSlotCell's Add button is the
   // keyboard-accessible alternative path for FR13.
@@ -125,7 +127,11 @@ export function PlannerPage() {
 
   function handleResetWeek() {
     if (!plan || plan.slots.length === 0) return
-    if (!confirm('Clear every recipe from this week’s plan? This cannot be undone.')) return
+    setConfirmingReset(true)
+  }
+
+  function handleConfirmReset() {
+    setConfirmingReset(false)
     resetWeekMutation.mutate()
   }
 
@@ -213,6 +219,15 @@ export function PlannerPage() {
           </div>
         </>
       )}
+
+      <ConfirmDialog
+        isOpen={confirmingReset}
+        title="Clear this week’s plan?"
+        message="This removes every recipe from the week. This cannot be undone."
+        confirmLabel="Clear plan"
+        onConfirm={handleConfirmReset}
+        onCancel={() => setConfirmingReset(false)}
+      />
     </div>
   )
 }
