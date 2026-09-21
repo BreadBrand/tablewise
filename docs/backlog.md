@@ -15,18 +15,6 @@ holding place so requests don't get lost before they're picked up.
   hammering the endpoint and running up outbound-fetch load/cost. Low risk
   during the beta/founding-user phase; pick up once registration opens
   more broadly.
-- **Move a recipe between plan slots on mobile** — *(up next)* same intent as
-  the desktop drag now shipped below, but touch-friendly (tap a placed
-  recipe, then tap the destination slot), since drag-and-drop doesn't
-  translate well to mobile. *Design agreed 2026-09-20:* a "Move" button on
-  each placed recipe opens a bottom sheet (same pattern as "+ Add") showing a
-  7-day x 4-meal grid; the current cell is disabled and each cell shows how
-  many recipes are already there. One tap moves the recipe (appended to the
-  end of the destination cell, as on desktop) and a toast says where it went.
-  Chosen over "tap the recipe, then tap 'Move here' on every meal group"
-  because that means scrolling 28 groups on a phone. Frontend only: reuses
-  `PUT /plans/:id/slots/:slotId/move`, and a move does not change the
-  grocery-list staleness fingerprint, so it raises no banner.
 - **Grams ↔ cups toggle on grocery list items** — a per-item, per-viewing
   display toggle to flip a merged line between its weight and volume form
   (using the ingredient's known density), without changing the stored
@@ -143,6 +131,17 @@ holding place so requests don't get lost before they're picked up.
 - **Ingredient-line pluralization** (PR #5) — "tblss", "eachs" and "pinchs"
   came from adding an "s" to every unit. Now a suffix rule; the compact
   `tbls` unit name was kept on purpose.
+- **Move a recipe between plan slots on mobile** — each placed recipe on the
+  phone planner has a "Move" button that opens a bottom sheet (same pattern as
+  "+ Add") showing the week as a 7-day x 4-meal grid. The recipe's current cell
+  is disabled and every cell shows how many recipes are already there; one tap
+  moves the recipe (appended to the end of the destination cell, as on desktop)
+  and a toast says where it went, e.g. "Moved Chili to Tue lunch", shown only
+  once the server has accepted the move. Chosen over tapping "Move here" on
+  each of 28 meal groups, which means scrolling the whole week on a phone.
+  Frontend only: `SlotMoveGrid`, reusing `PUT /plans/:id/slots/:slotId/move`.
+  A move does not change the grocery-list staleness fingerprint, so it raises
+  no banner.
 
 ## Ingredient identity (spec already written, implementation on hold)
 
