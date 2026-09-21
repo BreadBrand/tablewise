@@ -1,6 +1,6 @@
 # Ingredient identity: separate recipe display text from grocery-matching name
 
-Status: draft, ready for review
+Status: implemented 2026-09-20 (this schema seam only; the normalization follow-up below is still undecided)
 Date: 2026-09-11
 
 ## Problem
@@ -162,3 +162,34 @@ prep-word stripping, an LLM call (self-hosted or API), a hybrid of the two,
 or continuing to do nothing until it matters more — is deferred. This spec
 only makes that decision safe to defer by ensuring recipe display text and
 grocery-matching identity are no longer the same field.
+
+## Implementation notes (2026-09-20)
+
+- Shipped as migration `000029_recipe_ingredients_raw_text`, exactly as written
+  above (add nullable, backfill from `ingredients.name`, set `NOT NULL`). All 374
+  dev lines backfilled and matched their ingredient names; the down migration
+  was checked to remove the column cleanly.
+- **A case the spec missed:** `ingredientId` may be sent with no
+  `ingredientName`. The stored text then falls back to the linked ingredient's
+  name, so `raw_text` is never empty.
+- Only `insertIngredientLines` writes the column and only `loadIngredients`
+  reads it; imports and updates go through the same path. Three grocery test
+  helpers that insert `recipe_ingredients` directly now supply `raw_text`.
+- Nothing visible changes today: the "did you mean X?" confirmation replaces the
+  typed text with the canonical name, and a new ingredient is named from the
+  typed text, so `raw_text` equals `ingredients.name` on every line.
+- The migration is `NOT NULL`, so between the migration running and the new
+  binary starting during a deploy, a recipe save by the old binary would fail
+  (seconds). Accepted for a two-person deployment.
+
+## Prerequisite for the normalization follow-up
+
+The recipe response does not return each line's `ingredientId`, and the edit
+form reseeds its rows from that response, so saving an edited recipe re-resolves
+every line **by its text**. That is harmless while text equals the canonical
+name. Once canonical names are cleaned ("garlic cloves, minced" becomes
+"garlic"), the line's text no longer matches the ingredient row, so an edit would
+create a new noisy ingredient from the text and undo the cleanup. Before any
+normalization ships: return `ingredientId` per line, and have the form send it
+back for lines whose text was not edited (the ingredient row already shows a
+"Using existing ingredient" note when an id is set, so that display needs a look).

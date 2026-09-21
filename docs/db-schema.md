@@ -83,6 +83,7 @@ This table is what allows "2 cups flour" and "240g flour" to merge into one groc
 | quantity | numeric, not null | |
 | unit_id | uuid, FK → units.id, not null | |
 | display_order | integer, not null | preserves ingredient list order in the UI |
+| raw_text | text, not null | exactly what the recipe says for this line, e.g. "garlic cloves, roasted": what a recipe displays. Independent of `ingredients.name` (which grocery matching uses), and never rewritten by merge decisions or a later cleanup of ingredient names. For lines that existed before this column, seeded from `ingredients.name` (the as-typed text was never stored) |
 
 ### weekly_plans
 | column | type | notes |

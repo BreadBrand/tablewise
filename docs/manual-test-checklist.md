@@ -90,6 +90,13 @@ desktop/mobile UIs that swap at 768px.
 - [ ] Confirming actually does it: the recipe is gone and you land on Recipes; the plan is cleared; the list is deleted and you land on the Planner
 - [ ] On a phone the dialog fits the screen and both buttons are easy to tap
 
+## Recipe ingredient text
+- [ ] Create a recipe with an ingredient typed as "garlic cloves, minced" → the recipe page shows exactly that text
+- [ ] Choose "use this" on a "did you mean…?" suggestion → the line shows the suggested name, as before
+- [ ] Open a recipe, press Edit, then Save without touching the ingredients → every line reads the same, and searching for that ingredient while adding another still finds a single match (no duplicate was created)
+- [ ] Import a recipe from a URL → the ingredient lines read as they do on the source page
+- [ ] Plan a recipe and open the grocery list → its ingredients appear under their usual names
+
 ## Cross-cutting
 - [ ] Refresh mid-flow (mid-bottom-sheet, mid-form) → no crash, reasonable recovery
 - [ ] Browser back/forward through planner → grocery list → recipe detail → no stale state/duplicate requests
