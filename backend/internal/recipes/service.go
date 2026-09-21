@@ -13,6 +13,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"tablewise/backend/internal/identity"
 )
 
 var (
@@ -496,9 +498,16 @@ func insertIngredientLines(ctx context.Context, tx pgx.Tx, recipeID uuid.UUID, l
 	result := make([]RecipeIngredient, 0, len(lines))
 
 	for i, line := range lines {
-		ingredientID, canonicalName, err := resolveIngredient(ctx, tx, line)
+		ingredientID, canonicalName, created, err := resolveIngredient(ctx, tx, line)
 		if err != nil {
 			return nil, err
+		}
+		// A brand-new ingredient is compared with the rest of the catalogue by the rules, in the same
+		// transaction: a "same" verdict for every ingredient that differs only in preparation.
+		if created {
+			if _, err := identity.RecordRulesVerdicts(ctx, tx, ingredientID, canonicalName); err != nil {
+				return nil, err
+			}
 		}
 
 		// The line shows what the recipe says, verbatim; the ingredient row
@@ -538,31 +547,30 @@ func insertIngredientLines(ctx context.Context, tx pgx.Tx, recipeID uuid.UUID, l
 // resolveIngredient implements FR7a: a confirmed ingredientId reuses that
 // row; otherwise the ingredient is upserted by name, so the unique
 // constraint on ingredients.name naturally reuses an existing row with a
-// matching name instead of erroring.
-func resolveIngredient(ctx context.Context, tx pgx.Tx, line IngredientInput) (uuid.UUID, string, error) {
+// matching name instead of erroring. created reports whether this call
+// inserted the row (an upsert onto an existing name does not count).
+func resolveIngredient(ctx context.Context, tx pgx.Tx, line IngredientInput) (id uuid.UUID, name string, created bool, err error) {
 	if line.IngredientID != nil {
-		var name string
 		err := tx.QueryRow(ctx, `SELECT name FROM ingredients WHERE id = $1`, *line.IngredientID).Scan(&name)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
-				return uuid.UUID{}, "", validationErrorf("ingredientId %q does not exist", *line.IngredientID)
+				return uuid.UUID{}, "", false, validationErrorf("ingredientId %q does not exist", *line.IngredientID)
 			}
-			return uuid.UUID{}, "", err
+			return uuid.UUID{}, "", false, err
 		}
-		return *line.IngredientID, name, nil
+		return *line.IngredientID, name, false, nil
 	}
 
-	var id uuid.UUID
-	err := tx.QueryRow(ctx,
+	err = tx.QueryRow(ctx,
 		`INSERT INTO ingredients (name) VALUES ($1)
 		 ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name
-		 RETURNING id`,
+		 RETURNING id, (xmax = 0)`,
 		line.IngredientName,
-	).Scan(&id)
+	).Scan(&id, &created)
 	if err != nil {
-		return uuid.UUID{}, "", err
+		return uuid.UUID{}, "", false, err
 	}
-	return id, line.IngredientName, nil
+	return id, line.IngredientName, created, nil
 }
 
 // resolveUnit looks up a unit by name/abbreviation (case-insensitive), and
