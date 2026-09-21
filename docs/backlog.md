@@ -43,6 +43,26 @@ holding place so requests don't get lost before they're picked up.
   which "same ingredient" answers apply, and the other member's answers are
   ignored. Key them to the household instead. Needs a migration and a rule
   for existing per-user rows where the two members decided differently.
+  **Priority: low** *(assessed 2026-09-20)*. The visible effect is smaller than
+  it sounds: a merge or split applies to the shared list at once, and it only
+  changes back if the *other* member regenerates while holding a different
+  answer for that pair, which needs a disagreement (rare) and costs at most an
+  extra line. The everyday effect is asymmetry, where whoever has not answered
+  a pair sees it unmerged and is asked again, and that barely shows while one
+  person does nearly all the planning. Revisit when both members regularly
+  regenerate lists, or before registration opens to other households (couples
+  and families will hit it). Options weighed: (A) household-owned decisions, a
+  `household_id` column with `user_id` kept as "decided by", one row per
+  household per pair (recommended: one source of truth, easiest to test;
+  needs a migration and backfill); (B) read decisions across all current
+  members and let the newest per pair win, with no migration (safest rollout,
+  subtler rule); (C) global decisions like densities (biggest cut in prompts,
+  but some choices are subjective, and it may be throwaway work if the
+  ingredient-identity parser lands). Decisions still to make: which answer
+  wins when members disagree while converting existing data (suggested:
+  "separate", since a wrong merge hides an ingredient and a wrong split only
+  adds a line), and whether decisions stay with the household when someone
+  leaves or joins (suggested: yes).
 - **Remember plan items the user removed on purpose** — regenerating a list
   brings back plan-derived items the user deleted from it. That is why the
   automatic fill-in (see Done: list staleness) is limited to lists made on an
