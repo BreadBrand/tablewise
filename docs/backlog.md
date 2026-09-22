@@ -112,6 +112,16 @@ holding place so requests don't get lost before they're picked up.
 
 ## Done
 
+- **Ingredient identity part B, phase 1: prep-clause variants merge
+  automatically.** A new ingredient is compared with the catalogue by
+  deterministic rules (a prep clause is cut only when everything after the comma
+  is prep or filler, last word made singular), a `same` verdict is stored per
+  pair, and a generated list merges the ingredients those verdicts connect (as
+  whole groups, shorter name wins), shows "Combined automatically" with an Undo,
+  and lets a person's decision override. `tablewise-api -backfill-identity` fills
+  in existing ingredients. Needs no API key. Phase 2 (the LLM judge) is next; see
+  `docs/superpowers/specs/2026-09-21-ingredient-identity-judge-design.md`.
+
 - **Delete grocery list button** on the grocery list view. Added
   `DELETE /grocery-lists/:id` (`Service.DeleteList`, cascades to
   `grocery_list_items`) and a "Delete list" button next to Regenerate;
@@ -227,21 +237,12 @@ holding place so requests don't get lost before they're picked up.
 
 - **Part A, the schema seam: done** (see Done). A recipe now keeps its own line
   text, independent of the ingredient name grocery matching uses.
-- **Part B, cleaning the matching name: direction chosen 2026-09-21** (evidence,
-  numbers and the exact prompts are in
-  `docs/ingredient-identity-experiment.md`). Simple rules for prep clauses in Go
-  (cut at the first comma, with a guard for commas inside names), then an LLM
-  **pairwise judge** on the pairs that remain ("would one grocery purchase satisfy
-  both lines?": same, different, or unsure), cached per pair, with a person only on
-  "unsure" and every automatic merge shown with an undo. **No Python service.** On
-  the dev data the judge settled 61 of 73 recorded pairs and handed back 12 (kosher
-  versus table salt, low-sodium stock, alternatives) for a person; prep clauses
-  need no model at all. **Not yet specced or built.** Needs: an Anthropic API key
-  with its own billing (a subscription cannot power a deployed app); each recipe
-  line's `ingredientId` returned and sent back by the edit form (see the spec's
-  "Prerequisite for the normalization follow-up"); a decision on where and when the
-  judge runs (at list generation, for the pairs flagged on that list) and what the
-  list shows while waiting; and per-household storage of its verdicts (see
-  "Household-level merge decisions" above). Guardrails: never auto-merge lines that
-  offer alternatives, record whether a model or a person decided, and let a person's
-  decision always override.
+- **Part B, cleaning the matching name: phase 1 done, phase 2 not started.** The
+  design is in `docs/superpowers/specs/2026-09-21-ingredient-identity-judge-design.md`
+  (evidence and prompts in `docs/ingredient-identity-experiment.md`). Phase 1
+  (rules for prep clauses, stored verdicts, "Combined automatically" with Undo)
+  is in. **Phase 2:** an LLM pairwise judge (`internal/judge`) for the similar
+  pairs the rules leave, run in the background when a new ingredient is created,
+  hints under the remaining prompts, a Settings status line, and a judge backfill.
+  Needs the Anthropic API key (already in the dev and gizmo `.env` files). No
+  Python service.

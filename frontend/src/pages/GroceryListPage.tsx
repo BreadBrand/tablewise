@@ -126,6 +126,20 @@ export function GroceryListPage() {
     onError: () => setError('Could not remove that item. Try again.'),
   })
 
+  const undoAutoMergeMutation = useMutation({
+    mutationFn: (foldedIngredientId: string) => {
+      if (!list) return Promise.reject(new Error('no list loaded'))
+      return api.undoAutoMerge(list.id, foldedIngredientId)
+    },
+    onSuccess: (updated) => {
+      setError(null)
+      queryClient.setQueryData(['groceryList', planId], updated)
+      queryClient.invalidateQueries({ queryKey: ['ambiguities', updated.id] })
+      queryClient.invalidateQueries({ queryKey: ['unitConflicts', updated.id] })
+    },
+    onError: () => setError('Could not undo that. Try again.'),
+  })
+
   const addManualMutation = useMutation({
     mutationFn: (vars: { name: string; quantity: number; unit: string }) => {
       if (!list) return Promise.reject(new Error('no list loaded'))
@@ -268,6 +282,8 @@ export function GroceryListPage() {
     )
   }
 
+  // An API that has not been deployed with automatic merging yet sends no autoMerges.
+  const autoMerges = list.autoMerges ?? []
   const conflictCount = ambiguities.length + unitConflicts.length
 
   return (
@@ -305,6 +321,24 @@ export function GroceryListPage() {
             Update from plan
           </button>
         </p>
+      )}
+
+      {autoMerges.length > 0 && (
+        <div className={styles.autoMerges}>
+          <h2>Combined automatically</h2>
+          <ul>
+            {autoMerges.map((merge) => (
+              <li key={merge.foldedIngredientId}>
+                <span>
+                  &ldquo;{merge.foldedName}&rdquo; was combined into &ldquo;{merge.keptName}&rdquo;.
+                </span>
+                <button type="button" className="secondary" onClick={() => undoAutoMergeMutation.mutate(merge.foldedIngredientId)}>
+                  Undo
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
 
       {ambiguities.length > 0 && (

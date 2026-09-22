@@ -36,20 +36,34 @@ func toItemResponse(i Item) itemResponse {
 	}
 }
 
+type autoMergeResponse struct {
+	FoldedIngredientID string `json:"foldedIngredientId"`
+	FoldedName         string `json:"foldedName"`
+	KeptName           string `json:"keptName"`
+	Source             string `json:"source"`
+}
+
 type listResponse struct {
-	ID             string         `json:"id"`
-	GeneratedAt    string         `json:"generatedAt"`
-	Status         string         `json:"status"`
-	ApprovedAt     *string        `json:"approvedAt"`
-	Items          []itemResponse `json:"items"`
-	Stale          bool           `json:"stale"`
-	AutoRegenerate bool           `json:"autoRegenerate"`
+	ID             string              `json:"id"`
+	GeneratedAt    string              `json:"generatedAt"`
+	Status         string              `json:"status"`
+	ApprovedAt     *string             `json:"approvedAt"`
+	Items          []itemResponse      `json:"items"`
+	Stale          bool                `json:"stale"`
+	AutoRegenerate bool                `json:"autoRegenerate"`
+	AutoMerges     []autoMergeResponse `json:"autoMerges"`
 }
 
 func toListResponse(l List) listResponse {
 	items := make([]itemResponse, len(l.Items))
 	for i, item := range l.Items {
 		items[i] = toItemResponse(item)
+	}
+	autoMerges := make([]autoMergeResponse, len(l.AutoMerges))
+	for i, m := range l.AutoMerges {
+		autoMerges[i] = autoMergeResponse{
+			FoldedIngredientID: m.FoldedIngredientID.String(), FoldedName: m.FoldedName, KeptName: m.KeptName, Source: m.Source,
+		}
 	}
 	var approvedAt *string
 	if l.ApprovedAt != nil {
@@ -59,7 +73,7 @@ func toListResponse(l List) listResponse {
 	return listResponse{
 		ID: l.ID.String(), GeneratedAt: l.GeneratedAt.Format(timeLayout),
 		Status: l.Status, ApprovedAt: approvedAt, Items: items,
-		Stale: l.Stale, AutoRegenerate: l.AutoRegenerate,
+		Stale: l.Stale, AutoRegenerate: l.AutoRegenerate, AutoMerges: autoMerges,
 	}
 }
 
@@ -98,6 +112,31 @@ func (h *Handler) GetForPlan(w http.ResponseWriter, r *http.Request) {
 	}
 
 	list, err := h.svc.GetForPlan(r.Context(), userID, planID)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, toListResponse(list))
+}
+
+func (h *Handler) UndoAutoMerge(w http.ResponseWriter, r *http.Request) {
+	userID, ok := auth.UserIDFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "unauthenticated", "missing authenticated user")
+		return
+	}
+	listID, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		writeError(w, http.StatusNotFound, "not_found", "grocery list not found")
+		return
+	}
+	foldedID, err := uuid.Parse(r.PathValue("foldedIngredientId"))
+	if err != nil {
+		writeError(w, http.StatusNotFound, "not_found", "automatic merge not found")
+		return
+	}
+
+	list, err := h.svc.UndoAutoMerge(r.Context(), userID, listID, foldedID)
 	if err != nil {
 		writeServiceError(w, err)
 		return

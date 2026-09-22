@@ -56,6 +56,10 @@ func (s *Service) Generate(ctx context.Context, userID, planID uuid.UUID) (List,
 		return List{}, err
 	}
 
+	if err := applyVerdictMerges(ctx, tx, userID, listID); err != nil {
+		return List{}, err
+	}
+
 	if err := revertApprovalIfNewAmbiguity(ctx, tx, userID, listID); err != nil {
 		return List{}, err
 	}

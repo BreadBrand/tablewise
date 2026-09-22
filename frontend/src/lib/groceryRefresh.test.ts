@@ -17,7 +17,7 @@ function item(id: string, name: string, isChecked = false): api.GroceryListItem 
 }
 
 function list(...items: api.GroceryListItem[]): api.GroceryList {
-  return { id: 'l1', generatedAt: '2026-09-06T12:00:00Z', status: 'unresolved', approvedAt: null, stale: false, autoRegenerate: false, items }
+  return { id: 'l1', generatedAt: '2026-09-06T12:00:00Z', status: 'unresolved', approvedAt: null, stale: false, autoRegenerate: false, autoMerges: [], items }
 }
 
 const key = (planId: string) => ['groceryList', planId]

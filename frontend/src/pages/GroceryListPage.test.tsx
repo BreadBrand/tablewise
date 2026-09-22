@@ -26,6 +26,7 @@ vi.mock('../lib/api', async () => {
     addManualGroceryItem: vi.fn(),
     removeGroceryItem: vi.fn(),
     deleteGroceryList: vi.fn(),
+    undoAutoMerge: vi.fn(),
   }
 })
 
@@ -41,6 +42,7 @@ const mockedSetChecked = vi.mocked(api.setGroceryItemChecked)
 const mockedRemove = vi.mocked(api.removeGroceryItem)
 const mockedAddManual = vi.mocked(api.addManualGroceryItem)
 const mockedDeleteList = vi.mocked(api.deleteGroceryList)
+const mockedUndo = vi.mocked(api.undoAutoMerge)
 
 function list(overrides: Partial<GroceryList> = {}): GroceryList {
   return {
@@ -50,6 +52,7 @@ function list(overrides: Partial<GroceryList> = {}): GroceryList {
     approvedAt: null,
     stale: false,
     autoRegenerate: false,
+    autoMerges: [],
     items: [
       { id: 'i1', ingredientName: 'flour', quantity: 2, unit: 'cup', isChecked: false, isManual: false, quantityUpdatedSinceChecked: false },
     ],
@@ -97,6 +100,7 @@ describe('GroceryListPage', () => {
       { id: 'u-gram', name: 'gram', abbreviation: 'g', unitType: 'weight' },
     ])
     mockedApprove.mockReset()
+    mockedUndo.mockReset()
     mockedSetChecked.mockReset()
     mockedRemove.mockReset().mockResolvedValue(undefined)
     mockedAddManual.mockReset()
@@ -216,6 +220,67 @@ describe('GroceryListPage', () => {
     expect(await screen.findByText('2 cups flour')).toBeInTheDocument()
     expect(screen.queryByText(/plan has changed since this list was made/)).not.toBeInTheDocument()
     expect(mockedGenerate).not.toHaveBeenCalled()
+  })
+
+  it('lists what was combined automatically, with an Undo for each', async () => {
+    mockedGet.mockResolvedValue(
+      list({
+        autoMerges: [
+          { foldedIngredientId: 'f1', foldedName: 'large eggs', keptName: 'eggs', source: 'rules' },
+          { foldedIngredientId: 'f2', foldedName: 'garlic cloves, minced', keptName: 'garlic cloves', source: 'rules' },
+        ],
+      }),
+    )
+    renderAt('p1')
+
+    expect(await screen.findByText('Combined automatically')).toBeInTheDocument()
+    expect(screen.getByText(/“large eggs” was combined into “eggs”/)).toBeInTheDocument()
+    expect(screen.getByText(/“garlic cloves, minced” was combined into “garlic cloves”/)).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Undo' })).toHaveLength(2)
+  })
+
+  it('shows no "Combined automatically" section when nothing was combined', async () => {
+    mockedGet.mockResolvedValue(list())
+    renderAt('p1')
+
+    expect(await screen.findByText('2 cups flour')).toBeInTheDocument()
+    expect(screen.queryByText('Combined automatically')).not.toBeInTheDocument()
+  })
+
+  it('still renders when the API predates automatic merging and sends no autoMerges', async () => {
+    mockedGet.mockResolvedValue({ ...list(), autoMerges: undefined } as unknown as GroceryList)
+    renderAt('p1')
+
+    expect(await screen.findByText('2 cups flour')).toBeInTheDocument()
+    expect(screen.queryByText('Combined automatically')).not.toBeInTheDocument()
+  })
+
+  it('undoes one automatic merge and shows the list the server returns', async () => {
+    mockedGet.mockResolvedValue(
+      list({ autoMerges: [{ foldedIngredientId: 'f1', foldedName: 'large eggs', keptName: 'eggs', source: 'rules' }] }),
+    )
+    mockedUndo.mockResolvedValue(list({ autoMerges: [] }))
+    const user = userEvent.setup()
+    renderAt('p1')
+
+    await user.click(await screen.findByRole('button', { name: 'Undo' }))
+
+    expect(mockedUndo).toHaveBeenCalledWith('l1', 'f1')
+    await waitFor(() => expect(screen.queryByText('Combined automatically')).not.toBeInTheDocument())
+  })
+
+  it('shows an error and keeps the section when the undo fails', async () => {
+    mockedGet.mockResolvedValue(
+      list({ autoMerges: [{ foldedIngredientId: 'f1', foldedName: 'large eggs', keptName: 'eggs', source: 'rules' }] }),
+    )
+    mockedUndo.mockRejectedValue(new Error('boom'))
+    const user = userEvent.setup()
+    renderAt('p1')
+
+    await user.click(await screen.findByRole('button', { name: 'Undo' }))
+
+    expect(await screen.findByText('Could not undo that. Try again.')).toBeInTheDocument()
+    expect(screen.getByText('Combined automatically')).toBeInTheDocument()
   })
 
   // The list query's queryFn regenerates a list on a 404, so any background
