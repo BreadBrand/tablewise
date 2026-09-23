@@ -37,11 +37,6 @@ func txForTest(t *testing.T) pgx.Tx {
 	return tx
 }
 
-// TxForTestPkg and NewIngredientPkg let other packages' tests (judge) reuse
-// this package's real-database fixture without duplicating it.
-func TxForTestPkg(t *testing.T) pgx.Tx                                { return txForTest(t) }
-func NewIngredientPkg(t *testing.T, tx pgx.Tx, name string) uuid.UUID { return newIngredient(t, tx, name) }
-
 func newIngredient(t *testing.T, tx pgx.Tx, name string) uuid.UUID {
 	t.Helper()
 	var id uuid.UUID

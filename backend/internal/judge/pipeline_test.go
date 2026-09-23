@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"tablewise/backend/internal/identity"
+	"tablewise/backend/internal/identity/identitytest"
 )
 
 // fakeJudge lets tests script verdicts without a network call.
@@ -32,10 +33,10 @@ func (f *fakeReapplier) ReapplyVerdictsForIngredients(ctx context.Context, ids [
 
 func newPipelineFixture(t *testing.T) (tx identity.DB, saltID, kosherID uuid.UUID) {
 	t.Helper()
-	realTx := identity.TxForTestPkg(t)
+	realTx := identitytest.TxForTest(t)
 	u := uuid.New().String()
-	saltID = identity.NewIngredientPkg(t, realTx, "pipe-"+u+" salt")
-	kosherID = identity.NewIngredientPkg(t, realTx, "pipe-"+u+" kosher salt")
+	saltID = identitytest.NewIngredient(t, realTx, "pipe-"+u+" salt")
+	kosherID = identitytest.NewIngredient(t, realTx, "pipe-"+u+" kosher salt")
 	return realTx, saltID, kosherID
 }
 
@@ -72,9 +73,9 @@ func TestPipeline_JudgeOne_StoresVerdictsAndReapplies(t *testing.T) {
 }
 
 func TestPipeline_JudgeOne_NoCandidatesMakesNoCall(t *testing.T) {
-	realTx := identity.TxForTestPkg(t)
+	realTx := identitytest.TxForTest(t)
 	u := uuid.New().String()
-	lonely := identity.NewIngredientPkg(t, realTx, "pipe-lonely-"+u+" xyzzyqux")
+	lonely := identitytest.NewIngredient(t, realTx, "pipe-lonely-"+u+" xyzzyqux")
 	fj := &fakeJudge{reply: func(pairs []Pair) []Verdict { return nil }}
 	reapplier := &fakeReapplier{}
 	p := NewPipeline(realTx, fj, NewStatusTracker(true, 10), "test-model", reapplier)
