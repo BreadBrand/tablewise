@@ -580,3 +580,33 @@ func TestGenerate_LeftoverSlotContributesNoIngredients(t *testing.T) {
 		t.Errorf("Items = %+v, want 0 -- a leftovers slot must not contribute ingredients", list.Items)
 	}
 }
+
+func TestGenerate_LeftoverSlotDoesNotDoubleCountAlongsideNormalSlotForSameRecipe(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	planID := createTestWeek(t, pool, userID)
+	cupID := ensureUnit(t, pool, "cup", "c", "volume", 236.588)
+	ingredientID := createTestIngredient(t, pool, "flour-"+uuid.New().String())
+	recipe := createTestRecipeWithIngredient(t, pool, userID, ingredientID, cupID, 2)
+
+	// Normal slot: Monday dinner, contributes 2 cups.
+	addPlanSlot(t, pool, planID, recipe, 1, "dinner", 1)
+	// Leftover slot for the same recipe: Thursday dinner, must contribute nothing.
+	leftoverSlotID := addPlanSlot(t, pool, planID, recipe, 4, "dinner", 1)
+	if _, err := pool.Exec(context.Background(), `UPDATE plan_slots SET is_leftover = true WHERE id = $1`, leftoverSlotID); err != nil {
+		t.Fatalf("marking slot as leftover: %v", err)
+	}
+
+	list, err := svc.Generate(context.Background(), userID, planID)
+	if err != nil {
+		t.Fatalf("Generate returned error: %v", err)
+	}
+
+	if len(list.Items) != 1 {
+		t.Fatalf("Items = %+v, want exactly 1 -- the normal slot's ingredient, once", list.Items)
+	}
+	if got := list.Items[0].Quantity; got != 2 {
+		t.Errorf("Quantity = %v, want 2 -- only the normal slot should contribute, the leftover slot must not double it to 4", got)
+	}
+}
