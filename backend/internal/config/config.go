@@ -4,6 +4,7 @@ package config
 import (
 	"fmt"
 	"os"
+	"strconv"
 	"time"
 )
 
@@ -18,6 +19,12 @@ type Config struct {
 	// cookies are marked Secure — a Secure cookie is dropped by browsers
 	// over plain http://localhost in local dev.
 	Environment string
+	// AnthropicAPIKey turns the judge on; JudgeEnabled=false is a kill switch
+	// that wins over a present key. See docs/superpowers/specs/2026-09-21-ingredient-identity-judge-design.md.
+	AnthropicAPIKey     string
+	JudgeEnabled        bool
+	JudgeModel          string
+	JudgeDailyCallLimit int
 }
 
 func (c Config) IsProduction() bool {
@@ -53,6 +60,17 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("invalid REFRESH_TOKEN_TTL: %w", err)
 	}
 	cfg.RefreshTokenTTL = refreshTTL
+
+	cfg.AnthropicAPIKey = os.Getenv("ANTHROPIC_API_KEY")
+	cfg.JudgeEnabled = getEnv("JUDGE_ENABLED", "true") == "true"
+	cfg.JudgeModel = getEnv("JUDGE_MODEL", "claude-sonnet-5")
+
+	limitStr := getEnv("JUDGE_DAILY_CALL_LIMIT", "200")
+	limit, err := strconv.Atoi(limitStr)
+	if err != nil {
+		return Config{}, fmt.Errorf("invalid JUDGE_DAILY_CALL_LIMIT: %w", err)
+	}
+	cfg.JudgeDailyCallLimit = limit
 
 	return cfg, nil
 }
