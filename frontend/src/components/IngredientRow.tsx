@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import * as api from '../lib/api'
 import type { Ingredient } from '../lib/api'
 import styles from './IngredientRow.module.css'
@@ -21,29 +22,27 @@ interface Props {
 // its text. Nothing was just confirmed in that case, so the "Using existing
 // ingredient" note is only shown for a link made in this session.
 export function IngredientRow({ value, onChange, onRemove, units }: Props) {
-  const [suggestions, setSuggestions] = useState<api.IngredientMatch[]>([])
   const [dismissed, setDismissed] = useState(false)
   const [confirmedHere, setConfirmedHere] = useState(false)
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const [debouncedName, setDebouncedName] = useState(value.ingredientName)
 
   useEffect(() => {
-    if (value.ingredientId) {
-      setSuggestions([])
-      return
-    }
-    if (dismissed) return
+    const timeout = setTimeout(() => setDebouncedName(value.ingredientName), 300)
+    return () => clearTimeout(timeout)
+  }, [value.ingredientName])
 
-    clearTimeout(debounceRef.current)
-    debounceRef.current = setTimeout(() => {
-      api
-        .searchIngredients(value.ingredientName)
-        .then((matches) => setSuggestions(matches.filter((m) => m.name !== value.ingredientName)))
-        .catch(() => setSuggestions([]))
-    }, 300)
-
-    return () => clearTimeout(debounceRef.current)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [value.ingredientName, value.ingredientId, dismissed])
+  // Keyed by the debounced name, same as RecipePicker's search: the cache
+  // entry a stale, slower response resolves into is never the one the
+  // current render reads from, so an old response can't clobber a newer one.
+  const { data: matches = [] } = useQuery({
+    queryKey: ['ingredientSearch', debouncedName],
+    queryFn: () => api.searchIngredients(debouncedName),
+    enabled: !value.ingredientId && !dismissed,
+  })
+  // Cleared outright (not just filtered) once locked to an id or dismissed,
+  // rather than left to whatever the query still has cached from before.
+  const suggestions =
+    value.ingredientId || dismissed ? [] : matches.filter((m) => m.name !== value.ingredientName)
 
   function handleNameChange(name: string) {
     setDismissed(false)
@@ -54,11 +53,9 @@ export function IngredientRow({ value, onChange, onRemove, units }: Props) {
   function confirmSuggestion(match: api.IngredientMatch) {
     onChange({ ...value, ingredientName: match.name, ingredientId: match.id })
     setConfirmedHere(true)
-    setSuggestions([])
   }
 
   function declineSuggestions() {
-    setSuggestions([])
     setDismissed(true)
   }
 

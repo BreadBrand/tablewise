@@ -3,6 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { IngredientRow } from './IngredientRow'
+import { TestQueryProvider } from '../test/TestQueryProvider'
 import * as api from '../lib/api'
 import type { Ingredient } from '../lib/api'
 
@@ -23,7 +24,19 @@ const UNITS: api.Unit[] = [
 
 function Harness({ onRemove = vi.fn() }: { onRemove?: () => void }) {
   const [value, setValue] = useState<Ingredient>({ ingredientName: '', quantity: 1, unit: 'cup' })
-  return <IngredientRow value={value} onChange={setValue} onRemove={onRemove} units={UNITS} />
+  return (
+    <TestQueryProvider>
+      <IngredientRow value={value} onChange={setValue} onRemove={onRemove} units={UNITS} />
+    </TestQueryProvider>
+  )
+}
+
+function renderRow(value: Ingredient, onChange = vi.fn(), onRemove = vi.fn()) {
+  return render(
+    <TestQueryProvider>
+      <IngredientRow value={value} onChange={onChange} onRemove={onRemove} units={UNITS} />
+    </TestQueryProvider>,
+  )
 }
 
 describe('IngredientRow (FR7a)', () => {
@@ -41,6 +54,37 @@ describe('IngredientRow (FR7a)', () => {
 
     await waitFor(() => expect(mockedSearch).toHaveBeenCalledWith('flour'), { timeout: 1000 })
     await waitFor(() => expect(screen.getByText('all-purpose flour')).toBeInTheDocument())
+  })
+
+  it('does not show stale suggestions when an earlier, slower search resolves after a newer one', async () => {
+    let resolveSalt: (v: api.IngredientMatch[]) => void = () => {}
+    let resolveFlour: (v: api.IngredientMatch[]) => void = () => {}
+    mockedSearch.mockImplementation((name: string) => {
+      if (name === 'salt') return new Promise((resolve) => (resolveSalt = resolve))
+      if (name === 'flour') return new Promise((resolve) => (resolveFlour = resolve))
+      return Promise.resolve([])
+    })
+    const user = userEvent.setup()
+    render(<Harness />)
+    const input = screen.getByPlaceholderText('Ingredient name')
+
+    await user.type(input, 'salt')
+    await waitFor(() => expect(mockedSearch).toHaveBeenCalledWith('salt'), { timeout: 1000 })
+
+    await user.clear(input)
+    await user.type(input, 'flour')
+    await waitFor(() => expect(mockedSearch).toHaveBeenCalledWith('flour'), { timeout: 1000 })
+
+    // The newer search (flour) resolves first...
+    resolveFlour([{ id: 'i2', name: 'bread flour' }])
+    await waitFor(() => expect(screen.getByText('bread flour')).toBeInTheDocument())
+
+    // ...then the stale, slower response for the abandoned search arrives
+    // late and must not override what's already showing.
+    resolveSalt([{ id: 'i1', name: 'kosher salt' }])
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(screen.queryByText('kosher salt')).not.toBeInTheDocument()
+    expect(screen.getByText('bread flour')).toBeInTheDocument()
   })
 
   it('confirming a suggestion sets ingredientId and clears the suggestion list', async () => {
@@ -126,7 +170,7 @@ describe('IngredientRow (FR7a)', () => {
     const saved: Ingredient = { ingredientId: 'i-garlic', ingredientName: 'garlic cloves, minced', quantity: 2, unit: 'cup' }
 
     it('does not announce a link or search for matches, since nothing was just confirmed', async () => {
-      render(<IngredientRow value={saved} onChange={vi.fn()} onRemove={vi.fn()} units={UNITS} />)
+      renderRow(saved)
 
       await new Promise((resolve) => setTimeout(resolve, 400)) // longer than the search debounce
 
@@ -137,7 +181,7 @@ describe('IngredientRow (FR7a)', () => {
     it('drops the link as soon as its text is edited', async () => {
       const onChange = vi.fn()
       const user = userEvent.setup()
-      render(<IngredientRow value={saved} onChange={onChange} onRemove={vi.fn()} units={UNITS} />)
+      renderRow(saved, onChange)
 
       await user.type(screen.getByPlaceholderText('Ingredient name'), '!')
 
