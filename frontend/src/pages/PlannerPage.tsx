@@ -20,6 +20,22 @@ function slotsFor(plan: api.WeeklyPlan | null, dayOfWeek: number, mealType: stri
     .sort((a, b) => a.slotOrder - b.slotOrder)
 }
 
+// Recipes already planned (non-leftover) somewhere in the current week,
+// deduplicated by recipe id -- offered as the leftovers-source list.
+// Excludes leftovers themselves so a leftovers slot can never itself be
+// picked as the source of another leftovers slot.
+function distinctPlannedRecipes(plan: api.WeeklyPlan | null): SelectedRecipe[] {
+  if (!plan) return []
+  const seen = new Map<string, SelectedRecipe>()
+  for (const slot of plan.slots) {
+    if (slot.isLeftover) continue
+    if (!seen.has(slot.recipe.id)) {
+      seen.set(slot.recipe.id, { id: slot.recipe.id, title: slot.recipe.title })
+    }
+  }
+  return [...seen.values()]
+}
+
 // FR12/FR17: a 7-day x meal-type grid for one week at a time, with prev/next
 // navigation so past and future weeks are reachable, not just the current
 // one.
@@ -103,6 +119,17 @@ export function PlannerPage() {
     assignMutation.mutate({ dayOfWeek, mealType, recipeId })
   }
 
+  async function handleAssignLeftover(dayOfWeek: number, mealType: string, recipeId: string) {
+    if (!plan) return
+    const slotOrder = slotsFor(plan, dayOfWeek, mealType).length
+    try {
+      await api.addSlot(plan.id, { dayOfWeek, mealType, slotOrder, recipeId, servingsMultiplier: 1, isLeftover: true })
+      invalidatePlan()
+    } catch {
+      setError('Could not assign that leftover.')
+    }
+  }
+
   function handleUpdateServings(slotId: string, multiplier: number) {
     updateServingsMutation.mutate({ slotId, multiplier })
   }
@@ -134,6 +161,8 @@ export function PlannerPage() {
     setConfirmingReset(false)
     resetWeekMutation.mutate()
   }
+
+  const leftoverOptions = distinctPlannedRecipes(plan)
 
   return (
     <div className={styles.page}>
@@ -168,6 +197,8 @@ export function PlannerPage() {
           onUpdateServings={handleUpdateServings}
           onRemove={handleRemove}
           onMove={handleMobileMove}
+          leftoverOptions={leftoverOptions}
+          onAssignLeftover={handleAssignLeftover}
         />
       ) : (
         <>
@@ -208,6 +239,8 @@ export function PlannerPage() {
                             onUpdateServings={handleUpdateServings}
                             onRemove={handleRemove}
                             onMove={(slotId) => handleMove(slotId, dayOfWeek, mealType)}
+                            leftoverOptions={leftoverOptions}
+                            onAssignLeftover={(recipeId) => handleAssignLeftover(dayOfWeek, mealType, recipeId)}
                           />
                         </td>
                       ))}
