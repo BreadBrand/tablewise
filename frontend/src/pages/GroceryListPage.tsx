@@ -96,6 +96,11 @@ export function GroceryListPage() {
   const preferredUnitOptions = units.filter((u) => u.unitType === 'volume' || u.unitType === 'weight')
 
   function invalidateList() {
+    // Most mutations below succeed through here, so this is also where a
+    // previously-shown error gets cleared -- otherwise a stale error from
+    // one failed action lingers on screen after a later, unrelated one
+    // succeeds.
+    setError(null)
     queryClient.invalidateQueries({ queryKey: ['groceryList', planId] })
     if (list) {
       queryClient.invalidateQueries({ queryKey: ['ambiguities', list.id] })
@@ -203,6 +208,7 @@ export function GroceryListPage() {
       return api.deleteGroceryList(list.id)
     },
     onSuccess: () => {
+      setError(null)
       // The list is gone -- navigate away rather than staying on this route,
       // since loadOrGenerateGroceryList would otherwise immediately
       // regenerate a fresh one on the next render (the 404-then-generate

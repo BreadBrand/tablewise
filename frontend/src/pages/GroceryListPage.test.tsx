@@ -424,6 +424,23 @@ describe('GroceryListPage', () => {
     expect(mockedRemove).toHaveBeenCalledWith('i1')
   })
 
+  it('clears a shown error once a later action succeeds', async () => {
+    mockedGet.mockResolvedValue(list())
+    mockedSetChecked.mockRejectedValue(new Error('boom'))
+    mockedRemove.mockResolvedValue(undefined)
+    const user = userEvent.setup()
+    renderAt('p1')
+
+    await screen.findByText('2 cups flour')
+    await user.click(screen.getByLabelText('Check off flour'))
+    expect(await screen.findByText('Could not update that item. Try again.')).toBeInTheDocument()
+
+    await user.click(screen.getByLabelText('Remove flour'))
+
+    await waitFor(() => expect(mockedRemove).toHaveBeenCalled())
+    expect(screen.queryByText('Could not update that item. Try again.')).not.toBeInTheDocument()
+  })
+
   it('adds a manual item via the form', async () => {
     mockedGet.mockResolvedValue(list())
     mockedAddManual.mockResolvedValue({

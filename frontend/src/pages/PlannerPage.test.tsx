@@ -432,6 +432,40 @@ describe('PlannerPage', () => {
     expect(await screen.findByText('Could not update servings for that slot.')).toBeInTheDocument()
   })
 
+  it('clears a shown error once a later action succeeds', async () => {
+    const planWithSlot: WeeklyPlan = {
+      id: 'p1',
+      weekStartDate: '2026-09-06',
+      slots: [
+        {
+          id: 's1',
+          dayOfWeek: 0,
+          mealType: 'breakfast',
+          slotOrder: 0,
+          recipe: { id: 'r1', title: 'Oatmeal' },
+          servingsMultiplier: 1,
+        },
+      ],
+    }
+    mockedGetWeekPlan.mockResolvedValue(planWithSlot)
+    mockedUpdateSlotServings.mockRejectedValue(new Error('network error'))
+    mockedRemoveSlot.mockResolvedValue(undefined)
+
+    const user = userEvent.setup()
+    renderPage()
+
+    const input = await screen.findByLabelText('Servings multiplier for Oatmeal')
+    await user.clear(input)
+    await user.type(input, '2')
+    await user.tab()
+    expect(await screen.findByText('Could not update servings for that slot.')).toBeInTheDocument()
+
+    await user.click(screen.getByLabelText('Remove Oatmeal'))
+
+    await waitFor(() => expect(mockedRemoveSlot).toHaveBeenCalled())
+    expect(screen.queryByText('Could not update servings for that slot.')).not.toBeInTheDocument()
+  })
+
   it('renders the mobile day-stack view instead of the desktop grid on a narrow viewport', async () => {
     // PlannerPage derives its default week from the real system clock
     // (see lib/week.ts's todayWeekStart), so pin only Date -- leaving real

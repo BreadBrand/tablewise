@@ -40,6 +40,11 @@ export function PlannerPage() {
   })
 
   function invalidatePlan() {
+    // Every mutation below succeeds through here, so this is also where a
+    // previously-shown error gets cleared -- otherwise a stale error from
+    // one failed action lingers on screen after a later, unrelated one
+    // succeeds.
+    setError(null)
     queryClient.invalidateQueries({ queryKey: ['weeklyPlan', weekStart] })
   }
 
