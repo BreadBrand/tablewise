@@ -81,7 +81,7 @@ describe('RecipeSearchPicker', () => {
   it('does not show stale results when an earlier, slower search resolves after a newer one', async () => {
     let resolveSalt: (v: Recipe[]) => void = () => {}
     let resolveFlour: (v: Recipe[]) => void = () => {}
-    mockedList.mockImplementation(({ search }) => {
+    mockedList.mockImplementation(({ search } = {}) => {
       if (search === 'salt') return new Promise((resolve) => (resolveSalt = resolve))
       if (search === 'flour') return new Promise((resolve) => (resolveFlour = resolve))
       return Promise.resolve([])

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as api from '../lib/api'
@@ -7,40 +7,6 @@ import { formatIngredientLine } from '../lib/formatIngredient'
 import { useLiveSync } from '../lib/liveSync'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import styles from './GroceryListPage.module.css'
-
-// No list exists yet for a freshly-created plan (404) -- generate it
-// immediately as part of loading rather than making the user click a
-// separate "Generate" button first. A failure to generate is tagged
-// distinctly from a genuine load failure so the two render different
-// messages.
-//
-// A list made while the plan was still empty, then planned afterwards, is
-// filled in the same way: the server flags it `autoRegenerate` only when
-// regenerating cannot undo anything the user did. If that regeneration fails,
-// keep the list we have; it is still flagged `stale`, so the banner offers it.
-async function loadOrGenerateGroceryList(planId: string): Promise<api.GroceryList> {
-  let existing: api.GroceryList
-  try {
-    existing = await api.getGroceryList(planId)
-  } catch (err) {
-    if (err instanceof ApiError && err.status === 404) {
-      try {
-        return await api.generateGroceryList(planId)
-      } catch {
-        throw new Error('generate-failed')
-      }
-    }
-    throw err
-  }
-  if (existing.autoRegenerate) {
-    try {
-      return await api.generateGroceryList(planId)
-    } catch {
-      return existing
-    }
-  }
-  return existing
-}
 
 // FR18-22: generate/view a plan's grocery list, resolve FR20a-d ambiguities,
 // check items off, and add/remove manual items. Functional-not-final --
@@ -59,17 +25,76 @@ export function GroceryListPage() {
 
   const queryClient = useQueryClient()
 
+  // A plain read -- generating a missing or stale list (below) is a
+  // separate, explicit action, not folded into this queryFn. That keeps a
+  // refetch or cache invalidation of this query an inert re-read, never an
+  // implicit POST; see groceryRefresh.ts, which reads the same endpoint
+  // directly for exactly that reason.
   const { data: list, error: loadError } = useQuery({
     queryKey: ['groceryList', planId],
-    queryFn: () => loadOrGenerateGroceryList(planId!),
+    queryFn: () => api.getGroceryList(planId!),
     enabled: Boolean(planId),
+    retry: false,
     // Live sync's catch-up (stream reopen / page visible) owns these two
-    // triggers. Left on, they would refetch through loadOrGenerateGroceryList,
-    // which regenerates a list that was deleted while this phone was away.
+    // triggers. Left on, they would refetch and could regenerate a list
+    // that was deleted while this phone was away (see the effect below).
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   })
   const highlighted = useLiveSync().highlights.get(planId ?? '')
+
+  function applyGenerated(generated: api.GroceryList) {
+    setError(null)
+    queryClient.setQueryData(['groceryList', planId], generated)
+    queryClient.invalidateQueries({ queryKey: ['ambiguities', generated.id] })
+    queryClient.invalidateQueries({ queryKey: ['unitConflicts', generated.id] })
+  }
+
+  // Used by the Regenerate/Update-from-plan buttons AND (below) to fill in a
+  // missing list on first visit -- both cases should report a failure.
+  const generateMutation = useMutation({
+    mutationFn: () => api.generateGroceryList(planId!),
+    onSuccess: applyGenerated,
+    // Reported only once a list is on screen (the button case): a failure
+    // filling in a MISSING list is shown by the "not generated yet" screen
+    // below instead, driven off generateMutation.isError, so it isn't
+    // duplicated -- and wouldn't otherwise get cleared if a list later
+    // appeared some other way (e.g. a live-sync update).
+    onError: () => {
+      if (list) setError('Could not generate the grocery list.')
+    },
+  })
+
+  // A list made while the plan was still empty, then planned afterwards, is
+  // filled in automatically: the server flags it `autoRegenerate` only when
+  // doing so can't undo anything the user did. Separate from
+  // generateMutation because a failure here is silent by design -- the
+  // stale list stays on screen with its "plan changed" banner rather than
+  // showing an error (only a person-initiated regenerate does that).
+  const autoRegenerateMutation = useMutation({
+    mutationFn: () => api.generateGroceryList(planId!),
+    onSuccess: applyGenerated,
+  })
+
+  // Triggers the two cases above, once per planId: a missing list (404) is
+  // generated immediately, no manual click required; an existing list
+  // flagged autoRegenerate is refreshed the same way. Guarded so a later
+  // re-render (a cache update, a focus event, anything) doesn't re-trigger
+  // it, but still fires again if the route's planId itself changes.
+  const generateAttempted = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    if (!planId || generateAttempted.current === planId) return
+    if (loadError instanceof ApiError && loadError.status === 404) {
+      generateAttempted.current = planId
+      generateMutation.mutate()
+    } else if (list?.autoRegenerate) {
+      generateAttempted.current = planId
+      autoRegenerateMutation.mutate()
+    }
+    // generateMutation/autoRegenerateMutation are stable useMutation results;
+    // omitting them keeps this focused on what should actually retrigger it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [planId, loadError, list?.autoRegenerate])
 
   // Fetching ambiguities/unit-conflicts is best-effort and independent of
   // whether the list itself loaded -- a failure here must never be
@@ -107,17 +132,6 @@ export function GroceryListPage() {
       queryClient.invalidateQueries({ queryKey: ['unitConflicts', list.id] })
     }
   }
-
-  const generateMutation = useMutation({
-    mutationFn: () => api.generateGroceryList(planId!),
-    onSuccess: (generated) => {
-      setError(null)
-      queryClient.setQueryData(['groceryList', planId], generated)
-      queryClient.invalidateQueries({ queryKey: ['ambiguities', generated.id] })
-      queryClient.invalidateQueries({ queryKey: ['unitConflicts', generated.id] })
-    },
-    onError: () => setError('Could not generate the grocery list.'),
-  })
 
   const toggleCheckedMutation = useMutation({
     mutationFn: (item: api.GroceryListItem) => api.setGroceryItemChecked(item.id, !item.isChecked),
@@ -273,11 +287,14 @@ export function GroceryListPage() {
   }
 
   if (!list) {
-    const message = loadError
-      ? loadError instanceof Error && loadError.message === 'generate-failed'
+    const missing = loadError instanceof ApiError && loadError.status === 404
+    const message = missing
+      ? generateMutation.isError
         ? 'Could not generate the grocery list.'
-        : 'Could not load the grocery list.'
-      : 'Generating your grocery list…'
+        : 'Generating your grocery list…'
+      : loadError
+        ? 'Could not load the grocery list.'
+        : 'Generating your grocery list…'
     return (
       <div className={styles.root}>
         <Link to="/planner" className={styles.back}>
