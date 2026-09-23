@@ -8,11 +8,12 @@ import (
 	"tablewise/backend/internal/events"
 	"tablewise/backend/internal/grocery"
 	"tablewise/backend/internal/household"
+	"tablewise/backend/internal/judge"
 	"tablewise/backend/internal/plans"
 	"tablewise/backend/internal/recipes"
 )
 
-func NewRouter(jwtSecret []byte, frontendOrigin string, authHandler *auth.Handler, recipesHandler *recipes.Handler, plansHandler *plans.Handler, groceryHandler *grocery.Handler, householdHandler *household.Handler, eventsHandler *events.Handler) http.Handler {
+func NewRouter(jwtSecret []byte, frontendOrigin string, authHandler *auth.Handler, recipesHandler *recipes.Handler, plansHandler *plans.Handler, groceryHandler *grocery.Handler, householdHandler *household.Handler, eventsHandler *events.Handler, judgeHandler *judge.Handler) http.Handler {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("POST /api/v1/auth/signup", authHandler.Signup)
@@ -58,6 +59,8 @@ func NewRouter(jwtSecret []byte, frontendOrigin string, authHandler *auth.Handle
 	mux.Handle("POST /api/v1/household/invites/{id}/decline", requireAuth(http.HandlerFunc(householdHandler.Decline)))
 	mux.Handle("DELETE /api/v1/household/invites/{id}", requireAuth(http.HandlerFunc(householdHandler.Cancel)))
 	mux.Handle("POST /api/v1/household/leave", requireAuth(http.HandlerFunc(householdHandler.Leave)))
+
+	mux.Handle("GET /api/v1/judge/status", requireAuth(http.HandlerFunc(judgeHandler.Status)))
 
 	mux.Handle("POST /api/v1/events/ticket", requireAuth(http.HandlerFunc(eventsHandler.Ticket)))
 	mux.HandleFunc("GET /api/v1/events", eventsHandler.Stream)

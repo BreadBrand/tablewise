@@ -11,6 +11,11 @@
   margin-bottom: var(--space-3);
 }
 
+.judgeStatus {
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
 .memberList {
   list-style: none;
   padding: 0;

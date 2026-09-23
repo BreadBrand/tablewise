@@ -1,6 +1,6 @@
 # Ingredient identity part B: rules and an LLM pairwise judge
 
-Status: phase 1 implemented; phase 2 (the judge) not started
+Status: phase 1 implemented and deployed; phase 2 (the judge) design settled 2026-09-22, implementation plan next
 Date: 2026-09-21
 Evidence: `docs/ingredient-identity-experiment.md` (results, corrected key, prompts)
 Builds on: part A (`recipe_ingredients.raw_text`) and the ingredient-id round trip, both shipped.
@@ -103,7 +103,10 @@ since it is cheap and deterministic; the queue arrives with the judge in phase 2
 
 **Execution.** In-process, on a small in-memory queue with one worker, a timeout and one retry. It
 never blocks the request. If a job fails or the server restarts, no verdict is stored and the pair
-falls back to a person; building a list re-queues any unjudged pair it meets, so the gap heals.
+falls back to a person, as today. There is no automatic re-queue when a list is built -- an operator
+re-runs `tablewise-api -backfill-identity` periodically to judge any pairs that were missed (a queue
+failure, a restart mid-batch, a `401` pause, or a tripped daily cap). This is a known, accepted gap:
+the fallback is always safe (a person is asked), just not self-healing without that manual step.
 
 **Backfill.** A one-time flag on the server binary (`tablewise-api -backfill-identity` for the rules; the judge is added to it in phase 2) applies the rules to the existing
 catalogue and judges the existing similar pairs (about 160 today, a handful of calls). It also
@@ -156,8 +159,9 @@ by the existing regenerate rules.
   - no key or disabled: rules still run, prompts as today;
   - `401`: log one plain error, pause calls for an hour, and show "Automatic merging: off (key
     rejected)" on the Settings page via `GET /api/v1/judge/status` (`{enabled, healthy, message}`);
-  - `429`, `5xx` or timeout: one retry with a delay, then give up on that batch (unjudged pairs are
-    re-queued when a list is built);
+  - `429`, `5xx` or timeout: one retry with a delay, then give up on that batch (the pair stays
+    unjudged and falls back to a person, healed later by a manual `-backfill-identity` run, not by
+    an automatic re-queue -- see "Producing verdicts (background)");
   - daily limit reached: log, stop until the next day.
 - **Privacy:** only ingredient names are sent, never recipes, people or accounts.
 - **Cost:** the experiment needed 2 calls for 73 pairs; a typical recipe save is at most about one
@@ -206,8 +210,26 @@ design.
 Household-level person decisions; renaming or merging ingredient rows; any change to what a recipe
 displays; a screen for reviewing verdicts (a query is enough); USDA matching.
 
-## To settle in the implementation plan
+## Phase 2 decisions (settled 2026-09-22)
 
-The prep and filler word lists and the singularization exceptions; official SDK versus a plain HTTP
-client; the default daily call limit; the wording of the hint and of the Settings status line; whether
-Undo should offer to undo a whole group at once.
+The prep/filler word lists and singularization exceptions were already settled in phase 1
+(`internal/identity/matchkey.go`). What remained for phase 2:
+
+- **HTTP client, not the official SDK.** A plain `net/http` + `encoding/json` client, matching the
+  project's current dependency-light `go.mod` (no HTTP/SDK library today). One JSON request/response
+  is little enough surface that a hand-rolled client is simpler than adding a dependency. Tests use a
+  fake `Judge` interface plus an `httptest.Server` stand-in for the HTTP client itself.
+- **`JUDGE_DAILY_CALL_LIMIT` defaults to 200.** The experiment needed ~2 calls for 73 pairs and a
+  typical recipe save is about one call; 200/day covers heavy single-household use (a big backfill
+  re-run, an unusually active day) while still bounding a runaway loop or bug.
+- **Undo stays scoped to one folded line per call.** No new endpoint shape or `groupId`. If a verdict
+  auto-merges several ingredients into one group, undoing one line leaves the rest merged; a person
+  can undo each line individually. Keeps the existing `POST .../auto-merges/:foldedIngredientId/undo`
+  shape unchanged from phase 1.
+- **Backfill stays one flag.** `-backfill-identity` gains the judge step (existing similar pairs with
+  no verdict, and re-judging `llm` rows with an older `prompt_version`) rather than a second flag.
+- **Settings status line reuses the existing Settings page pattern**, not a new screen: "Automatic
+  merging: on" / "off (key rejected)" / "off (disabled)", sourced from `GET /api/v1/judge/status`.
+- **Hint wording:** the `unsure` verdict's own `reason` (a few words from the model, e.g. "often
+  swapped; a person should decide"), shown as small italic text under the existing prompt question.
+  No separate copywriting — the model's reason is user-facing as-is.

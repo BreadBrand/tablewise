@@ -172,6 +172,7 @@ type ambiguousPairResponse struct {
 	ID          string                `json:"id"`
 	IngredientA ingredientRefResponse `json:"ingredientA"`
 	IngredientB ingredientRefResponse `json:"ingredientB"`
+	Hint        *string               `json:"hint,omitempty"`
 }
 
 func (h *Handler) ListAmbiguities(w http.ResponseWriter, r *http.Request) {
@@ -198,6 +199,7 @@ func (h *Handler) ListAmbiguities(w http.ResponseWriter, r *http.Request) {
 			ID:          p.ID,
 			IngredientA: ingredientRefResponse{ID: p.IngredientA.ID.String(), Name: p.IngredientA.Name},
 			IngredientB: ingredientRefResponse{ID: p.IngredientB.ID.String(), Name: p.IngredientB.Name},
+			Hint:        p.Hint,
 		}
 	}
 	writeJSON(w, http.StatusOK, responses)

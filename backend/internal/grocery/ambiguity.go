@@ -31,6 +31,9 @@ type AmbiguousPair struct {
 	ID          string
 	IngredientA IngredientRef
 	IngredientB IngredientRef
+	// Hint is the judge's own reason when the pair has a stored "unsure"
+	// verdict, shown under the prompt; nil when there is no verdict.
+	Hint *string
 }
 
 func sortIDs(a, b uuid.UUID) (lo, hi uuid.UUID) {
@@ -91,7 +94,7 @@ func checkListOwnership(ctx context.Context, q queryer, userID, listID uuid.UUID
 // endpoint is hit) rather than cached, since there's no table to cache it in.
 func detectAmbiguities(ctx context.Context, q queryer, userID, listID uuid.UUID) ([]AmbiguousPair, error) {
 	rows, err := q.Query(ctx,
-		`SELECT a.ingredient_id, ai.name, b.ingredient_id, bi.name
+		`SELECT a.ingredient_id, ai.name, b.ingredient_id, bi.name, v.reason
 		 FROM (SELECT DISTINCT ingredient_id FROM grocery_list_items
 		       WHERE grocery_list_id = $1 AND ingredient_id IS NOT NULL) a
 		 JOIN ingredients ai ON ai.id = a.ingredient_id
@@ -100,7 +103,10 @@ func detectAmbiguities(ctx context.Context, q queryer, userID, listID uuid.UUID)
 		 JOIN ingredients bi ON bi.id = b.ingredient_id
 		 LEFT JOIN ingredient_merge_decisions d
 		   ON d.user_id = $2 AND d.ingredient_a_id = a.ingredient_id AND d.ingredient_b_id = b.ingredient_id
-		 WHERE similarity(ai.name, bi.name) > $3 AND d.id IS NULL`,
+		 LEFT JOIN ingredient_pair_verdicts v
+		   ON v.ingredient_a_id = a.ingredient_id AND v.ingredient_b_id = b.ingredient_id
+		 WHERE similarity(ai.name, bi.name) > $3 AND d.id IS NULL
+		   AND (v.verdict IS NULL OR v.verdict = 'unsure')`,
 		listID, userID, similarityThreshold,
 	)
 	if err != nil {
@@ -111,10 +117,15 @@ func detectAmbiguities(ctx context.Context, q queryer, userID, listID uuid.UUID)
 	var pairs []AmbiguousPair
 	for rows.Next() {
 		var a, b IngredientRef
-		if err := rows.Scan(&a.ID, &a.Name, &b.ID, &b.Name); err != nil {
+		var reason *string
+		if err := rows.Scan(&a.ID, &a.Name, &b.ID, &b.Name, &reason); err != nil {
 			return nil, err
 		}
-		pairs = append(pairs, AmbiguousPair{ID: pairID(a.ID, b.ID), IngredientA: a, IngredientB: b})
+		var hint *string
+		if reason != nil && *reason != "" {
+			hint = reason
+		}
+		pairs = append(pairs, AmbiguousPair{ID: pairID(a.ID, b.ID), IngredientA: a, IngredientB: b, Hint: hint})
 	}
 	return pairs, rows.Err()
 }

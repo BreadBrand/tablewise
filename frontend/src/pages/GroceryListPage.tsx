@@ -349,6 +349,7 @@ export function GroceryListPage() {
               <span>
                 &ldquo;{pair.ingredientA.name}&rdquo; and &ldquo;{pair.ingredientB.name}&rdquo;
               </span>
+              {pair.hint && <p className={styles.ambiguityHint}>{pair.hint}</p>}
               <div className={styles.ambiguityActions}>
                 <button type="button" onClick={() => handleResolve(pair, 'merge', pair.ingredientA.id)}>
                   Merge as &ldquo;{pair.ingredientA.name}&rdquo;
