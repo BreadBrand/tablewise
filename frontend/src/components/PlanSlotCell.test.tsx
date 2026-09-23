@@ -107,7 +107,7 @@ describe('PlanSlotCell', () => {
     expect(onRemove).toHaveBeenCalledWith('s1')
   })
 
-  it('has a disabled Add button when no recipe is selected', () => {
+  it('does not render an Add button when no recipe is selected', () => {
     render(
       <PlanSlotCell
         slots={[]}
@@ -120,7 +120,7 @@ describe('PlanSlotCell', () => {
       />,
     )
 
-    expect(screen.getByRole('button', { name: /select a recipe to add to sunday breakfast/i })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: /add/i })).not.toBeInTheDocument()
   })
 
   it('assigns the selected recipe when the Add button is activated (keyboard-accessible alternative to drag-and-drop)', async () => {

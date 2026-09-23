@@ -15,9 +15,12 @@ interface Props {
   slots: PlanSlot[]
   // Drag-and-drop (below) has no keyboard equivalent, so the Add button is
   // the keyboard-accessible path: pick a recipe in RecipePicker, then
-  // activate this cell's Add button to assign it here. Optional so existing
-  // callers without keyboard-selection wiring, and every prior test, still
-  // work unmodified.
+  // activate this cell's Add button to assign it here. The button only
+  // renders once a recipe is selected -- a disabled-but-visible button here
+  // was never actually Tab-reachable anyway (disabled elements are skipped
+  // in the tab order), so hiding it until it's usable costs nothing for
+  // keyboard users while it stops every empty cell in the grid from showing
+  // a "not-allowed" cursor to a mouse user who hasn't selected anything yet.
   selectedRecipe?: SelectedRecipe | null
   dayLabel?: string
   mealTypeLabel?: string
@@ -111,15 +114,16 @@ export function PlanSlotCell({
         </div>
       ))}
       <div className={styles.actions}>
-        <button
-          type="button"
-          className={styles.addButton}
-          disabled={!selectedRecipe}
-          onClick={() => selectedRecipe && onAssign(selectedRecipe.id)}
-          aria-label={selectedRecipe ? `Add ${selectedRecipe.title} to ${target}` : `Select a recipe to add to ${target}`}
-        >
-          + Add
-        </button>
+        {selectedRecipe && (
+          <button
+            type="button"
+            className={styles.addButton}
+            onClick={() => onAssign(selectedRecipe.id)}
+            aria-label={`Add ${selectedRecipe.title} to ${target}`}
+          >
+            + Add
+          </button>
+        )}
         <button
           type="button"
           className={styles.leftoverButton}
