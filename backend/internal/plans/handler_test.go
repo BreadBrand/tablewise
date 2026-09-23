@@ -138,6 +138,38 @@ func TestAddSlotHandler_ValidBodyReturns201(t *testing.T) {
 	}
 }
 
+func TestAddSlotHandler_IsLeftoverRoundTrips(t *testing.T) {
+	handler, svc, userID := newTestHandler(t)
+	pool := testPool(t)
+	plan, err := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek returned error: %v", err)
+	}
+	recipeID := createTestRecipe(t, pool, &userID, "manual", "Chili")
+
+	body, _ := json.Marshal(map[string]interface{}{
+		"dayOfWeek": 1, "mealType": "dinner", "slotOrder": 0,
+		"recipeId": recipeID.String(), "servingsMultiplier": 1, "isLeftover": true,
+	})
+	req := withPathValues(
+		withUser(httptest.NewRequest(http.MethodPost, "/api/v1/plans/x/slots", bytes.NewReader(body)), userID),
+		map[string]string{"id": plan.ID.String()},
+	)
+	rec := httptest.NewRecorder()
+	handler.AddSlot(rec, req)
+
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("status = %d, want 201; body = %s", rec.Code, rec.Body.String())
+	}
+	var resp slotResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decoding response: %v", err)
+	}
+	if !resp.IsLeftover {
+		t.Error("response IsLeftover = false, want true")
+	}
+}
+
 func TestAddSlotHandler_ValidationErrorReturns400(t *testing.T) {
 	handler, svc, userID := newTestHandler(t)
 	pool := testPool(t)
