@@ -112,6 +112,28 @@ holding place so requests don't get lost before they're picked up.
 
 ## Done
 
+- **Leftover plan slots + Basic Sandwich starter recipe.** A weekly-plan
+  slot can now be marked "Leftovers" of a recipe already planned elsewhere
+  the same week (`plan_slots.is_leftover`), contributing zero ingredients to
+  the generated grocery list regardless of `servings_multiplier` — verified
+  by two tests: an all-leftover plan produces an empty list, and a normal +
+  leftover slot for the same recipe produces the normal slot's quantity
+  once, not doubled. The "+ Leftovers" action (new `LeftoversPicker`
+  component, shared by desktop `PlanSlotCell` and mobile
+  `MobilePlannerView`) offers only recipes already assigned to a
+  non-leftover slot this week, so leftovers-of-leftovers is impossible; a
+  leftovers slot shows a badge and no servings input, and is created only
+  through this explicit action, never via drag-and-drop or the keyboard Add
+  flow. Also: the desktop Add button now renders only once a recipe is
+  selected, instead of showing disabled (and Tab-unreachable) across every
+  empty cell in the grid; and a generic "Basic Sandwich" starter recipe was
+  added to the seed set. Spec/plan:
+  `docs/superpowers/specs/2026-09-10-leftovers-and-sandwich-design.md`,
+  `docs/superpowers/plans/2026-09-10-leftovers-and-sandwich.md`. Known,
+  deliberately deferred: `MoveSlot`'s response doesn't include
+  `is_leftover` (not user-visible today, since the frontend always
+  refetches after a move rather than trusting that response).
+
 - **Ingredient identity part B, phase 1: prep-clause variants merge
   automatically.** A new ingredient is compared with the catalogue by
   deterministic rules (a prep clause is cut only when everything after the comma
