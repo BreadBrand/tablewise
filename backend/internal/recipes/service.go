@@ -79,11 +79,36 @@ type CreateInput struct {
 }
 
 type Service struct {
-	pool *pgxpool.Pool
+	pool          *pgxpool.Pool
+	identityQueue IdentityQueue
 }
 
 func NewService(pool *pgxpool.Pool) *Service {
 	return &Service{pool: pool}
+}
+
+// IdentityQueue receives newly-created ingredient ids after a recipe save
+// commits, for the background judge pipeline (*judge.Pipeline satisfies
+// this structurally; recipes never imports judge).
+type IdentityQueue interface {
+	Enqueue(ingredientIDs []uuid.UUID)
+}
+
+// WithIdentityQueue attaches an IdentityQueue and returns the service for
+// chaining. Optional: a nil queue makes enqueueing a no-op.
+func (s *Service) WithIdentityQueue(q IdentityQueue) *Service {
+	s.identityQueue = q
+	return s
+}
+
+// enqueueIdentity hands newly-created ingredients to the background judge
+// pipeline, if one is configured. Called only after a commit succeeds, so
+// the pipeline never sees an ingredient from a save that rolled back.
+func (s *Service) enqueueIdentity(ingredientIDs []uuid.UUID) {
+	if s.identityQueue == nil || len(ingredientIDs) == 0 {
+		return
+	}
+	s.identityQueue.Enqueue(ingredientIDs)
 }
 
 func validationErrorf(format string, args ...interface{}) error {
@@ -189,7 +214,7 @@ func (s *Service) create(ctx context.Context, ownerUserID *uuid.UUID, sourceType
 	}
 	recipe.MealTypes = input.MealTypes
 
-	ingredients, err := insertIngredientLines(ctx, tx, recipe.ID, input.Ingredients)
+	ingredients, newlyCreated, err := insertIngredientLines(ctx, tx, recipe.ID, input.Ingredients)
 	if err != nil {
 		return Recipe{}, err
 	}
@@ -199,6 +224,7 @@ func (s *Service) create(ctx context.Context, ownerUserID *uuid.UUID, sourceType
 		return Recipe{}, err
 	}
 
+	s.enqueueIdentity(newlyCreated)
 	return recipe, nil
 }
 
@@ -342,7 +368,7 @@ func (s *Service) Update(ctx context.Context, userID, recipeID uuid.UUID, input 
 	}
 	recipe.MealTypes = input.MealTypes
 
-	ingredients, err := insertIngredientLines(ctx, tx, recipeID, input.Ingredients)
+	ingredients, newlyCreated, err := insertIngredientLines(ctx, tx, recipeID, input.Ingredients)
 	if err != nil {
 		return Recipe{}, err
 	}
@@ -351,6 +377,7 @@ func (s *Service) Update(ctx context.Context, userID, recipeID uuid.UUID, input 
 	if err := tx.Commit(ctx); err != nil {
 		return Recipe{}, err
 	}
+	s.enqueueIdentity(newlyCreated)
 	return recipe, nil
 }
 
@@ -494,20 +521,22 @@ func insertMealTypes(ctx context.Context, tx pgx.Tx, recipeID uuid.UUID, mealTyp
 	return nil
 }
 
-func insertIngredientLines(ctx context.Context, tx pgx.Tx, recipeID uuid.UUID, lines []IngredientInput) ([]RecipeIngredient, error) {
+func insertIngredientLines(ctx context.Context, tx pgx.Tx, recipeID uuid.UUID, lines []IngredientInput) ([]RecipeIngredient, []uuid.UUID, error) {
 	result := make([]RecipeIngredient, 0, len(lines))
+	var newlyCreated []uuid.UUID
 
 	for i, line := range lines {
 		ingredientID, canonicalName, created, err := resolveIngredient(ctx, tx, line)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		// A brand-new ingredient is compared with the rest of the catalogue by the rules, in the same
 		// transaction: a "same" verdict for every ingredient that differs only in preparation.
 		if created {
 			if _, err := identity.RecordRulesVerdicts(ctx, tx, ingredientID, canonicalName); err != nil {
-				return nil, err
+				return nil, nil, err
 			}
+			newlyCreated = append(newlyCreated, ingredientID)
 		}
 
 		// The line shows what the recipe says, verbatim; the ingredient row
@@ -521,7 +550,7 @@ func insertIngredientLines(ctx context.Context, tx pgx.Tx, recipeID uuid.UUID, l
 
 		unitID, unitName, err := resolveUnit(ctx, tx, line.Unit)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 
 		_, err = tx.Exec(ctx,
@@ -530,7 +559,7 @@ func insertIngredientLines(ctx context.Context, tx pgx.Tx, recipeID uuid.UUID, l
 			recipeID, ingredientID, line.Quantity, unitID, i, lineText,
 		)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 
 		result = append(result, RecipeIngredient{
@@ -541,7 +570,7 @@ func insertIngredientLines(ctx context.Context, tx pgx.Tx, recipeID uuid.UUID, l
 		})
 	}
 
-	return result, nil
+	return result, newlyCreated, nil
 }
 
 // resolveIngredient implements FR7a: a confirmed ingredientId reuses that
