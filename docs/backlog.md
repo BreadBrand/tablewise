@@ -129,10 +129,12 @@ holding place so requests don't get lost before they're picked up.
   empty cell in the grid; and a generic "Basic Sandwich" starter recipe was
   added to the seed set. Spec/plan:
   `docs/superpowers/specs/2026-09-10-leftovers-and-sandwich-design.md`,
-  `docs/superpowers/plans/2026-09-10-leftovers-and-sandwich.md`. Known,
-  deliberately deferred: `MoveSlot`'s response doesn't include
-  `is_leftover` (not user-visible today, since the frontend always
-  refetches after a move rather than trusting that response).
+  `docs/superpowers/plans/2026-09-10-leftovers-and-sandwich.md`. Follow-up
+  fix shipped separately: `MoveSlot`'s response now includes `is_leftover`
+  too (it was the one slot-returning endpoint that didn't, always reporting
+  `false`; never user-visible since the frontend refetches after a move
+  rather than trusting that response, but a real defect in the response
+  contract nonetheless).
 
 - **Ingredient identity part B, phase 1: prep-clause variants merge
   automatically.** A new ingredient is compared with the catalogue by
