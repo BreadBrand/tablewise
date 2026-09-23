@@ -129,6 +129,63 @@ describe('MobilePlannerView', () => {
 
     await waitFor(() => expect(onUpdateServings).toHaveBeenCalledWith('s1', 3))
   })
+
+  it('disables the Leftovers action when nothing is planned yet', () => {
+    render(
+      <MobilePlannerView plan={emptyPlan()} weekStart="2026-09-06" onAssign={vi.fn()} onUpdateServings={vi.fn()} onRemove={vi.fn()} />,
+    )
+
+    const leftoverButtons = screen.getAllByRole('button', { name: '+ Leftovers' })
+    expect(leftoverButtons[0]).toBeDisabled()
+  })
+
+  it('opens a leftovers picker scoped to the tapped slot and assigns the leftover recipe', async () => {
+    const onAssignLeftover = vi.fn()
+    const user = userEvent.setup()
+    render(
+      <MobilePlannerView
+        plan={emptyPlan()}
+        weekStart="2026-09-06"
+        onAssign={vi.fn()}
+        onUpdateServings={vi.fn()}
+        onRemove={vi.fn()}
+        leftoverOptions={[{ id: 'r1', title: 'Chili' }]}
+        onAssignLeftover={onAssignLeftover}
+      />,
+    )
+
+    const leftoverButtons = screen.getAllByRole('button', { name: '+ Leftovers' })
+    await user.click(leftoverButtons[0])
+
+    expect(await screen.findByText('Leftovers for Sunday, Sep 6 – breakfast')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Chili' }))
+
+    expect(onAssignLeftover).toHaveBeenCalledWith(0, 'breakfast', 'r1')
+    expect(screen.queryByText('Leftovers for Sunday, Sep 6 – breakfast')).not.toBeInTheDocument()
+  })
+
+  it('shows a Leftovers badge and hides the servings input for a leftover slot', () => {
+    const plan: WeeklyPlan = {
+      id: 'p1',
+      weekStartDate: '2026-09-06',
+      slots: [
+        {
+          id: 's1',
+          dayOfWeek: 0,
+          mealType: 'dinner',
+          slotOrder: 0,
+          recipe: { id: 'r1', title: 'Chili' },
+          servingsMultiplier: 1,
+          isLeftover: true,
+        },
+      ],
+    }
+    render(<MobilePlannerView plan={plan} weekStart="2026-09-06" onAssign={vi.fn()} onUpdateServings={vi.fn()} onRemove={vi.fn()} />)
+
+    expect(screen.getByText('Leftovers')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Servings multiplier for Chili')).not.toBeInTheDocument()
+  })
+
   describe('moving a placed recipe', () => {
     function planWithTwoDinners(): WeeklyPlan {
       return {
