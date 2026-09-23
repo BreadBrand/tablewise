@@ -124,20 +124,19 @@ func toRecipeResponse(r Recipe) recipeResponse {
 }
 
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
-	userID, ok := auth.UserIDFromContext(r.Context())
+	userID, ok := auth.RequireUserID(w, r)
 	if !ok {
-		writeError(w, http.StatusUnauthorized, "unauthenticated", "missing authenticated user")
 		return
 	}
 
 	var req recipeRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_body", "request body must be valid JSON")
+		auth.WriteError(w, http.StatusBadRequest, "invalid_body", "request body must be valid JSON")
 		return
 	}
 	input, err := req.toCreateInput()
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "validation_error", err.Error())
+		auth.WriteError(w, http.StatusBadRequest, "validation_error", err.Error())
 		return
 	}
 
@@ -147,13 +146,12 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusCreated, toRecipeResponse(recipe))
+	auth.WriteJSON(w, http.StatusCreated, toRecipeResponse(recipe))
 }
 
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
-	userID, ok := auth.UserIDFromContext(r.Context())
+	userID, ok := auth.RequireUserID(w, r)
 	if !ok {
-		writeError(w, http.StatusUnauthorized, "unauthenticated", "missing authenticated user")
 		return
 	}
 
@@ -163,7 +161,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	}
 	recipeList, err := h.svc.List(r.Context(), userID, filter)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "internal_error", "something went wrong")
+		auth.WriteError(w, http.StatusInternalServerError, "internal_error", "something went wrong")
 		return
 	}
 
@@ -171,19 +169,18 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	for i, r := range recipeList {
 		responses[i] = toRecipeResponse(r)
 	}
-	writeJSON(w, http.StatusOK, responses)
+	auth.WriteJSON(w, http.StatusOK, responses)
 }
 
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
-	userID, ok := auth.UserIDFromContext(r.Context())
+	userID, ok := auth.RequireUserID(w, r)
 	if !ok {
-		writeError(w, http.StatusUnauthorized, "unauthenticated", "missing authenticated user")
 		return
 	}
 
 	recipeID, err := uuid.Parse(r.PathValue("id"))
 	if err != nil {
-		writeError(w, http.StatusNotFound, "not_found", "recipe not found")
+		auth.WriteError(w, http.StatusNotFound, "not_found", "recipe not found")
 		return
 	}
 
@@ -193,30 +190,29 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, toRecipeResponse(recipe))
+	auth.WriteJSON(w, http.StatusOK, toRecipeResponse(recipe))
 }
 
 func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
-	userID, ok := auth.UserIDFromContext(r.Context())
+	userID, ok := auth.RequireUserID(w, r)
 	if !ok {
-		writeError(w, http.StatusUnauthorized, "unauthenticated", "missing authenticated user")
 		return
 	}
 
 	recipeID, err := uuid.Parse(r.PathValue("id"))
 	if err != nil {
-		writeError(w, http.StatusNotFound, "not_found", "recipe not found")
+		auth.WriteError(w, http.StatusNotFound, "not_found", "recipe not found")
 		return
 	}
 
 	var req recipeRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_body", "request body must be valid JSON")
+		auth.WriteError(w, http.StatusBadRequest, "invalid_body", "request body must be valid JSON")
 		return
 	}
 	input, err := req.toCreateInput()
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "validation_error", err.Error())
+		auth.WriteError(w, http.StatusBadRequest, "validation_error", err.Error())
 		return
 	}
 
@@ -226,19 +222,18 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, toRecipeResponse(recipe))
+	auth.WriteJSON(w, http.StatusOK, toRecipeResponse(recipe))
 }
 
 func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
-	userID, ok := auth.UserIDFromContext(r.Context())
+	userID, ok := auth.RequireUserID(w, r)
 	if !ok {
-		writeError(w, http.StatusUnauthorized, "unauthenticated", "missing authenticated user")
 		return
 	}
 
 	recipeID, err := uuid.Parse(r.PathValue("id"))
 	if err != nil {
-		writeError(w, http.StatusNotFound, "not_found", "recipe not found")
+		auth.WriteError(w, http.StatusNotFound, "not_found", "recipe not found")
 		return
 	}
 
@@ -256,14 +251,13 @@ type ingredientMatchResponse struct {
 }
 
 func (h *Handler) SearchIngredients(w http.ResponseWriter, r *http.Request) {
-	if _, ok := auth.UserIDFromContext(r.Context()); !ok {
-		writeError(w, http.StatusUnauthorized, "unauthenticated", "missing authenticated user")
+	if _, ok := auth.RequireUserID(w, r); !ok {
 		return
 	}
 
 	matches, err := h.svc.SearchIngredients(r.Context(), r.URL.Query().Get("query"))
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "internal_error", "something went wrong")
+		auth.WriteError(w, http.StatusInternalServerError, "internal_error", "something went wrong")
 		return
 	}
 
@@ -271,7 +265,7 @@ func (h *Handler) SearchIngredients(w http.ResponseWriter, r *http.Request) {
 	for i, m := range matches {
 		responses[i] = ingredientMatchResponse{ID: m.ID.String(), Name: m.Name}
 	}
-	writeJSON(w, http.StatusOK, responses)
+	auth.WriteJSON(w, http.StatusOK, responses)
 }
 
 // fetchFailedMessage and noRecipeFoundMessage are FR10's two user-facing
@@ -297,29 +291,28 @@ type importRequest struct {
 // schema.org Recipe from its JSON-LD if present, and create it as a recipe
 // owned by the caller (source_type 'imported').
 func (h *Handler) Import(w http.ResponseWriter, r *http.Request) {
-	userID, ok := auth.UserIDFromContext(r.Context())
+	userID, ok := auth.RequireUserID(w, r)
 	if !ok {
-		writeError(w, http.StatusUnauthorized, "unauthenticated", "missing authenticated user")
 		return
 	}
 
 	var req importRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_body", "request body must be valid JSON")
+		auth.WriteError(w, http.StatusBadRequest, "invalid_body", "request body must be valid JSON")
 		return
 	}
 
 	input, err := h.imp.fetchAndParseRecipe(r.Context(), req.URL)
 	if err != nil {
 		if errors.Is(err, ErrValidation) {
-			writeError(w, http.StatusBadRequest, "validation_error", err.Error())
+			auth.WriteError(w, http.StatusBadRequest, "validation_error", err.Error())
 			return
 		}
 		if isErrNoRecipeFound(err) {
-			writeError(w, http.StatusUnprocessableEntity, "no_recipe_found", noRecipeFoundMessage)
+			auth.WriteError(w, http.StatusUnprocessableEntity, "no_recipe_found", noRecipeFoundMessage)
 			return
 		}
-		writeError(w, http.StatusUnprocessableEntity, "fetch_failed", fetchFailedMessage)
+		auth.WriteError(w, http.StatusUnprocessableEntity, "fetch_failed", fetchFailedMessage)
 		return
 	}
 
@@ -329,40 +322,21 @@ func (h *Handler) Import(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusCreated, toRecipeResponse(recipe))
+	auth.WriteJSON(w, http.StatusCreated, toRecipeResponse(recipe))
 }
 
 func writeRecipeError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, ErrValidation):
-		writeError(w, http.StatusBadRequest, "validation_error", err.Error())
+		auth.WriteError(w, http.StatusBadRequest, "validation_error", err.Error())
 	case errors.Is(err, ErrNotFound):
-		writeError(w, http.StatusNotFound, "not_found", err.Error())
+		auth.WriteError(w, http.StatusNotFound, "not_found", err.Error())
 	case errors.Is(err, ErrForbidden):
-		writeError(w, http.StatusForbidden, "forbidden", err.Error())
+		auth.WriteError(w, http.StatusForbidden, "forbidden", err.Error())
 	case errors.Is(err, ErrInUse):
-		writeError(w, http.StatusConflict, "recipe_in_use", "This recipe is used in a weekly plan. Remove it from your plan before deleting it.")
+		auth.WriteError(w, http.StatusConflict, "recipe_in_use", "This recipe is used in a weekly plan. Remove it from your plan before deleting it.")
 	default:
-		writeError(w, http.StatusInternalServerError, "internal_error", "something went wrong")
+		auth.WriteError(w, http.StatusInternalServerError, "internal_error", "something went wrong")
 	}
 }
 
-type errorResponse struct {
-	Error struct {
-		Code    string `json:"code"`
-		Message string `json:"message"`
-	} `json:"error"`
-}
-
-func writeError(w http.ResponseWriter, status int, code, message string) {
-	resp := errorResponse{}
-	resp.Error.Code = code
-	resp.Error.Message = message
-	writeJSON(w, status, resp)
-}
-
-func writeJSON(w http.ResponseWriter, status int, v interface{}) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v)
-}

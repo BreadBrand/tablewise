@@ -74,9 +74,8 @@ type weeklyPlanSummaryResponse struct {
 // list of every week the user has) -- per the API contract, these share one
 // path and are disambiguated only by whether weekStart is present.
 func (h *Handler) Plans(w http.ResponseWriter, r *http.Request) {
-	userID, ok := auth.UserIDFromContext(r.Context())
+	userID, ok := auth.RequireUserID(w, r)
 	if !ok {
-		writeError(w, http.StatusUnauthorized, "unauthenticated", "missing authenticated user")
 		return
 	}
 
@@ -88,23 +87,23 @@ func (h *Handler) Plans(w http.ResponseWriter, r *http.Request) {
 
 	weekStart, err := time.Parse(dateLayout, raw)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_week_start", "weekStart must be YYYY-MM-DD")
+		auth.WriteError(w, http.StatusBadRequest, "invalid_week_start", "weekStart must be YYYY-MM-DD")
 		return
 	}
 
 	plan, err := h.svc.GetOrCreateWeek(r.Context(), userID, weekStart)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "internal_error", "something went wrong")
+		auth.WriteError(w, http.StatusInternalServerError, "internal_error", "something went wrong")
 		return
 	}
 
-	writeJSON(w, http.StatusOK, toWeeklyPlanResponse(plan))
+	auth.WriteJSON(w, http.StatusOK, toWeeklyPlanResponse(plan))
 }
 
 func (h *Handler) listWeeks(w http.ResponseWriter, r *http.Request, userID uuid.UUID) {
 	weeks, err := h.svc.ListWeeks(r.Context(), userID)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "internal_error", "something went wrong")
+		auth.WriteError(w, http.StatusInternalServerError, "internal_error", "something went wrong")
 		return
 	}
 
@@ -112,7 +111,7 @@ func (h *Handler) listWeeks(w http.ResponseWriter, r *http.Request, userID uuid.
 	for i, wk := range weeks {
 		responses[i] = weeklyPlanSummaryResponse{ID: wk.ID.String(), WeekStartDate: wk.WeekStartDate.Format(dateLayout)}
 	}
-	writeJSON(w, http.StatusOK, responses)
+	auth.WriteJSON(w, http.StatusOK, responses)
 }
 
 type addSlotRequest struct {
@@ -124,26 +123,25 @@ type addSlotRequest struct {
 }
 
 func (h *Handler) AddSlot(w http.ResponseWriter, r *http.Request) {
-	userID, ok := auth.UserIDFromContext(r.Context())
+	userID, ok := auth.RequireUserID(w, r)
 	if !ok {
-		writeError(w, http.StatusUnauthorized, "unauthenticated", "missing authenticated user")
 		return
 	}
 
 	planID, err := uuid.Parse(r.PathValue("id"))
 	if err != nil {
-		writeError(w, http.StatusNotFound, "not_found", "plan not found")
+		auth.WriteError(w, http.StatusNotFound, "not_found", "plan not found")
 		return
 	}
 
 	var req addSlotRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_body", "request body must be valid JSON")
+		auth.WriteError(w, http.StatusBadRequest, "invalid_body", "request body must be valid JSON")
 		return
 	}
 	recipeID, err := uuid.Parse(req.RecipeID)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "validation_error", "recipeId is not a valid UUID")
+		auth.WriteError(w, http.StatusBadRequest, "validation_error", "recipeId is not a valid UUID")
 		return
 	}
 
@@ -164,7 +162,7 @@ func (h *Handler) AddSlot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusCreated, toSlotResponse(slot))
+	auth.WriteJSON(w, http.StatusCreated, toSlotResponse(slot))
 }
 
 type updateSlotRequest struct {
@@ -172,26 +170,25 @@ type updateSlotRequest struct {
 }
 
 func (h *Handler) UpdateSlot(w http.ResponseWriter, r *http.Request) {
-	userID, ok := auth.UserIDFromContext(r.Context())
+	userID, ok := auth.RequireUserID(w, r)
 	if !ok {
-		writeError(w, http.StatusUnauthorized, "unauthenticated", "missing authenticated user")
 		return
 	}
 
 	planID, err := uuid.Parse(r.PathValue("id"))
 	if err != nil {
-		writeError(w, http.StatusNotFound, "not_found", "plan not found")
+		auth.WriteError(w, http.StatusNotFound, "not_found", "plan not found")
 		return
 	}
 	slotID, err := uuid.Parse(r.PathValue("slotId"))
 	if err != nil {
-		writeError(w, http.StatusNotFound, "not_found", "slot not found")
+		auth.WriteError(w, http.StatusNotFound, "not_found", "slot not found")
 		return
 	}
 
 	var req updateSlotRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_body", "request body must be valid JSON")
+		auth.WriteError(w, http.StatusBadRequest, "invalid_body", "request body must be valid JSON")
 		return
 	}
 
@@ -201,7 +198,7 @@ func (h *Handler) UpdateSlot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, toSlotResponse(slot))
+	auth.WriteJSON(w, http.StatusOK, toSlotResponse(slot))
 }
 
 type moveSlotRequest struct {
@@ -211,26 +208,25 @@ type moveSlotRequest struct {
 }
 
 func (h *Handler) MoveSlot(w http.ResponseWriter, r *http.Request) {
-	userID, ok := auth.UserIDFromContext(r.Context())
+	userID, ok := auth.RequireUserID(w, r)
 	if !ok {
-		writeError(w, http.StatusUnauthorized, "unauthenticated", "missing authenticated user")
 		return
 	}
 
 	planID, err := uuid.Parse(r.PathValue("id"))
 	if err != nil {
-		writeError(w, http.StatusNotFound, "not_found", "plan not found")
+		auth.WriteError(w, http.StatusNotFound, "not_found", "plan not found")
 		return
 	}
 	slotID, err := uuid.Parse(r.PathValue("slotId"))
 	if err != nil {
-		writeError(w, http.StatusNotFound, "not_found", "slot not found")
+		auth.WriteError(w, http.StatusNotFound, "not_found", "slot not found")
 		return
 	}
 
 	var req moveSlotRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_body", "request body must be valid JSON")
+		auth.WriteError(w, http.StatusBadRequest, "invalid_body", "request body must be valid JSON")
 		return
 	}
 
@@ -240,24 +236,23 @@ func (h *Handler) MoveSlot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, toSlotResponse(slot))
+	auth.WriteJSON(w, http.StatusOK, toSlotResponse(slot))
 }
 
 func (h *Handler) RemoveSlot(w http.ResponseWriter, r *http.Request) {
-	userID, ok := auth.UserIDFromContext(r.Context())
+	userID, ok := auth.RequireUserID(w, r)
 	if !ok {
-		writeError(w, http.StatusUnauthorized, "unauthenticated", "missing authenticated user")
 		return
 	}
 
 	planID, err := uuid.Parse(r.PathValue("id"))
 	if err != nil {
-		writeError(w, http.StatusNotFound, "not_found", "plan not found")
+		auth.WriteError(w, http.StatusNotFound, "not_found", "plan not found")
 		return
 	}
 	slotID, err := uuid.Parse(r.PathValue("slotId"))
 	if err != nil {
-		writeError(w, http.StatusNotFound, "not_found", "slot not found")
+		auth.WriteError(w, http.StatusNotFound, "not_found", "slot not found")
 		return
 	}
 
@@ -270,15 +265,14 @@ func (h *Handler) RemoveSlot(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) ResetWeek(w http.ResponseWriter, r *http.Request) {
-	userID, ok := auth.UserIDFromContext(r.Context())
+	userID, ok := auth.RequireUserID(w, r)
 	if !ok {
-		writeError(w, http.StatusUnauthorized, "unauthenticated", "missing authenticated user")
 		return
 	}
 
 	planID, err := uuid.Parse(r.PathValue("id"))
 	if err != nil {
-		writeError(w, http.StatusNotFound, "not_found", "plan not found")
+		auth.WriteError(w, http.StatusNotFound, "not_found", "plan not found")
 		return
 	}
 
@@ -293,32 +287,13 @@ func (h *Handler) ResetWeek(w http.ResponseWriter, r *http.Request) {
 func writePlanError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, ErrValidation):
-		writeError(w, http.StatusBadRequest, "validation_error", err.Error())
+		auth.WriteError(w, http.StatusBadRequest, "validation_error", err.Error())
 	case errors.Is(err, ErrNotFound):
-		writeError(w, http.StatusNotFound, "not_found", err.Error())
+		auth.WriteError(w, http.StatusNotFound, "not_found", err.Error())
 	case errors.Is(err, ErrForbidden):
-		writeError(w, http.StatusForbidden, "forbidden", err.Error())
+		auth.WriteError(w, http.StatusForbidden, "forbidden", err.Error())
 	default:
-		writeError(w, http.StatusInternalServerError, "internal_error", "something went wrong")
+		auth.WriteError(w, http.StatusInternalServerError, "internal_error", "something went wrong")
 	}
 }
 
-type errorResponse struct {
-	Error struct {
-		Code    string `json:"code"`
-		Message string `json:"message"`
-	} `json:"error"`
-}
-
-func writeError(w http.ResponseWriter, status int, code, message string) {
-	resp := errorResponse{}
-	resp.Error.Code = code
-	resp.Error.Message = message
-	writeJSON(w, status, resp)
-}
-
-func writeJSON(w http.ResponseWriter, status int, v interface{}) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v)
-}

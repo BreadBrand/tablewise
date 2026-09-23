@@ -80,14 +80,13 @@ func toListResponse(l List) listResponse {
 const timeLayout = "2006-01-02T15:04:05Z07:00"
 
 func (h *Handler) Generate(w http.ResponseWriter, r *http.Request) {
-	userID, ok := auth.UserIDFromContext(r.Context())
+	userID, ok := auth.RequireUserID(w, r)
 	if !ok {
-		writeError(w, http.StatusUnauthorized, "unauthenticated", "missing authenticated user")
 		return
 	}
 	planID, err := uuid.Parse(r.PathValue("planId"))
 	if err != nil {
-		writeError(w, http.StatusNotFound, "not_found", "plan not found")
+		auth.WriteError(w, http.StatusNotFound, "not_found", "plan not found")
 		return
 	}
 
@@ -96,18 +95,17 @@ func (h *Handler) Generate(w http.ResponseWriter, r *http.Request) {
 		writeServiceError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, toListResponse(list))
+	auth.WriteJSON(w, http.StatusCreated, toListResponse(list))
 }
 
 func (h *Handler) GetForPlan(w http.ResponseWriter, r *http.Request) {
-	userID, ok := auth.UserIDFromContext(r.Context())
+	userID, ok := auth.RequireUserID(w, r)
 	if !ok {
-		writeError(w, http.StatusUnauthorized, "unauthenticated", "missing authenticated user")
 		return
 	}
 	planID, err := uuid.Parse(r.PathValue("planId"))
 	if err != nil {
-		writeError(w, http.StatusNotFound, "not_found", "plan not found")
+		auth.WriteError(w, http.StatusNotFound, "not_found", "plan not found")
 		return
 	}
 
@@ -116,23 +114,22 @@ func (h *Handler) GetForPlan(w http.ResponseWriter, r *http.Request) {
 		writeServiceError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, toListResponse(list))
+	auth.WriteJSON(w, http.StatusOK, toListResponse(list))
 }
 
 func (h *Handler) UndoAutoMerge(w http.ResponseWriter, r *http.Request) {
-	userID, ok := auth.UserIDFromContext(r.Context())
+	userID, ok := auth.RequireUserID(w, r)
 	if !ok {
-		writeError(w, http.StatusUnauthorized, "unauthenticated", "missing authenticated user")
 		return
 	}
 	listID, err := uuid.Parse(r.PathValue("id"))
 	if err != nil {
-		writeError(w, http.StatusNotFound, "not_found", "grocery list not found")
+		auth.WriteError(w, http.StatusNotFound, "not_found", "grocery list not found")
 		return
 	}
 	foldedID, err := uuid.Parse(r.PathValue("foldedIngredientId"))
 	if err != nil {
-		writeError(w, http.StatusNotFound, "not_found", "automatic merge not found")
+		auth.WriteError(w, http.StatusNotFound, "not_found", "automatic merge not found")
 		return
 	}
 
@@ -141,18 +138,17 @@ func (h *Handler) UndoAutoMerge(w http.ResponseWriter, r *http.Request) {
 		writeServiceError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, toListResponse(list))
+	auth.WriteJSON(w, http.StatusOK, toListResponse(list))
 }
 
 func (h *Handler) DeleteList(w http.ResponseWriter, r *http.Request) {
-	userID, ok := auth.UserIDFromContext(r.Context())
+	userID, ok := auth.RequireUserID(w, r)
 	if !ok {
-		writeError(w, http.StatusUnauthorized, "unauthenticated", "missing authenticated user")
 		return
 	}
 	listID, err := uuid.Parse(r.PathValue("id"))
 	if err != nil {
-		writeError(w, http.StatusNotFound, "not_found", "grocery list not found")
+		auth.WriteError(w, http.StatusNotFound, "not_found", "grocery list not found")
 		return
 	}
 
@@ -176,14 +172,13 @@ type ambiguousPairResponse struct {
 }
 
 func (h *Handler) ListAmbiguities(w http.ResponseWriter, r *http.Request) {
-	userID, ok := auth.UserIDFromContext(r.Context())
+	userID, ok := auth.RequireUserID(w, r)
 	if !ok {
-		writeError(w, http.StatusUnauthorized, "unauthenticated", "missing authenticated user")
 		return
 	}
 	listID, err := uuid.Parse(r.PathValue("id"))
 	if err != nil {
-		writeError(w, http.StatusNotFound, "not_found", "grocery list not found")
+		auth.WriteError(w, http.StatusNotFound, "not_found", "grocery list not found")
 		return
 	}
 
@@ -202,7 +197,7 @@ func (h *Handler) ListAmbiguities(w http.ResponseWriter, r *http.Request) {
 			Hint:        p.Hint,
 		}
 	}
-	writeJSON(w, http.StatusOK, responses)
+	auth.WriteJSON(w, http.StatusOK, responses)
 }
 
 type resolveRequest struct {
@@ -211,21 +206,20 @@ type resolveRequest struct {
 }
 
 func (h *Handler) ResolveAmbiguity(w http.ResponseWriter, r *http.Request) {
-	userID, ok := auth.UserIDFromContext(r.Context())
+	userID, ok := auth.RequireUserID(w, r)
 	if !ok {
-		writeError(w, http.StatusUnauthorized, "unauthenticated", "missing authenticated user")
 		return
 	}
 	listID, err := uuid.Parse(r.PathValue("id"))
 	if err != nil {
-		writeError(w, http.StatusNotFound, "not_found", "grocery list not found")
+		auth.WriteError(w, http.StatusNotFound, "not_found", "grocery list not found")
 		return
 	}
 	pairID := r.PathValue("pairId")
 
 	var req resolveRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_body", "request body must be valid JSON")
+		auth.WriteError(w, http.StatusBadRequest, "invalid_body", "request body must be valid JSON")
 		return
 	}
 
@@ -233,7 +227,7 @@ func (h *Handler) ResolveAmbiguity(w http.ResponseWriter, r *http.Request) {
 	if req.KeepIngredientID != nil {
 		id, err := uuid.Parse(*req.KeepIngredientID)
 		if err != nil {
-			writeError(w, http.StatusBadRequest, "invalid_body", "keepIngredientId must be a valid UUID")
+			auth.WriteError(w, http.StatusBadRequest, "invalid_body", "keepIngredientId must be a valid UUID")
 			return
 		}
 		keepIngredientID = &id
@@ -252,14 +246,13 @@ type unitConflictResponse struct {
 }
 
 func (h *Handler) ListUnitConflicts(w http.ResponseWriter, r *http.Request) {
-	userID, ok := auth.UserIDFromContext(r.Context())
+	userID, ok := auth.RequireUserID(w, r)
 	if !ok {
-		writeError(w, http.StatusUnauthorized, "unauthenticated", "missing authenticated user")
 		return
 	}
 	listID, err := uuid.Parse(r.PathValue("id"))
 	if err != nil {
-		writeError(w, http.StatusNotFound, "not_found", "grocery list not found")
+		auth.WriteError(w, http.StatusNotFound, "not_found", "grocery list not found")
 		return
 	}
 
@@ -273,7 +266,7 @@ func (h *Handler) ListUnitConflicts(w http.ResponseWriter, r *http.Request) {
 	for i, c := range conflicts {
 		responses[i] = unitConflictResponse{IngredientID: c.IngredientID.String(), IngredientName: c.IngredientName}
 	}
-	writeJSON(w, http.StatusOK, responses)
+	auth.WriteJSON(w, http.StatusOK, responses)
 }
 
 type resolveUnitConflictRequest struct {
@@ -283,25 +276,24 @@ type resolveUnitConflictRequest struct {
 }
 
 func (h *Handler) ResolveUnitConflict(w http.ResponseWriter, r *http.Request) {
-	userID, ok := auth.UserIDFromContext(r.Context())
+	userID, ok := auth.RequireUserID(w, r)
 	if !ok {
-		writeError(w, http.StatusUnauthorized, "unauthenticated", "missing authenticated user")
 		return
 	}
 	listID, err := uuid.Parse(r.PathValue("id"))
 	if err != nil {
-		writeError(w, http.StatusNotFound, "not_found", "grocery list not found")
+		auth.WriteError(w, http.StatusNotFound, "not_found", "grocery list not found")
 		return
 	}
 	ingredientID, err := uuid.Parse(r.PathValue("ingredientId"))
 	if err != nil {
-		writeError(w, http.StatusNotFound, "not_found", "ingredient not found")
+		auth.WriteError(w, http.StatusNotFound, "not_found", "ingredient not found")
 		return
 	}
 
 	var req resolveUnitConflictRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_body", "request body must be valid JSON")
+		auth.WriteError(w, http.StatusBadRequest, "invalid_body", "request body must be valid JSON")
 		return
 	}
 
@@ -313,14 +305,13 @@ func (h *Handler) ResolveUnitConflict(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) Approve(w http.ResponseWriter, r *http.Request) {
-	userID, ok := auth.UserIDFromContext(r.Context())
+	userID, ok := auth.RequireUserID(w, r)
 	if !ok {
-		writeError(w, http.StatusUnauthorized, "unauthenticated", "missing authenticated user")
 		return
 	}
 	listID, err := uuid.Parse(r.PathValue("id"))
 	if err != nil {
-		writeError(w, http.StatusNotFound, "not_found", "grocery list not found")
+		auth.WriteError(w, http.StatusNotFound, "not_found", "grocery list not found")
 		return
 	}
 
@@ -329,7 +320,7 @@ func (h *Handler) Approve(w http.ResponseWriter, r *http.Request) {
 		writeServiceError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, toListResponse(list))
+	auth.WriteJSON(w, http.StatusOK, toListResponse(list))
 }
 
 type checkRequest struct {
@@ -337,20 +328,19 @@ type checkRequest struct {
 }
 
 func (h *Handler) SetItemChecked(w http.ResponseWriter, r *http.Request) {
-	userID, ok := auth.UserIDFromContext(r.Context())
+	userID, ok := auth.RequireUserID(w, r)
 	if !ok {
-		writeError(w, http.StatusUnauthorized, "unauthenticated", "missing authenticated user")
 		return
 	}
 	itemID, err := uuid.Parse(r.PathValue("id"))
 	if err != nil {
-		writeError(w, http.StatusNotFound, "not_found", "item not found")
+		auth.WriteError(w, http.StatusNotFound, "not_found", "item not found")
 		return
 	}
 
 	var req checkRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_body", "request body must be valid JSON")
+		auth.WriteError(w, http.StatusBadRequest, "invalid_body", "request body must be valid JSON")
 		return
 	}
 
@@ -359,7 +349,7 @@ func (h *Handler) SetItemChecked(w http.ResponseWriter, r *http.Request) {
 		writeServiceError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, toItemResponse(item))
+	auth.WriteJSON(w, http.StatusOK, toItemResponse(item))
 }
 
 type unitResponse struct {
@@ -380,7 +370,7 @@ func (h *Handler) ListUnits(w http.ResponseWriter, r *http.Request) {
 	for i, u := range units {
 		res[i] = unitResponse{ID: u.ID.String(), Name: u.Name, Abbreviation: u.Abbreviation, UnitType: u.UnitType}
 	}
-	writeJSON(w, http.StatusOK, res)
+	auth.WriteJSON(w, http.StatusOK, res)
 }
 
 type addItemRequest struct {
@@ -390,20 +380,19 @@ type addItemRequest struct {
 }
 
 func (h *Handler) AddManualItem(w http.ResponseWriter, r *http.Request) {
-	userID, ok := auth.UserIDFromContext(r.Context())
+	userID, ok := auth.RequireUserID(w, r)
 	if !ok {
-		writeError(w, http.StatusUnauthorized, "unauthenticated", "missing authenticated user")
 		return
 	}
 	listID, err := uuid.Parse(r.PathValue("id"))
 	if err != nil {
-		writeError(w, http.StatusNotFound, "not_found", "grocery list not found")
+		auth.WriteError(w, http.StatusNotFound, "not_found", "grocery list not found")
 		return
 	}
 
 	var req addItemRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_body", "request body must be valid JSON")
+		auth.WriteError(w, http.StatusBadRequest, "invalid_body", "request body must be valid JSON")
 		return
 	}
 
@@ -412,18 +401,17 @@ func (h *Handler) AddManualItem(w http.ResponseWriter, r *http.Request) {
 		writeServiceError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, toItemResponse(item))
+	auth.WriteJSON(w, http.StatusCreated, toItemResponse(item))
 }
 
 func (h *Handler) RemoveItem(w http.ResponseWriter, r *http.Request) {
-	userID, ok := auth.UserIDFromContext(r.Context())
+	userID, ok := auth.RequireUserID(w, r)
 	if !ok {
-		writeError(w, http.StatusUnauthorized, "unauthenticated", "missing authenticated user")
 		return
 	}
 	itemID, err := uuid.Parse(r.PathValue("id"))
 	if err != nil {
-		writeError(w, http.StatusNotFound, "not_found", "item not found")
+		auth.WriteError(w, http.StatusNotFound, "not_found", "item not found")
 		return
 	}
 
@@ -437,34 +425,15 @@ func (h *Handler) RemoveItem(w http.ResponseWriter, r *http.Request) {
 func writeServiceError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, ErrValidation):
-		writeError(w, http.StatusBadRequest, "validation_error", err.Error())
+		auth.WriteError(w, http.StatusBadRequest, "validation_error", err.Error())
 	case errors.Is(err, ErrNotFound):
-		writeError(w, http.StatusNotFound, "not_found", err.Error())
+		auth.WriteError(w, http.StatusNotFound, "not_found", err.Error())
 	case errors.Is(err, ErrForbidden):
-		writeError(w, http.StatusForbidden, "forbidden", err.Error())
+		auth.WriteError(w, http.StatusForbidden, "forbidden", err.Error())
 	case errors.Is(err, ErrConflict):
-		writeError(w, http.StatusConflict, "conflict", "unresolved ambiguous pairs remain")
+		auth.WriteError(w, http.StatusConflict, "conflict", "unresolved ambiguous pairs remain")
 	default:
-		writeError(w, http.StatusInternalServerError, "internal_error", "something went wrong")
+		auth.WriteError(w, http.StatusInternalServerError, "internal_error", "something went wrong")
 	}
 }
 
-type errorResponse struct {
-	Error struct {
-		Code    string `json:"code"`
-		Message string `json:"message"`
-	} `json:"error"`
-}
-
-func writeError(w http.ResponseWriter, status int, code, message string) {
-	resp := errorResponse{}
-	resp.Error.Code = code
-	resp.Error.Message = message
-	writeJSON(w, status, resp)
-}
-
-func writeJSON(w http.ResponseWriter, status int, v interface{}) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v)
-}
