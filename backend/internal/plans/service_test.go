@@ -138,6 +138,51 @@ func TestAddSlot_AllowsMultipleSnackSlotsSameDay(t *testing.T) {
 	}
 }
 
+func TestAddSlot_IsLeftoverPersistsAndDefaultsFalse(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	plan, err := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek returned error: %v", err)
+	}
+	recipeID := createTestRecipe(t, pool, &userID, "manual", "Chili")
+
+	normal, err := svc.AddSlot(context.Background(), userID, plan.ID, AddSlotInput{
+		DayOfWeek: 1, MealType: "dinner", SlotOrder: 0, RecipeID: recipeID, ServingsMultiplier: 1,
+	})
+	if err != nil {
+		t.Fatalf("AddSlot (normal) returned error: %v", err)
+	}
+	if normal.IsLeftover {
+		t.Error("a slot created without IsLeftover set should default to false")
+	}
+
+	leftover, err := svc.AddSlot(context.Background(), userID, plan.ID, AddSlotInput{
+		DayOfWeek: 3, MealType: "dinner", SlotOrder: 0, RecipeID: recipeID, ServingsMultiplier: 1, IsLeftover: true,
+	})
+	if err != nil {
+		t.Fatalf("AddSlot (leftover) returned error: %v", err)
+	}
+	if !leftover.IsLeftover {
+		t.Error("IsLeftover: true should persist as true")
+	}
+
+	reloaded, err := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek (reload) returned error: %v", err)
+	}
+	var foundLeftover bool
+	for _, s := range reloaded.Slots {
+		if s.ID == leftover.ID {
+			foundLeftover = s.IsLeftover
+		}
+	}
+	if !foundLeftover {
+		t.Error("reloaded plan should still show the leftover slot as IsLeftover=true")
+	}
+}
+
 func TestAddSlot_InvalidDayOfWeekReturnsValidationError(t *testing.T) {
 	pool := testPool(t)
 	svc := NewService(pool)

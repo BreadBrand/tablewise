@@ -40,6 +40,7 @@ type PlanSlot struct {
 	SlotOrder          int
 	Recipe             SlotRecipe
 	ServingsMultiplier float64
+	IsLeftover         bool
 }
 
 type WeeklyPlan struct {
@@ -59,6 +60,7 @@ type AddSlotInput struct {
 	SlotOrder          int
 	RecipeID           uuid.UUID
 	ServingsMultiplier float64
+	IsLeftover         bool
 }
 
 type Service struct {
@@ -198,12 +200,13 @@ func (s *Service) AddSlot(ctx context.Context, userID, planID uuid.UUID, input A
 		SlotOrder:          input.SlotOrder,
 		ServingsMultiplier: input.ServingsMultiplier,
 		Recipe:             SlotRecipe{ID: input.RecipeID, Title: recipeTitle},
+		IsLeftover:         input.IsLeftover,
 	}
 	err = tx.QueryRow(ctx,
-		`INSERT INTO plan_slots (weekly_plan_id, day_of_week, meal_type, slot_order, recipe_id, servings_multiplier)
-		 VALUES ($1, $2, $3, $4, $5, $6)
+		`INSERT INTO plan_slots (weekly_plan_id, day_of_week, meal_type, slot_order, recipe_id, servings_multiplier, is_leftover)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7)
 		 RETURNING id`,
-		planID, input.DayOfWeek, input.MealType, input.SlotOrder, input.RecipeID, input.ServingsMultiplier,
+		planID, input.DayOfWeek, input.MealType, input.SlotOrder, input.RecipeID, input.ServingsMultiplier, input.IsLeftover,
 	).Scan(&slot.ID)
 	if err != nil {
 		return PlanSlot{}, err
@@ -236,9 +239,9 @@ func (s *Service) UpdateSlotServings(ctx context.Context, userID, planID, slotID
 	err = tx.QueryRow(ctx,
 		`UPDATE plan_slots SET servings_multiplier = $1
 		 WHERE id = $2 AND weekly_plan_id = $3
-		 RETURNING id, day_of_week, meal_type, slot_order, recipe_id, servings_multiplier`,
+		 RETURNING id, day_of_week, meal_type, slot_order, recipe_id, servings_multiplier, is_leftover`,
 		multiplier, slotID, planID,
-	).Scan(&slot.ID, &slot.DayOfWeek, &slot.MealType, &slot.SlotOrder, &recipeID, &slot.ServingsMultiplier)
+	).Scan(&slot.ID, &slot.DayOfWeek, &slot.MealType, &slot.SlotOrder, &recipeID, &slot.ServingsMultiplier, &slot.IsLeftover)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return PlanSlot{}, ErrNotFound
@@ -375,7 +378,7 @@ func checkPlanOwnership(ctx context.Context, tx pgx.Tx, userID, planID uuid.UUID
 
 func (s *Service) loadSlots(ctx context.Context, planID uuid.UUID) ([]PlanSlot, error) {
 	rows, err := s.pool.Query(ctx,
-		`SELECT ps.id, ps.day_of_week, ps.meal_type, ps.slot_order, ps.servings_multiplier,
+		`SELECT ps.id, ps.day_of_week, ps.meal_type, ps.slot_order, ps.servings_multiplier, ps.is_leftover,
 		        r.id, r.title
 		 FROM plan_slots ps
 		 JOIN recipes r ON r.id = ps.recipe_id
@@ -391,7 +394,7 @@ func (s *Service) loadSlots(ctx context.Context, planID uuid.UUID) ([]PlanSlot, 
 	slots := []PlanSlot{}
 	for rows.Next() {
 		var s PlanSlot
-		if err := rows.Scan(&s.ID, &s.DayOfWeek, &s.MealType, &s.SlotOrder, &s.ServingsMultiplier, &s.Recipe.ID, &s.Recipe.Title); err != nil {
+		if err := rows.Scan(&s.ID, &s.DayOfWeek, &s.MealType, &s.SlotOrder, &s.ServingsMultiplier, &s.IsLeftover, &s.Recipe.ID, &s.Recipe.Title); err != nil {
 			return nil, err
 		}
 		slots = append(slots, s)
