@@ -11,10 +11,11 @@ let refreshCounter = 0
 // The single path by which a remote change, a reconnect, or the app returning
 // to the foreground brings the on-screen grocery list up to date.
 //
-// It deliberately calls api.getGroceryList and never the page's
-// load-or-generate query function: that function turns a 404 into a POST that
-// regenerates the list, which would resurrect a list someone just deleted.
-// Here a 404 means "deleted."
+// A plain read, same as GroceryListPage's own query -- generating a missing
+// or stale list is that page's separate, explicit concern (its own effect),
+// never folded into a read. Here a 404 means "deleted," not "not generated
+// yet": treating it as the latter would resurrect a list someone just
+// deleted.
 export async function refreshGroceryList(queryClient: QueryClient, planId: string): Promise<RefreshResult> {
   const key = ['groceryList', planId] as const
   const query = queryClient.getQueryCache().find({ queryKey: key, exact: true })

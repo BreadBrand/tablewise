@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as api from '../lib/api'
 import { ApiError } from '../lib/api'
@@ -51,8 +51,20 @@ export function RecipeForm({ recipeId, onSaved }: Props) {
   })
   const { data: units = [] } = useQuery({ queryKey: ['units'], queryFn: api.listUnits })
 
+  // Hydrate the form from the loaded recipe exactly once per recipeId -- not
+  // on every change to existingRecipe's reference. React Query's structural
+  // sharing already keeps the same reference across a refetch that returns
+  // identical data, but a refetch that finds the recipe genuinely changed
+  // remotely (a household member edited it elsewhere while this form was
+  // open) would otherwise silently overwrite whatever the user is mid-typing.
+  // Keyed by recipeId, not just "once ever", so navigating this same
+  // component instance from editing one recipe straight to another (no
+  // remount) still hydrates the new recipe's data.
+  const hydratedRecipeId = useRef<string | undefined>(undefined)
   useEffect(() => {
     if (!existingRecipe) return
+    if (hydratedRecipeId.current === recipeId) return
+    hydratedRecipeId.current = recipeId
     setTitle(existingRecipe.title)
     setInstructions(existingRecipe.instructions.length ? existingRecipe.instructions : [''])
     setInstructionsNotNeeded(existingRecipe.instructionsNotNeeded)
@@ -61,7 +73,7 @@ export function RecipeForm({ recipeId, onSaved }: Props) {
     setIngredients(existingRecipe.ingredients.length ? existingRecipe.ingredients : [emptyIngredient()])
     setAttributionName(existingRecipe.attributionName ?? '')
     setAttributionUrl(existingRecipe.attributionUrl ?? '')
-  }, [existingRecipe])
+  }, [existingRecipe, recipeId])
 
   const saveMutation = useMutation({
     mutationFn: (input: api.RecipeInput) =>

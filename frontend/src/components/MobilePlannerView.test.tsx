@@ -2,6 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MobilePlannerView } from './MobilePlannerView'
+import { TestQueryProvider } from '../test/TestQueryProvider'
 import * as api from '../lib/api'
 import type { Recipe, WeeklyPlan } from '../lib/api'
 
@@ -40,13 +41,15 @@ describe('MobilePlannerView', () => {
 
   it('renders all 7 days with their formatted labels', () => {
     render(
-      <MobilePlannerView
-        plan={emptyPlan()}
-        weekStart="2026-09-06"
-        onAssign={vi.fn()}
-        onUpdateServings={vi.fn()}
-        onRemove={vi.fn()}
-      />,
+      <TestQueryProvider>
+        <MobilePlannerView
+          plan={emptyPlan()}
+          weekStart="2026-09-06"
+          onAssign={vi.fn()}
+          onUpdateServings={vi.fn()}
+          onRemove={vi.fn()}
+        />
+      </TestQueryProvider>,
     )
 
     expect(screen.getByText('Sunday, Sep 6')).toBeInTheDocument()
@@ -64,7 +67,9 @@ describe('MobilePlannerView', () => {
     const onRemove = vi.fn()
     const user = userEvent.setup()
     render(
-      <MobilePlannerView plan={plan} weekStart="2026-09-06" onAssign={vi.fn()} onUpdateServings={vi.fn()} onRemove={onRemove} />,
+      <TestQueryProvider>
+        <MobilePlannerView plan={plan} weekStart="2026-09-06" onAssign={vi.fn()} onUpdateServings={vi.fn()} onRemove={onRemove} />
+      </TestQueryProvider>,
     )
 
     expect(screen.getByText('Oatmeal')).toBeInTheDocument()
@@ -78,7 +83,9 @@ describe('MobilePlannerView', () => {
     const onAssign = vi.fn()
     const user = userEvent.setup()
     render(
-      <MobilePlannerView plan={emptyPlan()} weekStart="2026-09-06" onAssign={onAssign} onUpdateServings={vi.fn()} onRemove={vi.fn()} />,
+      <TestQueryProvider>
+        <MobilePlannerView plan={emptyPlan()} weekStart="2026-09-06" onAssign={onAssign} onUpdateServings={vi.fn()} onRemove={vi.fn()} />
+      </TestQueryProvider>,
     )
 
     const addButtons = screen.getAllByRole('button', { name: '+ Add' })
@@ -102,7 +109,11 @@ describe('MobilePlannerView', () => {
         { id: 's2', dayOfWeek: 0, mealType: 'snack', slotOrder: 1, recipe: { id: 'r2', title: 'Fruit' }, servingsMultiplier: 1 },
       ],
     }
-    render(<MobilePlannerView plan={plan} weekStart="2026-09-06" onAssign={vi.fn()} onUpdateServings={vi.fn()} onRemove={vi.fn()} />)
+    render(
+      <TestQueryProvider>
+        <MobilePlannerView plan={plan} weekStart="2026-09-06" onAssign={vi.fn()} onUpdateServings={vi.fn()} onRemove={vi.fn()} />
+      </TestQueryProvider>,
+    )
 
     expect(screen.getByText('Chips')).toBeInTheDocument()
     expect(screen.getByText('Fruit')).toBeInTheDocument()
@@ -119,7 +130,9 @@ describe('MobilePlannerView', () => {
     const onUpdateServings = vi.fn()
     const user = userEvent.setup()
     render(
-      <MobilePlannerView plan={plan} weekStart="2026-09-06" onAssign={vi.fn()} onUpdateServings={onUpdateServings} onRemove={vi.fn()} />,
+      <TestQueryProvider>
+        <MobilePlannerView plan={plan} weekStart="2026-09-06" onAssign={vi.fn()} onUpdateServings={onUpdateServings} onRemove={vi.fn()} />
+      </TestQueryProvider>,
     )
 
     const input = screen.getByLabelText('Servings multiplier for Oatmeal')
@@ -143,14 +156,16 @@ describe('MobilePlannerView', () => {
 
     function renderMovable(onMove = vi.fn()) {
       render(
-        <MobilePlannerView
-          plan={planWithTwoDinners()}
-          weekStart="2026-09-06"
-          onAssign={vi.fn()}
-          onUpdateServings={vi.fn()}
-          onRemove={vi.fn()}
-          onMove={onMove}
-        />,
+        <TestQueryProvider>
+          <MobilePlannerView
+            plan={planWithTwoDinners()}
+            weekStart="2026-09-06"
+            onAssign={vi.fn()}
+            onUpdateServings={vi.fn()}
+            onRemove={vi.fn()}
+            onMove={onMove}
+          />
+        </TestQueryProvider>,
       )
       return onMove
     }
@@ -165,13 +180,15 @@ describe('MobilePlannerView', () => {
 
     it('has no Move button when the page gives it no way to move', () => {
       render(
-        <MobilePlannerView
-          plan={planWithTwoDinners()}
-          weekStart="2026-09-06"
-          onAssign={vi.fn()}
-          onUpdateServings={vi.fn()}
-          onRemove={vi.fn()}
-        />,
+        <TestQueryProvider>
+          <MobilePlannerView
+            plan={planWithTwoDinners()}
+            weekStart="2026-09-06"
+            onAssign={vi.fn()}
+            onUpdateServings={vi.fn()}
+            onRemove={vi.fn()}
+          />
+        </TestQueryProvider>,
       )
 
       expect(screen.queryByRole('button', { name: /^Move / })).not.toBeInTheDocument()

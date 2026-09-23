@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -236,5 +236,36 @@ describe('RecipeFormPage', () => {
 
     expect(await screen.findByDisplayValue('Oatmeal')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /import from url/i })).not.toBeInTheDocument()
+  })
+
+  // A background refetch (e.g. the tab regaining focus, which React Query
+  // refetches on by default) must never stomp what the user is mid-typing --
+  // only the first successful load should populate the form. React Query's
+  // structural sharing already keeps the same object reference across a
+  // refetch that returns identical data, so this only shows up when the
+  // remote data has genuinely changed in the meantime (e.g. a household
+  // member edited the recipe elsewhere while this form was open) -- exactly
+  // the case a hand-maintained "sync from the query" effect gets wrong.
+  it('keeps unsaved edits when the recipe query refetches with changed remote data', async () => {
+    mockedGet
+      .mockResolvedValueOnce(existingRecipe())
+      .mockResolvedValueOnce({ ...existingRecipe(), title: 'Oatmeal (edited on another device)' })
+    const user = userEvent.setup()
+    renderEdit('r1')
+
+    expect(await screen.findByDisplayValue('Oatmeal')).toBeInTheDocument()
+    await user.clear(screen.getByLabelText('Title'))
+    await user.type(screen.getByLabelText('Title'), 'Oatmeal, my way')
+
+    // React Query's focusManager checks document.visibilityState, so flip
+    // it like a real backgrounded tab regaining focus.
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' })
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))
+      window.dispatchEvent(new Event('focus'))
+    })
+
+    await waitFor(() => expect(mockedGet).toHaveBeenCalledTimes(2))
+    expect(screen.getByDisplayValue('Oatmeal, my way')).toBeInTheDocument()
   })
 })
