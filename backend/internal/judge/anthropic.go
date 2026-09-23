@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"math/rand"
 	"net/http"
 	"time"
@@ -18,7 +19,14 @@ import (
 var ErrUnauthorized = errors.New("judge: anthropic api key rejected")
 
 const anthropicVersion = "2023-06-01"
-const maxTokens = 4096
+
+// maxTokens needs real headroom for a full 40-pair batch: Sonnet 5 spends
+// part of this budget on its own thinking before it answers, and a cut-off
+// reply fails to parse as JSON -- indistinguishable from a malformed one,
+// so the whole batch's verdicts are silently lost. 16000 leaves that
+// headroom; doOnce also logs when stop_reason confirms a truncation, so a
+// batch that still runs out is diagnosable instead of silently discarded.
+const maxTokens = 16000
 
 // AnthropicJudge is the real, network-backed Judge.
 type AnthropicJudge struct {
@@ -93,6 +101,10 @@ type messagesResponse struct {
 		Type string `json:"type"`
 		Text string `json:"text"`
 	} `json:"content"`
+	// StopReason is "max_tokens" when the reply was cut off before the model
+	// finished -- otherwise "end_turn" or similar. Checked so a truncated
+	// batch logs as exactly that, not as an ordinary malformed reply.
+	StopReason string `json:"stop_reason"`
 }
 
 // JudgePairs sends one Messages API call for the whole batch (the caller
@@ -180,6 +192,9 @@ func (j *AnthropicJudge) doOnce(ctx context.Context, reqBody []byte) (string, er
 	var parsed messagesResponse
 	if err := json.NewDecoder(resp.Body).Decode(&parsed); err != nil {
 		return "", fmt.Errorf("judge: decoding response: %w", err)
+	}
+	if parsed.StopReason == "max_tokens" {
+		log.Printf("judge: reply truncated (stop_reason=max_tokens); this batch's verdicts are likely lost")
 	}
 	var text string
 	for _, c := range parsed.Content {

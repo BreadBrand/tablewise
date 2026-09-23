@@ -1,11 +1,14 @@
 package judge
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -113,6 +116,54 @@ func TestAnthropicJudge_JudgePairs_NonRetryableStatusMakesOneCall(t *testing.T) 
 	}
 	if attempts != 1 {
 		t.Errorf("attempts = %d, want 1 (no retry on a non-retryable status)", attempts)
+	}
+}
+
+func TestAnthropicJudge_JudgePairs_RequestsEnoughHeadroomForAFullBatch(t *testing.T) {
+	var gotMaxTokens int
+	j := newTestJudge(t, func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			MaxTokens int `json:"max_tokens"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		gotMaxTokens = body.MaxTokens
+		reply := map[string]any{
+			"content": []map[string]any{{"type": "text", "text": `[{"id": 1, "verdict": "same", "reason": "x"}]`}},
+		}
+		json.NewEncoder(w).Encode(reply)
+	})
+	if _, err := j.JudgePairs(context.Background(), []Pair{{ID: 1, A: "a", B: "b"}}); err != nil {
+		t.Fatalf("JudgePairs: %v", err)
+	}
+	// 4096 is tight once Sonnet 5's adaptive thinking is accounted for on a
+	// full 40-pair batch -- want real headroom, not just "more than before".
+	if gotMaxTokens < 16000 {
+		t.Errorf("max_tokens = %d, want at least 16000", gotMaxTokens)
+	}
+}
+
+func TestAnthropicJudge_JudgePairs_LogsWhenTheReplyIsTruncated(t *testing.T) {
+	var buf bytes.Buffer
+	prevOutput := log.Writer()
+	log.SetOutput(&buf)
+	t.Cleanup(func() { log.SetOutput(prevOutput) })
+
+	j := newTestJudge(t, func(w http.ResponseWriter, r *http.Request) {
+		reply := map[string]any{
+			"stop_reason": "max_tokens",
+			"content":     []map[string]any{{"type": "text", "text": `[{"id": 1, "verdict"`}},
+		}
+		json.NewEncoder(w).Encode(reply)
+	})
+	verdicts, err := j.JudgePairs(context.Background(), []Pair{{ID: 1, A: "a", B: "b"}})
+	if err != nil {
+		t.Fatalf("JudgePairs: %v", err)
+	}
+	if len(verdicts) != 0 {
+		t.Errorf("verdicts = %+v, want none from a truncated reply", verdicts)
+	}
+	if !strings.Contains(buf.String(), "truncated") && !strings.Contains(buf.String(), "max_tokens") {
+		t.Errorf("log output = %q, want a mention of the truncation", buf.String())
 	}
 }
 
