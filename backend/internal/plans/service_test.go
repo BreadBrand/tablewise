@@ -398,6 +398,42 @@ func TestMoveSlot_UpdatesDayMealTypeAndOrder(t *testing.T) {
 	}
 }
 
+func TestMoveSlot_PreservesIsLeftover(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	plan, _ := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	recipeID := createTestRecipe(t, pool, &userID, "manual", "Chili")
+	slot, err := svc.AddSlot(context.Background(), userID, plan.ID, AddSlotInput{
+		DayOfWeek: 1, MealType: "dinner", SlotOrder: 0, RecipeID: recipeID, ServingsMultiplier: 1, IsLeftover: true,
+	})
+	if err != nil {
+		t.Fatalf("AddSlot returned error: %v", err)
+	}
+
+	moved, err := svc.MoveSlot(context.Background(), userID, plan.ID, slot.ID, 5, "dinner", 0)
+	if err != nil {
+		t.Fatalf("MoveSlot returned error: %v", err)
+	}
+	if !moved.IsLeftover {
+		t.Error("moved.IsLeftover = false, want true -- MoveSlot must not lose the leftover flag in its response")
+	}
+
+	reloaded, err := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek (reload) returned error: %v", err)
+	}
+	var foundLeftover bool
+	for _, s := range reloaded.Slots {
+		if s.ID == moved.ID {
+			foundLeftover = s.IsLeftover
+		}
+	}
+	if !foundLeftover {
+		t.Error("reloaded plan should still show the moved slot as IsLeftover=true")
+	}
+}
+
 func TestMoveSlot_InvalidDayOfWeekReturnsValidationError(t *testing.T) {
 	pool := testPool(t)
 	svc := NewService(pool)

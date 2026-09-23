@@ -292,9 +292,9 @@ func (s *Service) MoveSlot(ctx context.Context, userID, planID, slotID uuid.UUID
 	err = tx.QueryRow(ctx,
 		`UPDATE plan_slots SET day_of_week = $1, meal_type = $2, slot_order = $3
 		 WHERE id = $4 AND weekly_plan_id = $5
-		 RETURNING id, day_of_week, meal_type, slot_order, recipe_id, servings_multiplier`,
+		 RETURNING id, day_of_week, meal_type, slot_order, recipe_id, servings_multiplier, is_leftover`,
 		dayOfWeek, mealType, slotOrder, slotID, planID,
-	).Scan(&slot.ID, &slot.DayOfWeek, &slot.MealType, &slot.SlotOrder, &recipeID, &slot.ServingsMultiplier)
+	).Scan(&slot.ID, &slot.DayOfWeek, &slot.MealType, &slot.SlotOrder, &recipeID, &slot.ServingsMultiplier, &slot.IsLeftover)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return PlanSlot{}, ErrNotFound
