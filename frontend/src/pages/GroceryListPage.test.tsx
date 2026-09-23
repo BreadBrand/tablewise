@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GroceryListPage } from './GroceryListPage'
+import styles from './GroceryListPage.module.css'
 import { TestQueryProvider } from '../test/TestQueryProvider'
 import { dialogButton } from '../test/dialog'
 import * as api from '../lib/api'
@@ -500,6 +501,34 @@ describe('GroceryListPage', () => {
     await user.click(screen.getByText('Merge as “extra virgin olive oil”'))
 
     expect(mockedResolve).toHaveBeenCalledWith('l1', 'a1_b1', 'merge', 'b1')
+  })
+
+  it("shows the judge's hint under a prompt when the pair has one", async () => {
+    mockedGet.mockResolvedValue(list())
+    const pair: AmbiguousPair = {
+      id: 'a1_b1',
+      ingredientA: { id: 'a1', name: 'olive oil' },
+      ingredientB: { id: 'b1', name: 'extra virgin olive oil' },
+      hint: 'table vs kosher salt; often swapped',
+    }
+    mockedListAmbiguities.mockResolvedValueOnce([pair]).mockResolvedValue([])
+    renderAt('p1')
+
+    expect(await screen.findByText('table vs kosher salt; often swapped')).toBeInTheDocument()
+  })
+
+  it('shows nothing extra when a pair has no hint', async () => {
+    mockedGet.mockResolvedValue(list())
+    const pair: AmbiguousPair = {
+      id: 'a1_b1',
+      ingredientA: { id: 'a1', name: 'olive oil' },
+      ingredientB: { id: 'b1', name: 'extra virgin olive oil' },
+    }
+    mockedListAmbiguities.mockResolvedValueOnce([pair]).mockResolvedValue([])
+    const { container } = renderAt('p1')
+
+    await screen.findByText('Are these the same ingredient?')
+    expect(container.querySelector(`.${styles.ambiguityHint}`)).not.toBeInTheDocument()
   })
 
   it('shows unit conflicts and resolves one with a density entry', async () => {

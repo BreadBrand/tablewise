@@ -294,6 +294,18 @@ export interface AmbiguousPair {
   id: string
   ingredientA: { id: string; name: string }
   ingredientB: { id: string; name: string }
+  /** The judge's own reason when this pair has a stored "unsure" verdict. */
+  hint?: string
+}
+
+export interface JudgeStatus {
+  enabled: boolean
+  healthy: boolean
+  message: string
+}
+
+export function getJudgeStatus() {
+  return request<JudgeStatus>('/judge/status')
 }
 
 export function generateGroceryList(planId: string) {

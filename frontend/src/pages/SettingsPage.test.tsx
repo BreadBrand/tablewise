@@ -21,6 +21,7 @@ vi.mock('../lib/api', async () => {
     declineHouseholdInvite: vi.fn(),
     cancelHouseholdInvite: vi.fn(),
     leaveHousehold: vi.fn(),
+    getJudgeStatus: vi.fn(),
   }
 })
 
@@ -31,6 +32,7 @@ const mockedAccept = vi.mocked(api.acceptHouseholdInvite)
 const mockedDecline = vi.mocked(api.declineHouseholdInvite)
 const mockedCancel = vi.mocked(api.cancelHouseholdInvite)
 const mockedLeave = vi.mocked(api.leaveHousehold)
+const mockedJudgeStatus = vi.mocked(api.getJudgeStatus)
 
 function renderPage() {
   return render(
@@ -57,11 +59,26 @@ describe('SettingsPage', () => {
     mockedDecline.mockReset()
     mockedCancel.mockReset()
     mockedLeave.mockReset()
+    mockedJudgeStatus.mockReset().mockResolvedValue({ enabled: true, healthy: true, message: '' })
   })
 
   it('shows current household members', async () => {
     renderPage()
     expect(await screen.findByText('me@example.com')).toBeInTheDocument()
+  })
+
+  it('shows the automatic-merging status line', async () => {
+    mockedJudgeStatus.mockResolvedValue({ enabled: true, healthy: true, message: '' })
+    renderPage()
+
+    expect(await screen.findByText(/Automatic merging: on/i)).toBeInTheDocument()
+  })
+
+  it('shows the key-rejected message when unhealthy', async () => {
+    mockedJudgeStatus.mockResolvedValue({ enabled: true, healthy: false, message: 'off (key rejected)' })
+    renderPage()
+
+    expect(await screen.findByText(/Automatic merging: off \(key rejected\)/i)).toBeInTheDocument()
   })
 
   it('sends an invite by email', async () => {

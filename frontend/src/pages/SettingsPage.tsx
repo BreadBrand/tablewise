@@ -18,6 +18,7 @@ export function SettingsPage() {
     queryKey: ['household', 'invites'],
     queryFn: api.getHouseholdInvites,
   })
+  const { data: judgeStatus } = useQuery({ queryKey: ['judge', 'status'], queryFn: api.getJudgeStatus })
 
   function invalidateHousehold() {
     queryClient.invalidateQueries({ queryKey: ['household'] })
@@ -95,6 +96,11 @@ export function SettingsPage() {
       <section className={styles.card}>
         <h2>Account</h2>
         <p>{user?.email ?? 'Signed in'}</p>
+        {judgeStatus && (
+          <p className={styles.judgeStatus}>
+            Automatic merging: {judgeStatus.enabled ? (judgeStatus.healthy ? 'on' : judgeStatus.message) : 'off'}
+          </p>
+        )}
       </section>
 
       <section className={styles.card}>
