@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import * as api from '../lib/api'
 import styles from './RecipeSearchPicker.module.css'
 
@@ -9,25 +10,24 @@ interface Props {
 }
 
 // Search + meal-type filter + a tap-to-pick list. This is RecipePicker's
-// search/filter shape, but a simpler interaction: tapping a recipe picks
-// it immediately (used inside a BottomSheet already scoped to one slot),
-// rather than RecipePicker's select-then-place-elsewhere model.
+// search/filter shape (debounce the search term into its own state, then
+// key a useQuery on it) applied to a simpler interaction: tapping a recipe
+// picks it immediately (used inside a BottomSheet already scoped to one
+// slot), rather than RecipePicker's select-then-place-elsewhere model.
 export function RecipeSearchPicker({ onPick }: Props) {
-  const [recipes, setRecipes] = useState<api.Recipe[]>([])
   const [search, setSearch] = useState('')
   const [mealType, setMealType] = useState('')
-  const [isLoading, setIsLoading] = useState(true)
+  const [debouncedSearch, setDebouncedSearch] = useState('')
 
   useEffect(() => {
-    const timeout = setTimeout(() => {
-      setIsLoading(true)
-      api
-        .listRecipes({ search, mealType })
-        .then(setRecipes)
-        .finally(() => setIsLoading(false))
-    }, 250)
+    const timeout = setTimeout(() => setDebouncedSearch(search), 250)
     return () => clearTimeout(timeout)
-  }, [search, mealType])
+  }, [search])
+
+  const { data: recipes = [], isLoading } = useQuery({
+    queryKey: ['recipes', { search: debouncedSearch, mealType }],
+    queryFn: () => api.listRecipes({ search: debouncedSearch, mealType }),
+  })
 
   return (
     <div>
