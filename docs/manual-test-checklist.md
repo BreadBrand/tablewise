@@ -106,6 +106,15 @@ desktop/mobile UIs that swap at 768px.
 - [ ] A list with automatic merges can still be approved
 - [ ] With two phones on the same list, Undo on one → the other updates by itself
 
+## Automatic merging (judge)
+- [ ] Add two recipes whose ingredient lines are a name variant the rules don't catch (e.g. "green onions" and "scallions"), plan both, open the grocery list soon after saving (give the background judge a few seconds) → one line, with "Combined automatically" naming the folded one and source shown as coming from the judge (no separate UI distinction from a rules merge is expected — same section)
+- [ ] Two names the judge should call different (e.g. "ground beef" and "ground pork") → never combined, and never prompted about once judged
+- [ ] Two names the judge is unsure about (e.g. "salt" and "kosher salt") → still prompted, but with a short italic hint under the question explaining why
+- [ ] With the grocery list already open on a phone, save a new recipe elsewhere that creates an ingredient similar to one already on the list → within a few seconds the open list updates itself (no manual refresh) if the judge settled it
+- [ ] Settings page shows "Automatic merging: on"
+- [ ] Temporarily set an invalid ANTHROPIC_API_KEY and restart the server → Settings shows "Automatic merging: off (key rejected)", and new saves fall back to asking a person (no crash, no hang)
+- [ ] Set JUDGE_ENABLED=false and restart → Settings shows "Automatic merging: off", rules-based merging still works
+
 ## Cross-cutting
 - [ ] Refresh mid-flow (mid-bottom-sheet, mid-form) → no crash, reasonable recovery
 - [ ] Browser back/forward through planner → grocery list → recipe detail → no stale state/duplicate requests
