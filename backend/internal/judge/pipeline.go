@@ -22,9 +22,11 @@ type ListReapplier interface {
 // Pipeline is the in-process, one-worker queue described in the spec's
 // "Producing verdicts (background)": a small buffered channel, no
 // persistence -- if the process restarts mid-job, the pair simply falls
-// back to asking a person, and building a list re-queues any unjudged pair
-// it meets (grocery.ReapplyVerdictsForIngredients is not that re-queue path;
-// the fallback-to-a-person path is the existing ambiguity prompt itself).
+// back to asking a person. There is no automatic re-queue when a list is
+// built; an operator re-runs the `-backfill-identity` command to judge any
+// pairs a dropped job, a restart, a 401 pause or a daily cap left unjudged
+// (grocery.ReapplyVerdictsForIngredients only pushes an already-stored
+// verdict onto a list; it never causes one to be produced).
 type Pipeline struct {
 	db        identity.DB
 	judge     Judge
@@ -113,6 +115,7 @@ func (p *Pipeline) judgeOne(ctx context.Context, ingredientID uuid.UUID) error {
 		return nil
 	}
 	if !p.tracker.TryReserveCall(time.Now()) {
+		log.Printf("judge: daily call cap reached, skipping %q", name)
 		return nil // paused or capped for the day; the pair stays unjudged, a person is asked
 	}
 

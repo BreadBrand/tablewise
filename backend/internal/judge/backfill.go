@@ -2,6 +2,7 @@ package judge
 
 import (
 	"context"
+	"log"
 	"time"
 
 	"github.com/google/uuid"
@@ -63,6 +64,7 @@ func BackfillJudge(ctx context.Context, db identity.DB, j Judge, tracker *Status
 		batch := pairs[start:end]
 
 		if !tracker.TryReserveCall(time.Now()) {
+			log.Printf("judge: daily call cap reached, stopping backfill early (%d/%d pairs considered)", start, len(pairs))
 			return result, nil // cap reached; re-run later for the rest
 		}
 
