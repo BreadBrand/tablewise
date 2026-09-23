@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -247,6 +247,49 @@ describe('PlannerPage', () => {
         slotOrder: 0,
         recipeId: 'r1',
         servingsMultiplier: 1,
+      }),
+    )
+  })
+
+  it("offers this week's distinct planned recipes as leftovers options, deduplicated, and assigns one via the desktop grid", async () => {
+    mockedGetWeekPlan.mockResolvedValue({
+      id: 'p1',
+      weekStartDate: '2026-09-06',
+      slots: [
+        { id: 's1', dayOfWeek: 0, mealType: 'dinner', slotOrder: 0, recipe: { id: 'r1', title: 'Chili' }, servingsMultiplier: 1 },
+        { id: 's2', dayOfWeek: 3, mealType: 'dinner', slotOrder: 0, recipe: { id: 'r1', title: 'Chili' }, servingsMultiplier: 2 },
+      ],
+    })
+    mockedAddSlot.mockResolvedValue({
+      id: 's3',
+      dayOfWeek: 1,
+      mealType: 'lunch',
+      slotOrder: 0,
+      recipe: { id: 'r1', title: 'Chili' },
+      servingsMultiplier: 1,
+      isLeftover: true,
+    })
+
+    const user = userEvent.setup()
+    renderPage()
+    await waitFor(() => expect(mockedGetWeekPlan).toHaveResolvedTimes(1))
+
+    // Rows: header(0), breakfast(1), lunch(2). Columns: Sunday(0), Monday(1).
+    const lunchRow = screen.getAllByRole('row')[2]
+    const mondayCell = lunchRow.querySelectorAll('td')[1]
+    const leftoverButton = within(mondayCell as HTMLElement).getByRole('button', { name: /leftovers/i })
+    expect(leftoverButton).toBeEnabled()
+    await user.click(leftoverButton)
+    await user.click(screen.getByRole('button', { name: 'Chili' }))
+
+    await waitFor(() =>
+      expect(mockedAddSlot).toHaveBeenCalledWith('p1', {
+        dayOfWeek: 1,
+        mealType: 'lunch',
+        slotOrder: 0,
+        recipeId: 'r1',
+        servingsMultiplier: 1,
+        isLeftover: true,
       }),
     )
   })

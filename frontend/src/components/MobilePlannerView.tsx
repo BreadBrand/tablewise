@@ -5,6 +5,8 @@ import { ServingsInput } from './ServingsInput'
 import { BottomSheet } from './BottomSheet'
 import { RecipeSearchPicker } from './RecipeSearchPicker'
 import { SlotMoveGrid } from './SlotMoveGrid'
+import { LeftoversPicker } from './LeftoversPicker'
+import type { SelectedRecipe } from './RecipePicker'
 import styles from './MobilePlannerView.module.css'
 
 const MEAL_TYPES = ['breakfast', 'lunch', 'dinner', 'snack']
@@ -20,6 +22,7 @@ function slotsFor(plan: WeeklyPlan | null, dayOfWeek: number, mealType: string):
 interface OpenSlot {
   dayOfWeek: number
   mealType: string
+  kind: 'assign' | 'leftover'
 }
 
 interface Props {
@@ -31,6 +34,11 @@ interface Props {
   // Optional, like PlanSlotCell's: without it there is nothing to do with a
   // Move button, so none is shown.
   onMove?: (slotId: string, dayOfWeek: number, mealType: string) => void
+  // Recipes already planned (non-leftover) elsewhere this week, offered as
+  // leftovers sources. Optional/defaulted so every existing caller and
+  // test, none of which wire leftovers, keeps working unmodified.
+  leftoverOptions?: SelectedRecipe[]
+  onAssignLeftover?: (dayOfWeek: number, mealType: string, recipeId: string) => void
 }
 
 // Mobile/narrow-viewport planner: the desktop 7x4 table doesn't fit a phone
@@ -41,7 +49,19 @@ interface Props {
 // "select a recipe first" step -- each sheet already knows which slot it's
 // for. Moving a placed recipe works the same way: tap its Move button, and a
 // sheet shows the whole week as a day-by-meal grid to tap a destination in.
-export function MobilePlannerView({ plan, weekStart, onAssign, onUpdateServings, onRemove, onMove }: Props) {
+// "+ Leftovers" follows the same add-a-recipe shape, but its sheet lists
+// only recipes already planned elsewhere this week instead of the full
+// library.
+export function MobilePlannerView({
+  plan,
+  weekStart,
+  onAssign,
+  onUpdateServings,
+  onRemove,
+  onMove,
+  leftoverOptions = [],
+  onAssignLeftover = () => {},
+}: Props) {
   const [openSlot, setOpenSlot] = useState<OpenSlot | null>(null)
   const [movingSlot, setMovingSlot] = useState<PlanSlot | null>(null)
 
@@ -53,7 +73,11 @@ export function MobilePlannerView({ plan, weekStart, onAssign, onUpdateServings,
 
   function handlePick(recipeId: string) {
     if (!openSlot) return
-    onAssign(openSlot.dayOfWeek, openSlot.mealType, recipeId)
+    if (openSlot.kind === 'leftover') {
+      onAssignLeftover(openSlot.dayOfWeek, openSlot.mealType, recipeId)
+    } else {
+      onAssign(openSlot.dayOfWeek, openSlot.mealType, recipeId)
+    }
     setOpenSlot(null)
   }
 
@@ -71,11 +95,16 @@ export function MobilePlannerView({ plan, weekStart, onAssign, onUpdateServings,
                   <div className={styles.slotList}>
                     {slots.map((slot) => (
                       <div key={slot.id} className={styles.slot}>
-                        <span className={styles.slotTitle}>{slot.recipe.title}</span>
-                        <label className={styles.servingsLabel}>
-                          &times;
-                          <ServingsInput slot={slot} onUpdateServings={onUpdateServings} className={styles.servingsInput} />
-                        </label>
+                        <span className={styles.slotTitle}>
+                          {slot.recipe.title}
+                          {slot.isLeftover && <span className={styles.leftoverBadge}>Leftovers</span>}
+                        </span>
+                        {!slot.isLeftover && (
+                          <label className={styles.servingsLabel}>
+                            &times;
+                            <ServingsInput slot={slot} onUpdateServings={onUpdateServings} className={styles.servingsInput} />
+                          </label>
+                        )}
                         {onMove && (
                           <button
                             type="button"
@@ -98,9 +127,23 @@ export function MobilePlannerView({ plan, weekStart, onAssign, onUpdateServings,
                     ))}
                   </div>
                 )}
-                <button type="button" className={styles.addButton} onClick={() => setOpenSlot({ dayOfWeek, mealType })}>
-                  + Add
-                </button>
+                <div className={styles.actions}>
+                  <button
+                    type="button"
+                    className={styles.addButton}
+                    onClick={() => setOpenSlot({ dayOfWeek, mealType, kind: 'assign' })}
+                  >
+                    + Add
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.leftoverButton}
+                    disabled={leftoverOptions.length === 0}
+                    onClick={() => setOpenSlot({ dayOfWeek, mealType, kind: 'leftover' })}
+                  >
+                    + Leftovers
+                  </button>
+                </div>
               </div>
             )
           })}
@@ -110,9 +153,19 @@ export function MobilePlannerView({ plan, weekStart, onAssign, onUpdateServings,
       <BottomSheet
         isOpen={openSlot !== null}
         onClose={() => setOpenSlot(null)}
-        title={openSlot ? `Add to ${formatDayLabel(weekStart, openSlot.dayOfWeek)} – ${openSlot.mealType}` : ''}
+        title={
+          openSlot
+            ? openSlot.kind === 'leftover'
+              ? `Leftovers for ${formatDayLabel(weekStart, openSlot.dayOfWeek)} – ${openSlot.mealType}`
+              : `Add to ${formatDayLabel(weekStart, openSlot.dayOfWeek)} – ${openSlot.mealType}`
+            : ''
+        }
       >
-        <RecipeSearchPicker onPick={handlePick} />
+        {openSlot?.kind === 'leftover' ? (
+          <LeftoversPicker options={leftoverOptions} onPick={handlePick} />
+        ) : (
+          <RecipeSearchPicker onPick={handlePick} />
+        )}
       </BottomSheet>
 
       <BottomSheet

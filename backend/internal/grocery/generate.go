@@ -84,7 +84,7 @@ func fetchRawLines(ctx context.Context, q queryer, planID uuid.UUID) ([]rawLine,
 		 JOIN units u ON u.id = ri.unit_id
 		 LEFT JOIN ingredient_densities idens ON idens.ingredient_id = ri.ingredient_id
 		 LEFT JOIN units pu ON pu.id = idens.preferred_unit_id
-		 WHERE ps.weekly_plan_id = $1`,
+		 WHERE ps.weekly_plan_id = $1 AND ps.is_leftover = false`,
 		planID,
 	)
 	if err != nil {

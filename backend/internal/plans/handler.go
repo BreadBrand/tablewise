@@ -33,6 +33,7 @@ type slotResponse struct {
 	SlotOrder          int                `json:"slotOrder"`
 	Recipe             slotRecipeResponse `json:"recipe"`
 	ServingsMultiplier float64            `json:"servingsMultiplier"`
+	IsLeftover         bool               `json:"isLeftover"`
 }
 
 func toSlotResponse(s PlanSlot) slotResponse {
@@ -43,6 +44,7 @@ func toSlotResponse(s PlanSlot) slotResponse {
 		SlotOrder:          s.SlotOrder,
 		Recipe:             slotRecipeResponse{ID: s.Recipe.ID.String(), Title: s.Recipe.Title},
 		ServingsMultiplier: s.ServingsMultiplier,
+		IsLeftover:         s.IsLeftover,
 	}
 }
 
@@ -120,6 +122,7 @@ type addSlotRequest struct {
 	SlotOrder          int     `json:"slotOrder"`
 	RecipeID           string  `json:"recipeId"`
 	ServingsMultiplier float64 `json:"servingsMultiplier"`
+	IsLeftover         bool    `json:"isLeftover"`
 }
 
 func (h *Handler) AddSlot(w http.ResponseWriter, r *http.Request) {
@@ -156,6 +159,7 @@ func (h *Handler) AddSlot(w http.ResponseWriter, r *http.Request) {
 		SlotOrder:          req.SlotOrder,
 		RecipeID:           recipeID,
 		ServingsMultiplier: multiplier,
+		IsLeftover:         req.IsLeftover,
 	})
 	if err != nil {
 		writePlanError(w, err)

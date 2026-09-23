@@ -92,8 +92,13 @@
   box-shadow: none;
 }
 
+.actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
 .addButton {
-  width: 100%;
+  flex: 1;
   background: transparent;
   color: var(--color-olive-text);
   box-shadow: inset 0 0 0 1.5px var(--border);
@@ -104,4 +109,32 @@
 .addButton:hover {
   background: var(--color-oat-light);
   box-shadow: inset 0 0 0 1.5px var(--color-olive-text);
+}
+
+.leftoverButton {
+  flex: 1;
+  background: transparent;
+  color: var(--color-moss-text);
+  box-shadow: inset 0 0 0 1.5px var(--border);
+  font-size: 0.85rem;
+  padding: 0.5rem;
+}
+
+.leftoverButton:hover:not(:disabled) {
+  background: var(--color-oat-light);
+  box-shadow: inset 0 0 0 1.5px var(--color-moss-text);
+}
+
+.leftoverButton:disabled {
+  color: var(--text-muted);
+}
+
+.leftoverBadge {
+  display: inline-block;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--color-moss-text);
+  margin-left: var(--space-2);
 }

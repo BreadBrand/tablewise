@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { PlanSlot } from '../lib/api'
 import { RECIPE_DRAG_MIME, type SelectedRecipe } from './RecipePicker'
 import { ServingsInput } from './ServingsInput'
+import { LeftoversPicker } from './LeftoversPicker'
 import styles from './PlanSlotCell.module.css'
 
 // Drag payload for relocating an already-placed slot -- distinct from
@@ -14,9 +15,12 @@ interface Props {
   slots: PlanSlot[]
   // Drag-and-drop (below) has no keyboard equivalent, so the Add button is
   // the keyboard-accessible path: pick a recipe in RecipePicker, then
-  // activate this cell's Add button to assign it here. Optional so existing
-  // callers without keyboard-selection wiring, and every prior test, still
-  // work unmodified.
+  // activate this cell's Add button to assign it here. The button only
+  // renders once a recipe is selected -- a disabled-but-visible button here
+  // was never actually Tab-reachable anyway (disabled elements are skipped
+  // in the tab order), so hiding it until it's usable costs nothing for
+  // keyboard users while it stops every empty cell in the grid from showing
+  // a "not-allowed" cursor to a mouse user who hasn't selected anything yet.
   selectedRecipe?: SelectedRecipe | null
   dayLabel?: string
   mealTypeLabel?: string
@@ -27,6 +31,11 @@ interface Props {
   // unmodified -- a cell simply won't accept a slot-drag until this is
   // passed.
   onMove?: (slotId: string) => void
+  // Recipes already planned (non-leftover) elsewhere this week, offered as
+  // leftovers sources. Optional/defaulted so every existing caller and
+  // test, none of which wire leftovers, keeps working unmodified.
+  leftoverOptions?: SelectedRecipe[]
+  onAssignLeftover?: (recipeId: string) => void
 }
 
 // A single day/meal-type cell in the planner grid. It's a drop target for
@@ -43,8 +52,11 @@ export function PlanSlotCell({
   onUpdateServings,
   onRemove,
   onMove,
+  leftoverOptions = [],
+  onAssignLeftover = () => {},
 }: Props) {
   const [isDragOver, setIsDragOver] = useState(false)
+  const [showLeftoverPicker, setShowLeftoverPicker] = useState(false)
   const target = [dayLabel, mealTypeLabel].filter(Boolean).join(' ')
 
   return (
@@ -79,12 +91,17 @@ export function PlanSlotCell({
             e.dataTransfer.effectAllowed = 'move'
           }}
         >
-          <div className={styles.slotTitle}>{slot.recipe.title}</div>
+          <div className={styles.slotTitle}>
+            {slot.recipe.title}
+            {slot.isLeftover && <span className={styles.leftoverBadge}>Leftovers</span>}
+          </div>
           <div className={styles.slotControls}>
-            <label className={styles.servingsLabel}>
-              &times;
-              <ServingsInput slot={slot} onUpdateServings={onUpdateServings} className={styles.servingsInput} />
-            </label>
+            {!slot.isLeftover && (
+              <label className={styles.servingsLabel}>
+                &times;
+                <ServingsInput slot={slot} onUpdateServings={onUpdateServings} className={styles.servingsInput} />
+              </label>
+            )}
             <button
               type="button"
               className={styles.removeButton}
@@ -96,15 +113,36 @@ export function PlanSlotCell({
           </div>
         </div>
       ))}
-      <button
-        type="button"
-        className={styles.addButton}
-        disabled={!selectedRecipe}
-        onClick={() => selectedRecipe && onAssign(selectedRecipe.id)}
-        aria-label={selectedRecipe ? `Add ${selectedRecipe.title} to ${target}` : `Select a recipe to add to ${target}`}
-      >
-        + Add
-      </button>
+      <div className={styles.actions}>
+        {selectedRecipe && (
+          <button
+            type="button"
+            className={styles.addButton}
+            onClick={() => onAssign(selectedRecipe.id)}
+            aria-label={`Add ${selectedRecipe.title} to ${target}`}
+          >
+            + Add
+          </button>
+        )}
+        <button
+          type="button"
+          className={styles.leftoverButton}
+          disabled={leftoverOptions.length === 0}
+          onClick={() => setShowLeftoverPicker((v) => !v)}
+          aria-label={`Leftovers for ${target}`}
+        >
+          + Leftovers
+        </button>
+      </div>
+      {showLeftoverPicker && (
+        <LeftoversPicker
+          options={leftoverOptions}
+          onPick={(recipeId) => {
+            onAssignLeftover(recipeId)
+            setShowLeftoverPicker(false)
+          }}
+        />
+      )}
     </div>
   )
 }

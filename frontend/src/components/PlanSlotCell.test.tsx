@@ -107,7 +107,7 @@ describe('PlanSlotCell', () => {
     expect(onRemove).toHaveBeenCalledWith('s1')
   })
 
-  it('has a disabled Add button when no recipe is selected', () => {
+  it('does not render an Add button when no recipe is selected', () => {
     render(
       <PlanSlotCell
         slots={[]}
@@ -120,7 +120,7 @@ describe('PlanSlotCell', () => {
       />,
     )
 
-    expect(screen.getByRole('button', { name: /select a recipe to add to sunday breakfast/i })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: /add/i })).not.toBeInTheDocument()
   })
 
   it('assigns the selected recipe when the Add button is activated (keyboard-accessible alternative to drag-and-drop)', async () => {
@@ -176,6 +176,49 @@ describe('PlanSlotCell', () => {
       <PlanSlotCell slots={[slot()]} onAssign={vi.fn()} onUpdateServings={vi.fn()} onRemove={vi.fn()} />,
     )
     expect(withoutMove.querySelector('[draggable="true"]')).toBeNull()
+  })
+
+  it('has a disabled Leftovers button when no options are available', () => {
+    render(<PlanSlotCell slots={[]} onAssign={vi.fn()} onUpdateServings={vi.fn()} onRemove={vi.fn()} />)
+
+    expect(screen.getByRole('button', { name: /leftovers/i })).toBeDisabled()
+  })
+
+  it('opens the leftovers picker and assigns the picked recipe', async () => {
+    const onAssignLeftover = vi.fn()
+    const user = userEvent.setup()
+    render(
+      <PlanSlotCell
+        slots={[]}
+        onAssign={vi.fn()}
+        onUpdateServings={vi.fn()}
+        onRemove={vi.fn()}
+        leftoverOptions={[{ id: 'r1', title: 'Chili' }]}
+        onAssignLeftover={onAssignLeftover}
+      />,
+    )
+
+    const leftoverButton = screen.getByRole('button', { name: /leftovers/i })
+    expect(leftoverButton).toBeEnabled()
+    await user.click(leftoverButton)
+    await user.click(screen.getByRole('button', { name: 'Chili' }))
+
+    expect(onAssignLeftover).toHaveBeenCalledWith('r1')
+    expect(screen.queryByRole('button', { name: 'Chili' })).not.toBeInTheDocument()
+  })
+
+  it('renders a Leftovers badge and omits the servings input for a leftover slot', () => {
+    render(
+      <PlanSlotCell
+        slots={[slot({ isLeftover: true })]}
+        onAssign={vi.fn()}
+        onUpdateServings={vi.fn()}
+        onRemove={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByText('Leftovers')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Servings multiplier for Oatmeal')).not.toBeInTheDocument()
   })
 
   it('supports rendering multiple slots (FR14: multiple snack assignments per day)', () => {

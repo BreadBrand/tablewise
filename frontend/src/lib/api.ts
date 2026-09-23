@@ -200,6 +200,7 @@ export interface PlanSlot {
   slotOrder: number
   recipe: { id: string; title: string }
   servingsMultiplier: number
+  isLeftover?: boolean
 }
 
 export interface WeeklyPlan {
@@ -227,6 +228,7 @@ export interface AddSlotInput {
   slotOrder: number
   recipeId: string
   servingsMultiplier: number
+  isLeftover?: boolean
 }
 
 export function addSlot(planId: string, input: AddSlotInput) {

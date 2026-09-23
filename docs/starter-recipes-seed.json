@@ -1021,6 +1021,25 @@
         { "ingredientName": "yogurt", "quantity": 1, "unit": "cup" },
         { "ingredientName": "fruit", "quantity": 0.5, "unit": "cup" }
       ]
+    },
+    {
+      "title": "Basic Sandwich",
+      "instructions": [
+        "Spread mayonnaise on one slice of bread.",
+        "Layer the deli turkey and cheese on top, then close the sandwich with the second slice of bread.",
+        "Cut in half and serve."
+      ],
+      "servings": 1,
+      "mealTypes": ["lunch"],
+      "sourceType": "starter",
+      "attributionName": null,
+      "attributionUrl": null,
+      "ingredients": [
+        { "ingredientName": "sandwich bread", "quantity": 2, "unit": "piece" },
+        { "ingredientName": "deli turkey", "quantity": 3, "unit": "piece" },
+        { "ingredientName": "cheddar cheese slice", "quantity": 1, "unit": "piece" },
+        { "ingredientName": "mayonnaise", "quantity": 1, "unit": "tablespoon" }
+      ]
     }
   ]
 }
