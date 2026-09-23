@@ -103,7 +103,10 @@ since it is cheap and deterministic; the queue arrives with the judge in phase 2
 
 **Execution.** In-process, on a small in-memory queue with one worker, a timeout and one retry. It
 never blocks the request. If a job fails or the server restarts, no verdict is stored and the pair
-falls back to a person; building a list re-queues any unjudged pair it meets, so the gap heals.
+falls back to a person, as today. There is no automatic re-queue when a list is built -- an operator
+re-runs `tablewise-api -backfill-identity` periodically to judge any pairs that were missed (a queue
+failure, a restart mid-batch, a `401` pause, or a tripped daily cap). This is a known, accepted gap:
+the fallback is always safe (a person is asked), just not self-healing without that manual step.
 
 **Backfill.** A one-time flag on the server binary (`tablewise-api -backfill-identity` for the rules; the judge is added to it in phase 2) applies the rules to the existing
 catalogue and judges the existing similar pairs (about 160 today, a handful of calls). It also
@@ -156,8 +159,9 @@ by the existing regenerate rules.
   - no key or disabled: rules still run, prompts as today;
   - `401`: log one plain error, pause calls for an hour, and show "Automatic merging: off (key
     rejected)" on the Settings page via `GET /api/v1/judge/status` (`{enabled, healthy, message}`);
-  - `429`, `5xx` or timeout: one retry with a delay, then give up on that batch (unjudged pairs are
-    re-queued when a list is built);
+  - `429`, `5xx` or timeout: one retry with a delay, then give up on that batch (the pair stays
+    unjudged and falls back to a person, healed later by a manual `-backfill-identity` run, not by
+    an automatic re-queue -- see "Producing verdicts (background)");
   - daily limit reached: log, stop until the next day.
 - **Privacy:** only ingredient names are sent, never recipes, people or accounts.
 - **Cost:** the experiment needed 2 calls for 73 pairs; a typical recipe save is at most about one
