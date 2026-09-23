@@ -26,6 +26,10 @@ type AnthropicJudge struct {
 	model      string
 	baseURL    string
 	httpClient *http.Client
+	// retryDelay is the pause before the one retry on a 429/5xx/transport
+	// failure. Defaulted to a real second in NewAnthropicJudge; tests
+	// override it to keep the suite fast.
+	retryDelay time.Duration
 }
 
 func NewAnthropicJudge(apiKey, model string) *AnthropicJudge {
@@ -34,7 +38,43 @@ func NewAnthropicJudge(apiKey, model string) *AnthropicJudge {
 		model:      model,
 		baseURL:    "https://api.anthropic.com",
 		httpClient: &http.Client{Timeout: 30 * time.Second},
+		retryDelay: time.Second,
 	}
+}
+
+// statusError is a non-2xx, non-401 HTTP response from the API. Whether
+// it's retryable depends on the status: 429 and 5xx are (see isRetryable),
+// anything else (400, 403, 404, ...) is a request-shape problem retrying
+// won't fix.
+type statusError struct {
+	status int
+	body   string
+}
+
+func (e *statusError) Error() string {
+	return fmt.Sprintf("judge: unexpected status %d: %s", e.status, e.body)
+}
+
+// transportError wraps a failure from httpClient.Do itself -- connection
+// refused, DNS failure, a client-side timeout (including context deadline
+// exceeded). These are always retried once.
+type transportError struct {
+	err error
+}
+
+func (e *transportError) Error() string { return fmt.Sprintf("judge: request failed: %v", e.err) }
+func (e *transportError) Unwrap() error { return e.err }
+
+// isRetryable reports whether err is one of the plan's three retryable
+// cases: HTTP 429, HTTP 5xx, or a transport-level error/timeout. Any other
+// non-200/401 status (400, 403, 404, ...) is not retried.
+func isRetryable(err error) bool {
+	var se *statusError
+	if errors.As(err, &se) {
+		return se.status == http.StatusTooManyRequests || (se.status >= 500 && se.status <= 599)
+	}
+	var te *transportError
+	return errors.As(err, &te)
 }
 
 type messagesRequest struct {
@@ -81,6 +121,11 @@ func (j *AnthropicJudge) JudgePairs(ctx context.Context, pairs []Pair) ([]Verdic
 
 	var lastErr error
 	for attempt := 0; attempt < 2; attempt++ {
+		if attempt > 0 {
+			if err := j.sleep(ctx); err != nil {
+				return nil, err
+			}
+		}
 		text, err := j.doOnce(ctx, reqBody)
 		if err == nil {
 			return parseReply(text, pairIDs), nil
@@ -89,8 +134,24 @@ func (j *AnthropicJudge) JudgePairs(ctx context.Context, pairs []Pair) ([]Verdic
 			return nil, err
 		}
 		lastErr = err
+		if !isRetryable(err) {
+			return nil, fmt.Errorf("judge: request failed: %w", lastErr)
+		}
 	}
 	return nil, fmt.Errorf("judge: request failed after retry: %w", lastErr)
+}
+
+// sleep pauses for retryDelay before the retry attempt, returning early
+// (with ctx.Err()) if the caller's context is cancelled first.
+func (j *AnthropicJudge) sleep(ctx context.Context) error {
+	timer := time.NewTimer(j.retryDelay)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 func (j *AnthropicJudge) doOnce(ctx context.Context, reqBody []byte) (string, error) {
@@ -104,7 +165,7 @@ func (j *AnthropicJudge) doOnce(ctx context.Context, reqBody []byte) (string, er
 
 	resp, err := j.httpClient.Do(req)
 	if err != nil {
-		return "", err
+		return "", &transportError{err: err}
 	}
 	defer resp.Body.Close()
 
@@ -113,7 +174,7 @@ func (j *AnthropicJudge) doOnce(ctx context.Context, reqBody []byte) (string, er
 	}
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
-		return "", fmt.Errorf("judge: unexpected status %d: %s", resp.StatusCode, body)
+		return "", &statusError{status: resp.StatusCode, body: string(body)}
 	}
 
 	var parsed messagesResponse

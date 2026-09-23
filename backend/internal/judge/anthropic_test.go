@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 )
 
 func newTestJudge(t *testing.T, handler http.HandlerFunc) *AnthropicJudge {
@@ -15,6 +16,11 @@ func newTestJudge(t *testing.T, handler http.HandlerFunc) *AnthropicJudge {
 	t.Cleanup(srv.Close)
 	j := NewAnthropicJudge("test-key", "test-model")
 	j.baseURL = srv.URL
+	// Keep the suite fast: exercise the retry-delay code path (see
+	// TestAnthropicJudge_JudgePairs_RetriesOnceOn5xxThenGivesUp and
+	// TestAnthropicJudge_JudgePairs_WaitsBeforeRetrying) without a real
+	// second of sleep.
+	j.retryDelay = 20 * time.Millisecond
 	return j
 }
 
@@ -70,6 +76,43 @@ func TestAnthropicJudge_JudgePairs_RetriesOnceOn5xxThenGivesUp(t *testing.T) {
 	}
 	if attempts != 2 {
 		t.Errorf("attempts = %d, want 2 (one retry)", attempts)
+	}
+}
+
+func TestAnthropicJudge_JudgePairs_WaitsBeforeRetrying(t *testing.T) {
+	var firstAttempt time.Time
+	attempts := 0
+	j := newTestJudge(t, func(w http.ResponseWriter, r *http.Request) {
+		attempts++
+		if attempts == 1 {
+			firstAttempt = time.Now()
+		}
+		w.WriteHeader(http.StatusInternalServerError)
+	})
+	_, err := j.JudgePairs(context.Background(), []Pair{{ID: 1, A: "a", B: "b"}})
+	if err == nil {
+		t.Fatal("JudgePairs: want an error after retries are exhausted")
+	}
+	if attempts != 2 {
+		t.Fatalf("attempts = %d, want 2 (one retry)", attempts)
+	}
+	if elapsed := time.Since(firstAttempt); elapsed < j.retryDelay {
+		t.Errorf("retry fired after %v, want at least retryDelay (%v) after the first attempt", elapsed, j.retryDelay)
+	}
+}
+
+func TestAnthropicJudge_JudgePairs_NonRetryableStatusMakesOneCall(t *testing.T) {
+	attempts := 0
+	j := newTestJudge(t, func(w http.ResponseWriter, r *http.Request) {
+		attempts++
+		w.WriteHeader(http.StatusBadRequest)
+	})
+	_, err := j.JudgePairs(context.Background(), []Pair{{ID: 1, A: "a", B: "b"}})
+	if err == nil {
+		t.Fatal("JudgePairs: want an error on a non-retryable status")
+	}
+	if attempts != 1 {
+		t.Errorf("attempts = %d, want 1 (no retry on a non-retryable status)", attempts)
 	}
 }
 
