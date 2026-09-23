@@ -20,13 +20,13 @@ func RequireAuth(jwtSecret []byte) func(http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			tokenString, ok := bearerToken(r)
 			if !ok {
-				writeError(w, http.StatusUnauthorized, "unauthenticated", "missing or malformed Authorization header")
+				WriteError(w, http.StatusUnauthorized, "unauthenticated", "missing or malformed Authorization header")
 				return
 			}
 
 			userID, err := ParseAccessToken(jwtSecret, tokenString)
 			if err != nil {
-				writeError(w, http.StatusUnauthorized, "unauthenticated", "access token is invalid or expired")
+				WriteError(w, http.StatusUnauthorized, "unauthenticated", "access token is invalid or expired")
 				return
 			}
 

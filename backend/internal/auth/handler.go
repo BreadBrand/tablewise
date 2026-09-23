@@ -54,7 +54,7 @@ type accessTokenResponse struct {
 func (h *Handler) Signup(w http.ResponseWriter, r *http.Request) {
 	var req credentialsRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_body", "request body must be valid JSON")
+		WriteError(w, http.StatusBadRequest, "invalid_body", "request body must be valid JSON")
 		return
 	}
 
@@ -62,19 +62,19 @@ func (h *Handler) Signup(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		switch {
 		case errors.Is(err, ErrInvalidEmail):
-			writeError(w, http.StatusBadRequest, "invalid_email", err.Error())
+			WriteError(w, http.StatusBadRequest, "invalid_email", err.Error())
 		case errors.Is(err, ErrPasswordTooShort):
-			writeError(w, http.StatusBadRequest, "password_too_short", err.Error())
+			WriteError(w, http.StatusBadRequest, "password_too_short", err.Error())
 		case errors.Is(err, ErrEmailTaken):
-			writeError(w, http.StatusConflict, "email_taken", err.Error())
+			WriteError(w, http.StatusConflict, "email_taken", err.Error())
 		default:
-			writeError(w, http.StatusInternalServerError, "internal_error", "something went wrong")
+			WriteError(w, http.StatusInternalServerError, "internal_error", "something went wrong")
 		}
 		return
 	}
 
 	h.setRefreshCookie(w, result.RefreshToken, result.RefreshTokenExpiresAt)
-	writeJSON(w, http.StatusCreated, authResponse{
+	WriteJSON(w, http.StatusCreated, authResponse{
 		AccessToken: result.AccessToken,
 		User: userResponse{
 			ID:    result.User.ID.String(),
@@ -86,22 +86,22 @@ func (h *Handler) Signup(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 	var req credentialsRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_body", "request body must be valid JSON")
+		WriteError(w, http.StatusBadRequest, "invalid_body", "request body must be valid JSON")
 		return
 	}
 
 	result, err := h.svc.Login(r.Context(), req.Email, req.Password, r.UserAgent())
 	if err != nil {
 		if errors.Is(err, ErrInvalidCredentials) {
-			writeError(w, http.StatusUnauthorized, "invalid_credentials", err.Error())
+			WriteError(w, http.StatusUnauthorized, "invalid_credentials", err.Error())
 			return
 		}
-		writeError(w, http.StatusInternalServerError, "internal_error", "something went wrong")
+		WriteError(w, http.StatusInternalServerError, "internal_error", "something went wrong")
 		return
 	}
 
 	h.setRefreshCookie(w, result.RefreshToken, result.RefreshTokenExpiresAt)
-	writeJSON(w, http.StatusOK, authResponse{
+	WriteJSON(w, http.StatusOK, authResponse{
 		AccessToken: result.AccessToken,
 		User: userResponse{
 			ID:    result.User.ID.String(),
@@ -113,27 +113,27 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) Refresh(w http.ResponseWriter, r *http.Request) {
 	cookie, err := r.Cookie(RefreshCookieName)
 	if err != nil {
-		writeError(w, http.StatusUnauthorized, "missing_refresh_token", "no refresh token cookie present")
+		WriteError(w, http.StatusUnauthorized, "missing_refresh_token", "no refresh token cookie present")
 		return
 	}
 
 	accessToken, err := h.svc.RefreshAccessToken(r.Context(), cookie.Value)
 	if err != nil {
 		if errors.Is(err, ErrRefreshTokenInvalid) {
-			writeError(w, http.StatusUnauthorized, "invalid_refresh_token", err.Error())
+			WriteError(w, http.StatusUnauthorized, "invalid_refresh_token", err.Error())
 			return
 		}
-		writeError(w, http.StatusInternalServerError, "internal_error", "something went wrong")
+		WriteError(w, http.StatusInternalServerError, "internal_error", "something went wrong")
 		return
 	}
 
-	writeJSON(w, http.StatusOK, accessTokenResponse{AccessToken: accessToken})
+	WriteJSON(w, http.StatusOK, accessTokenResponse{AccessToken: accessToken})
 }
 
 func (h *Handler) Logout(w http.ResponseWriter, r *http.Request) {
 	if cookie, err := r.Cookie(RefreshCookieName); err == nil {
 		if err := h.svc.Logout(r.Context(), cookie.Value); err != nil {
-			writeError(w, http.StatusInternalServerError, "internal_error", "something went wrong")
+			WriteError(w, http.StatusInternalServerError, "internal_error", "something went wrong")
 			return
 		}
 	}
@@ -145,16 +145,16 @@ func (h *Handler) Logout(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) LogoutAll(w http.ResponseWriter, r *http.Request) {
 	cookie, err := r.Cookie(RefreshCookieName)
 	if err != nil {
-		writeError(w, http.StatusUnauthorized, "missing_refresh_token", "no refresh token cookie present")
+		WriteError(w, http.StatusUnauthorized, "missing_refresh_token", "no refresh token cookie present")
 		return
 	}
 
 	if err := h.svc.LogoutAll(r.Context(), cookie.Value); err != nil {
 		if errors.Is(err, ErrRefreshTokenInvalid) {
-			writeError(w, http.StatusUnauthorized, "invalid_refresh_token", err.Error())
+			WriteError(w, http.StatusUnauthorized, "invalid_refresh_token", err.Error())
 			return
 		}
-		writeError(w, http.StatusInternalServerError, "internal_error", "something went wrong")
+		WriteError(w, http.StatusInternalServerError, "internal_error", "something went wrong")
 		return
 	}
 
@@ -184,24 +184,4 @@ func (h *Handler) clearRefreshCookie(w http.ResponseWriter) {
 		Secure:   h.secureCookies,
 		SameSite: http.SameSiteLaxMode,
 	})
-}
-
-type errorResponse struct {
-	Error struct {
-		Code    string `json:"code"`
-		Message string `json:"message"`
-	} `json:"error"`
-}
-
-func writeError(w http.ResponseWriter, status int, code, message string) {
-	resp := errorResponse{}
-	resp.Error.Code = code
-	resp.Error.Message = message
-	writeJSON(w, status, resp)
-}
-
-func writeJSON(w http.ResponseWriter, status int, v interface{}) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v)
 }

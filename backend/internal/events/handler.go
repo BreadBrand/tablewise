@@ -49,17 +49,16 @@ func NewHandler(hub *Hub, tickets *TicketStore, households HouseholdResolver, cf
 
 // Ticket (behind RequireAuth) issues a single-use stream ticket.
 func (h *Handler) Ticket(w http.ResponseWriter, r *http.Request) {
-	userID, ok := auth.UserIDFromContext(r.Context())
+	userID, ok := auth.RequireUserID(w, r)
 	if !ok {
-		writeError(w, http.StatusUnauthorized, "unauthenticated", "missing authenticated user")
 		return
 	}
 	ticket, err := h.tickets.Issue(userID)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "internal_error", "something went wrong")
+		auth.WriteError(w, http.StatusInternalServerError, "internal_error", "something went wrong")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"ticket": ticket})
+	auth.WriteJSON(w, http.StatusOK, map[string]string{"ticket": ticket})
 }
 
 // Stream serves the SSE stream. The ticket in the query string is the
@@ -67,12 +66,12 @@ func (h *Handler) Ticket(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) Stream(w http.ResponseWriter, r *http.Request) {
 	userID, ok := h.tickets.Redeem(r.URL.Query().Get("ticket"))
 	if !ok {
-		writeError(w, http.StatusUnauthorized, "unauthenticated", "ticket is invalid or expired")
+		auth.WriteError(w, http.StatusUnauthorized, "unauthenticated", "ticket is invalid or expired")
 		return
 	}
 	householdID, err := h.households.HouseholdIDForUser(r.Context(), userID)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "internal_error", "something went wrong")
+		auth.WriteError(w, http.StatusInternalServerError, "internal_error", "something went wrong")
 		return
 	}
 
@@ -135,21 +134,3 @@ func eventData(ev Event) string {
 	return string(b)
 }
 
-func writeJSON(w http.ResponseWriter, status int, body any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(body)
-}
-
-func writeError(w http.ResponseWriter, status int, code, message string) {
-	type errorBody struct {
-		Error struct {
-			Code    string `json:"code"`
-			Message string `json:"message"`
-		} `json:"error"`
-	}
-	var body errorBody
-	body.Error.Code = code
-	body.Error.Message = message
-	writeJSON(w, status, body)
-}

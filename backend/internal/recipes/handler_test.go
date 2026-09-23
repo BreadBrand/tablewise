@@ -16,6 +16,15 @@ import (
 
 var testJWTSecret = []byte("test-secret")
 
+// errorResponse decodes the {"error": {"code", "message"}} shape auth.WriteError
+// writes -- a local copy for test assertions, not a reuse of any production type.
+type errorResponse struct {
+	Error struct {
+		Code    string `json:"code"`
+		Message string `json:"message"`
+	} `json:"error"`
+}
+
 func newTestHandler(t *testing.T) (*Handler, *Service, uuid.UUID) {
 	pool := testPool(t)
 	svc := NewService(pool)

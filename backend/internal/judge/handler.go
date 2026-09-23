@@ -1,8 +1,9 @@
 package judge
 
 import (
-	"encoding/json"
 	"net/http"
+
+	"tablewise/backend/internal/auth"
 )
 
 type Handler struct {
@@ -16,6 +17,5 @@ func NewHandler(tracker *StatusTracker) *Handler {
 // Status reports whether automatic merging is currently able to make judge
 // calls, for the Settings page's status line.
 func (h *Handler) Status(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("content-type", "application/json")
-	json.NewEncoder(w).Encode(h.tracker.Status())
+	auth.WriteJSON(w, http.StatusOK, h.tracker.Status())
 }
