@@ -50,6 +50,18 @@ func (f verdictFixture) verdict(t *testing.T, a, b uuid.UUID, verdict, source st
 	}
 }
 
+func (f verdictFixture) verdictWithReason(t *testing.T, a, b uuid.UUID, verdict, source, reason string) {
+	t.Helper()
+	lo, hi := sortIDs(a, b)
+	if _, err := f.pool.Exec(context.Background(),
+		`INSERT INTO ingredient_pair_verdicts (ingredient_a_id, ingredient_b_id, verdict, source, reason) VALUES ($1, $2, $3, $4, $5)
+		 ON CONFLICT (ingredient_a_id, ingredient_b_id) DO UPDATE SET verdict = EXCLUDED.verdict, source = EXCLUDED.source, reason = EXCLUDED.reason`,
+		lo, hi, verdict, source, reason,
+	); err != nil {
+		t.Fatalf("storing verdict: %v", err)
+	}
+}
+
 func (f verdictFixture) personSeparate(t *testing.T, a, b uuid.UUID) {
 	t.Helper()
 	lo, hi := sortIDs(a, b)

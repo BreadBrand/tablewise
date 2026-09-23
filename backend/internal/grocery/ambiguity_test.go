@@ -333,6 +333,64 @@ func TestGenerate_RevertsApprovalWhenNewAmbiguityAppears(t *testing.T) {
 	}
 }
 
+func TestDetectAmbiguities_ExcludesAPairVerdictedDifferent(t *testing.T) {
+	f := newVerdictFixture(t)
+	a := f.planned(t, "ground beef", 1)
+	b := f.planned(t, "ground pork", 1)
+	f.verdict(t, a, b, "different", "llm")
+
+	pairs, err := f.svc.ListAmbiguities(context.Background(), f.userID, f.generate(t).ID)
+	if err != nil {
+		t.Fatalf("ListAmbiguities: %v", err)
+	}
+	for _, p := range pairs {
+		if (p.IngredientA.ID == a && p.IngredientB.ID == b) || (p.IngredientA.ID == b && p.IngredientB.ID == a) {
+			t.Error("a pair verdicted 'different' still appears as an ambiguity prompt")
+		}
+	}
+}
+
+func TestDetectAmbiguities_AttachesAnUnsureVerdictsReasonAsAHint(t *testing.T) {
+	f := newVerdictFixture(t)
+	a := f.planned(t, "salt", 1)
+	b := f.planned(t, "kosher salt", 1)
+	f.verdictWithReason(t, a, b, "unsure", "llm", "table vs kosher salt; often swapped")
+
+	pairs, err := f.svc.ListAmbiguities(context.Background(), f.userID, f.generate(t).ID)
+	if err != nil {
+		t.Fatalf("ListAmbiguities: %v", err)
+	}
+	var found *AmbiguousPair
+	for i := range pairs {
+		if (pairs[i].IngredientA.ID == a && pairs[i].IngredientB.ID == b) || (pairs[i].IngredientA.ID == b && pairs[i].IngredientB.ID == a) {
+			found = &pairs[i]
+		}
+	}
+	if found == nil {
+		t.Fatal("an 'unsure' pair should still prompt, but was not found")
+	}
+	if found.Hint == nil || *found.Hint != "table vs kosher salt; often swapped" {
+		t.Errorf("Hint = %v, want the stored reason", found.Hint)
+	}
+}
+
+func TestDetectAmbiguities_NoVerdictHasNoHint(t *testing.T) {
+	f := newVerdictFixture(t)
+	f.planned(t, "olive oil", 1)
+	f.planned(t, "extra virgin olive oil", 1)
+
+	pairs, err := f.svc.ListAmbiguities(context.Background(), f.userID, f.generate(t).ID)
+	if err != nil {
+		t.Fatalf("ListAmbiguities: %v", err)
+	}
+	if len(pairs) == 0 {
+		t.Fatal("setup: expected a similarity-based ambiguity")
+	}
+	if pairs[0].Hint != nil {
+		t.Errorf("Hint = %v, want nil when no verdict exists", *pairs[0].Hint)
+	}
+}
+
 func TestGenerate_RevertsApprovalWhenNewUnitConflictAppears(t *testing.T) {
 	pool := testPool(t)
 	svc := NewService(pool)
