@@ -128,7 +128,7 @@ func nonBlankSteps(steps []string) []string {
 }
 
 func validateRecipeInput(title string, instructions []string, instructionsNotNeeded bool, servings int, mealTypes []string, ingredients []IngredientInput) error {
-	if title == "" {
+	if strings.TrimSpace(title) == "" {
 		return validationErrorf("title is required")
 	}
 	if !instructionsNotNeeded && len(nonBlankSteps(instructions)) == 0 {
@@ -149,13 +149,13 @@ func validateRecipeInput(title string, instructions []string, instructionsNotNee
 		return validationErrorf("at least one ingredient is required")
 	}
 	for i, ing := range ingredients {
-		if ing.IngredientID == nil && ing.IngredientName == "" {
+		if ing.IngredientID == nil && strings.TrimSpace(ing.IngredientName) == "" {
 			return validationErrorf("ingredient %d: ingredientId or ingredientName is required", i)
 		}
 		if ing.Quantity <= 0 {
 			return validationErrorf("ingredient %d: quantity must be greater than zero", i)
 		}
-		if ing.Unit == "" {
+		if strings.TrimSpace(ing.Unit) == "" {
 			return validationErrorf("ingredient %d: unit is required", i)
 		}
 	}
