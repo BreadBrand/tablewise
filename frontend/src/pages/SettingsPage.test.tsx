@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { SettingsPage } from './SettingsPage'
 import { TestQueryProvider } from '../test/TestQueryProvider'
 import { useAuth } from '../lib/AuthContext'
@@ -34,10 +35,17 @@ const mockedCancel = vi.mocked(api.cancelHouseholdInvite)
 const mockedLeave = vi.mocked(api.leaveHousehold)
 const mockedJudgeStatus = vi.mocked(api.getJudgeStatus)
 
+const mockedDeleteAccount = vi.fn()
+
 function renderPage() {
   return render(
     <TestQueryProvider>
-      <SettingsPage />
+      <MemoryRouter initialEntries={['/settings']}>
+        <Routes>
+          <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/" element={<p>landing page</p>} />
+        </Routes>
+      </MemoryRouter>
     </TestQueryProvider>,
   )
 }
@@ -51,8 +59,9 @@ describe('SettingsPage', () => {
       signup: vi.fn(),
       login: vi.fn(),
       logout: vi.fn(),
-      deleteAccount: vi.fn(),
+      deleteAccount: mockedDeleteAccount,
     })
+    mockedDeleteAccount.mockReset()
     mockedMembers.mockReset().mockResolvedValue([{ userId: 'u1', email: 'me@example.com' }])
     mockedInvites.mockReset().mockResolvedValue({ sent: [], received: [] })
     mockedSendInvite.mockReset()
@@ -168,5 +177,59 @@ describe('SettingsPage', () => {
     await user.click(screen.getByRole('button', { name: /cancel/i }))
 
     expect(await screen.findByText('That invite no longer exists.')).toBeInTheDocument()
+  })
+
+  it('deletes the account after confirming with the password and returns to the landing page', async () => {
+    mockedDeleteAccount.mockResolvedValue(undefined)
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: /delete account/i }))
+    await user.type(screen.getByLabelText(/password/i), 'hunter2hunter2')
+    await user.click(screen.getByRole('button', { name: /delete my account/i }))
+
+    await waitFor(() => expect(mockedDeleteAccount).toHaveBeenCalledWith('hunter2hunter2'))
+    expect(await screen.findByText('landing page')).toBeInTheDocument()
+  })
+
+  it('shows the wrong-password error and keeps the dialog open', async () => {
+    mockedDeleteAccount.mockRejectedValue(new ApiError(403, 'invalid_password', 'password is incorrect'))
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: /delete account/i }))
+    await user.type(screen.getByLabelText(/password/i), 'wrong')
+    await user.click(screen.getByRole('button', { name: /delete my account/i }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('password is incorrect')
+    expect(screen.queryByText('landing page')).not.toBeInTheDocument()
+    expect(screen.getByLabelText(/password/i)).toBeInTheDocument()
+  })
+
+  it('tells a user with a partner that the partner keeps the shared data', async () => {
+    mockedMembers.mockResolvedValue([
+      { userId: 'u1', email: 'me@example.com' },
+      { userId: 'u2', email: 'partner@example.com' },
+    ])
+    const user = userEvent.setup()
+    renderPage()
+
+    expect(await screen.findByText('partner@example.com')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /delete account/i }))
+
+    expect(screen.getByText(/your partner keeps/i)).toBeInTheDocument()
+  })
+
+  it('closing the dialog deletes nothing and clears the typed password', async () => {
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: /delete account/i }))
+    await user.type(screen.getByLabelText(/password/i), 'typed')
+    await user.click(screen.getByRole('button', { name: /^cancel$/i }))
+    expect(mockedDeleteAccount).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole('button', { name: /delete account/i }))
+    expect(screen.getByLabelText(/password/i)).toHaveValue('')
   })
 })
