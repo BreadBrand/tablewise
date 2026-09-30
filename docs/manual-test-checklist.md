@@ -115,6 +115,15 @@ desktop/mobile UIs that swap at 768px.
 - [ ] Temporarily set an invalid ANTHROPIC_API_KEY and restart the server → Settings shows "Automatic merging: off (key rejected)", and new saves fall back to asking a person (no crash, no hang)
 - [ ] Set JUDGE_ENABLED=false and restart → Settings shows "Automatic merging: off", rules-based merging still works
 
+## Delete account
+- [ ] Settings → Delete account opens a dialog; the confirm button stays disabled until a password is typed
+- [ ] A wrong password shows the error inline and the dialog stays open; you are still signed in
+- [ ] With a partner, the dialog says the partner keeps the shared data; alone, it says everything is deleted
+- [ ] Confirming with the right password returns to the landing page, and logging in again with that email fails
+- [ ] Right after deleting, the page lands on the landing page (not the login page)
+- [ ] Partner's phone: still signed in, plans, grocery list and recipes all still there; the recipes can be opened and edited
+- [ ] Deleted user's second device stops receiving live updates and is signed out on its next request
+
 ## Cross-cutting
 - [ ] Refresh mid-flow (mid-bottom-sheet, mid-form) → no crash, reasonable recovery
 - [ ] Browser back/forward through planner → grocery list → recipe detail → no stale state/duplicate requests
