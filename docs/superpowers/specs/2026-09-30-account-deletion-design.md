@@ -75,7 +75,10 @@ One transaction:
 5. **If solo:**
    - delete `weekly_plans` where `household_id = <household>` (cascades slots,
      grocery lists, auto-merges), including plans created by a former partner
-   - delete recipes owned by the user
+   - delete recipes owned by the user that no plan slot references. A recipe
+     still used by a *former* household's plan (the user left that household
+     earlier) is kept and ends up ownerless via the existing `SET NULL`, instead
+     of failing the whole deletion on the slot's foreign key
    - delete the household row
 6. Delete the user row. This cascades the membership, refresh tokens, merge
    decisions, and (new migration) all invites sent or received.
@@ -120,6 +123,8 @@ Backend (real database, following the existing household/auth tests):
 - refresh tokens no longer work afterwards
 - solo household containing a plan created by a former partner is deleted
   without a foreign-key error
+- solo user whose old recipe is still used by a former partner's plan: deletion
+  succeeds, the recipe survives ownerless, the former partner's slot is intact
 - concurrent `Leave`/`Accept` racing a delete ends in a consistent state
 - handler: 204 + cleared cookie, 403 code, 400, and unauthenticated request
 
