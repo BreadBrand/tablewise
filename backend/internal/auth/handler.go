@@ -65,6 +65,8 @@ func (h *Handler) Signup(w http.ResponseWriter, r *http.Request) {
 			WriteError(w, http.StatusBadRequest, "invalid_email", err.Error())
 		case errors.Is(err, ErrPasswordTooShort):
 			WriteError(w, http.StatusBadRequest, "password_too_short", err.Error())
+		case errors.Is(err, ErrPasswordTooLong):
+			WriteError(w, http.StatusBadRequest, "password_too_long", err.Error())
 		case errors.Is(err, ErrEmailTaken):
 			WriteError(w, http.StatusConflict, "email_taken", err.Error())
 		default:

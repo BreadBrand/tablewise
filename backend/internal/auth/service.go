@@ -15,12 +15,17 @@ import (
 var (
 	ErrInvalidEmail        = errors.New("invalid email address")
 	ErrPasswordTooShort    = errors.New("password must be at least 8 characters")
+	ErrPasswordTooLong     = errors.New("password must be at most 72 bytes")
 	ErrEmailTaken          = errors.New("email is already registered")
 	ErrInvalidCredentials  = errors.New("invalid email or password")
 	ErrRefreshTokenInvalid = errors.New("refresh token is invalid, expired, or revoked")
 )
 
 const minPasswordLength = 8
+
+// maxPasswordBytes is bcrypt's input limit; it rejects anything longer rather
+// than truncating, so a longer password has to be refused up front.
+const maxPasswordBytes = 72
 
 // emailPattern is a deliberately permissive sanity check, not full RFC 5322
 // validation — the only thing that actually proves an address works is
@@ -62,6 +67,9 @@ func (s *Service) Signup(ctx context.Context, email, password, userAgent string)
 	}
 	if len(password) < minPasswordLength {
 		return AuthResult{}, ErrPasswordTooShort
+	}
+	if len(password) > maxPasswordBytes {
+		return AuthResult{}, ErrPasswordTooLong
 	}
 
 	passwordHash, err := HashPassword(password)

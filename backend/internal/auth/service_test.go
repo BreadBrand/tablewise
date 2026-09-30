@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -101,5 +102,26 @@ func TestSignup_ShortPasswordReturnsErrPasswordTooShort(t *testing.T) {
 	_, err := svc.Signup(context.Background(), email, "short", "")
 	if !errors.Is(err, ErrPasswordTooShort) {
 		t.Errorf("Signup error = %v, want ErrPasswordTooShort", err)
+	}
+}
+
+func TestSignup_PasswordOverBcryptLimitIsRejectedAsTooLong(t *testing.T) {
+	svc := newTestService(t)
+	email := uniqueEmail(t)
+	cleanupUser(t, svc, email)
+
+	_, err := svc.Signup(context.Background(), email, strings.Repeat("a", maxPasswordBytes+1), "test-agent")
+	if !errors.Is(err, ErrPasswordTooLong) {
+		t.Fatalf("Signup error = %v, want ErrPasswordTooLong", err)
+	}
+}
+
+func TestSignup_PasswordAtTheBcryptLimitIsAccepted(t *testing.T) {
+	svc := newTestService(t)
+	email := uniqueEmail(t)
+	cleanupUser(t, svc, email)
+
+	if _, err := svc.Signup(context.Background(), email, strings.Repeat("a", maxPasswordBytes), "test-agent"); err != nil {
+		t.Fatalf("Signup with a %d-byte password: %v", maxPasswordBytes, err)
 	}
 }

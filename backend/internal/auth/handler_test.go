@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -121,5 +122,20 @@ func TestSignupHandler_ShortPasswordReturns400(t *testing.T) {
 
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want %d; body = %s", rec.Code, http.StatusBadRequest, rec.Body.String())
+	}
+}
+
+func TestSignupHandler_TooLongPasswordReturns400WithItsOwnCode(t *testing.T) {
+	handler := NewHandler(newTestService(t))
+
+	body, _ := json.Marshal(map[string]string{"email": uniqueEmail(t), "password": strings.Repeat("a", maxPasswordBytes+1)})
+	rec := httptest.NewRecorder()
+	handler.Signup(rec, httptest.NewRequest(http.MethodPost, "/api/v1/auth/signup", bytes.NewReader(body)))
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400; body = %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), `"password_too_long"`) {
+		t.Errorf("body = %s, want code password_too_long", rec.Body.String())
 	}
 }
