@@ -7,6 +7,9 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/google/uuid"
 )
 
 func TestSignupHandler_ValidRequestReturns201WithAccessTokenAndSetsRefreshCookie(t *testing.T) {
@@ -137,5 +140,90 @@ func TestSignupHandler_TooLongPasswordReturns400WithItsOwnCode(t *testing.T) {
 	}
 	if !strings.Contains(rec.Body.String(), `"password_too_long"`) {
 		t.Errorf("body = %s, want code password_too_long", rec.Body.String())
+	}
+}
+
+func deleteAccountRequest(t *testing.T, svc *Service, userID uuid.UUID, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	token, err := GenerateAccessToken([]byte("test-secret"), userID, 15*time.Minute)
+	if err != nil {
+		t.Fatalf("GenerateAccessToken: %v", err)
+	}
+	req := httptest.NewRequest(http.MethodDelete, "/api/v1/account", strings.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+token)
+	rec := httptest.NewRecorder()
+	RequireAuth([]byte("test-secret"))(http.HandlerFunc(NewHandler(svc).DeleteAccount)).ServeHTTP(rec, req)
+	return rec
+}
+
+func TestDeleteAccountHandler_Returns204AndClearsTheRefreshCookie(t *testing.T) {
+	svc := newTestService(t)
+	_, password, res := signupTestUser(t, svc)
+
+	rec := deleteAccountRequest(t, svc, res.User.ID, `{"password":"`+password+`"}`)
+
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("status = %d, want 204; body = %s", rec.Code, rec.Body.String())
+	}
+	var cleared bool
+	for _, c := range rec.Result().Cookies() {
+		if c.Name == RefreshCookieName && c.MaxAge < 0 {
+			cleared = true
+		}
+	}
+	if !cleared {
+		t.Error("the refresh cookie was not cleared")
+	}
+	if rowExists(t, svc.pool, `SELECT 1 FROM users WHERE id = $1`, res.User.ID) {
+		t.Error("the user still exists")
+	}
+}
+
+func TestDeleteAccountHandler_WrongPasswordIs403NotA401(t *testing.T) {
+	svc := newTestService(t)
+	_, _, res := signupTestUser(t, svc)
+
+	rec := deleteAccountRequest(t, svc, res.User.ID, `{"password":"wrong-password"}`)
+
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403 (a 401 would make the frontend try to refresh and retry)", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), `"invalid_password"`) {
+		t.Errorf("body = %s, want code invalid_password", rec.Body.String())
+	}
+	if !rowExists(t, svc.pool, `SELECT 1 FROM users WHERE id = $1`, res.User.ID) {
+		t.Error("the user was deleted despite the wrong password")
+	}
+}
+
+func TestDeleteAccountHandler_BadBodyIs400(t *testing.T) {
+	svc := newTestService(t)
+	_, _, res := signupTestUser(t, svc)
+
+	rec := deleteAccountRequest(t, svc, res.User.ID, `not json`)
+
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), `"invalid_body"`) {
+		t.Fatalf("status = %d body = %s, want 400 invalid_body", rec.Code, rec.Body.String())
+	}
+}
+
+func TestDeleteAccountHandler_AnAlreadyDeletedUserIs404(t *testing.T) {
+	svc := newTestService(t)
+
+	rec := deleteAccountRequest(t, svc, uuid.New(), `{"password":"whatever-password"}`)
+
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("status = %d, want 404; body = %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestDeleteAccountHandler_WithoutAuthIs401(t *testing.T) {
+	svc := newTestService(t)
+	req := httptest.NewRequest(http.MethodDelete, "/api/v1/account", strings.NewReader(`{"password":"x"}`))
+	rec := httptest.NewRecorder()
+	RequireAuth([]byte("test-secret"))(http.HandlerFunc(NewHandler(svc).DeleteAccount)).ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want 401", rec.Code)
 	}
 }

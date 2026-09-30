@@ -71,7 +71,7 @@ func main() {
 	eventsHub := events.NewHub()
 	streamTickets := events.NewTicketStore(30 * time.Second)
 
-	authService := auth.NewService(pool, cfg.JWTSigningSecret, cfg.AccessTokenTTL, cfg.RefreshTokenTTL)
+	authService := auth.NewService(pool, cfg.JWTSigningSecret, cfg.AccessTokenTTL, cfg.RefreshTokenTTL).WithDisconnector(eventsHub)
 	authHandler := auth.NewHandler(authService, auth.WithSecureCookies(cfg.IsProduction()))
 
 	recipesService := recipes.NewService(pool)
