@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestHouseholdIDForUser_ReturnsSoloHouseholdByDefault(t *testing.T) {
@@ -190,13 +191,11 @@ func TestAccept_OnlyTheInvitedUserCanAccept(t *testing.T) {
 	}
 }
 
-// TestAccept_ConcurrentAcceptOfSameInviteReturnsValidationError proves the
-// final UPDATE re-asserts status = 'pending': it races two Accept calls for
-// the same pending invite against each other. Both calls' initial SELECTs
-// can see the invite as pending (neither has committed yet), so only the
-// closing "AND status = 'pending'" on the final UPDATE stops the loser from
-// silently re-accepting an invite the winner already consumed.
-func TestAccept_ConcurrentAcceptOfSameInviteReturnsValidationError(t *testing.T) {
+// TestAccept_ConcurrentAcceptOfSameInviteOnlyOneWins races two Accept calls
+// for the same pending invite. Exactly one may succeed; the loser is refused
+// with ErrNotFound (it blocked on the invite row until the winner committed,
+// then found no pending invite).
+func TestAccept_ConcurrentAcceptOfSameInviteOnlyOneWins(t *testing.T) {
 	pool := testPool(t)
 	svc := NewService(pool)
 	a, _ := createTestUser(t, pool)
@@ -207,34 +206,205 @@ func TestAccept_ConcurrentAcceptOfSameInviteReturnsValidationError(t *testing.T)
 		t.Fatalf("Invite returned error: %v", err)
 	}
 
-	var wg sync.WaitGroup
-	errs := make([]error, 2)
-	start := make(chan struct{})
-	for i := 0; i < 2; i++ {
-		wg.Add(1)
-		go func(i int) {
-			defer wg.Done()
-			<-start
-			_, errs[i] = svc.Accept(context.Background(), b, invite.ID)
-		}(i)
-	}
-	close(start)
-	wg.Wait()
+	errs := raceAccepts(t, svc, []acceptCall{{b, invite.ID}, {b, invite.ID}})
 
-	var successes, validationErrs int
+	var successes int
 	for _, err := range errs {
 		switch {
 		case err == nil:
 			successes++
-		case errors.Is(err, ErrValidation):
-			validationErrs++
+		case errors.Is(err, ErrNotFound):
 		default:
-			t.Errorf("Accept returned unexpected error: %v", err)
+			t.Errorf("loser returned %v, want ErrNotFound", err)
 		}
 	}
-	if successes != 1 || validationErrs != 1 {
-		t.Errorf("got %d successes and %d ErrValidation errors, want exactly 1 of each (errs: %v)", successes, validationErrs, errs)
+	if successes != 1 {
+		t.Errorf("got %d successes, want exactly 1 (errs: %v)", successes, errs)
 	}
+}
+
+// TestAccept_TwoDifferentInviteesRacingIntoOneSeatOnlyOneWins covers the
+// capacity check: the household has one seat left and two invitees accept at
+// the same moment. Without a lock both pass the size check and the household
+// ends up with three members.
+func TestAccept_TwoDifferentInviteesRacingIntoOneSeatOnlyOneWins(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+
+	for round := 0; round < 10; round++ {
+		a, _ := createTestUser(t, pool)
+		b, bEmail := createTestUser(t, pool)
+		c, cEmail := createTestUser(t, pool)
+		inviteB, err := svc.Invite(context.Background(), a, bEmail)
+		if err != nil {
+			t.Fatalf("Invite b: %v", err)
+		}
+		inviteC, err := svc.Invite(context.Background(), a, cEmail)
+		if err != nil {
+			t.Fatalf("Invite c: %v", err)
+		}
+
+		errs := raceAccepts(t, svc, []acceptCall{{b, inviteB.ID}, {c, inviteC.ID}})
+
+		var successes int
+		for _, err := range errs {
+			if err == nil {
+				successes++
+			} else if !errors.Is(err, ErrValidation) {
+				t.Errorf("round %d: loser returned %v, want ErrValidation", round, err)
+			}
+		}
+		if successes != 1 {
+			t.Fatalf("round %d: %d accepts succeeded, want exactly 1 (errs: %v)", round, successes, errs)
+		}
+		members, err := svc.Members(context.Background(), a)
+		if err != nil {
+			t.Fatalf("Members: %v", err)
+		}
+		if len(members) != maxHouseholdSize {
+			t.Fatalf("round %d: household has %d members, want %d", round, len(members), maxHouseholdSize)
+		}
+	}
+}
+
+func TestAccept_FailsOnceTheInviterHasLeftTheHousehold(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	a, _ := createTestUser(t, pool)
+	b, bEmail := createTestUser(t, pool)
+
+	invite, err := svc.Invite(context.Background(), a, bEmail)
+	if err != nil {
+		t.Fatalf("Invite: %v", err)
+	}
+	bBefore, _ := svc.HouseholdIDForUser(context.Background(), b)
+
+	// Move the inviter by raw SQL: bypassing the service means only Accept's
+	// own validation stands between b and a household a is no longer in.
+	var elsewhere uuid.UUID
+	if err := pool.QueryRow(context.Background(), `INSERT INTO households DEFAULT VALUES RETURNING id`).Scan(&elsewhere); err != nil {
+		t.Fatalf("creating household: %v", err)
+	}
+	if _, err := pool.Exec(context.Background(), `UPDATE household_members SET household_id = $1 WHERE user_id = $2`, elsewhere, a); err != nil {
+		t.Fatalf("moving inviter: %v", err)
+	}
+
+	_, err = svc.Accept(context.Background(), b, invite.ID)
+	if !errors.Is(err, ErrValidation) {
+		t.Fatalf("Accept error = %v, want ErrValidation", err)
+	}
+	if got, _ := svc.HouseholdIDForUser(context.Background(), b); got != bBefore {
+		t.Errorf("b was moved to %v despite the failed accept", got)
+	}
+}
+
+func TestLeave_CancelsInvitesTheUserSentFromTheHouseholdTheyLeft(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	a, _ := createTestUser(t, pool)
+	b, bEmail := createTestUser(t, pool)
+
+	invite, err := svc.Invite(context.Background(), a, bEmail)
+	if err != nil {
+		t.Fatalf("Invite: %v", err)
+	}
+	if err := svc.Leave(context.Background(), a); err != nil {
+		t.Fatalf("Leave: %v", err)
+	}
+
+	_, received, err := svc.ListInvites(context.Background(), b)
+	if err != nil {
+		t.Fatalf("ListInvites: %v", err)
+	}
+	if len(received) != 0 {
+		t.Errorf("b still sees %d pending invite(s) from a household a left", len(received))
+	}
+	if _, err := svc.Accept(context.Background(), b, invite.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("Accept error = %v, want ErrNotFound", err)
+	}
+}
+
+func TestAccept_CancelsInvitesTheAccepterSentFromTheirOldHousehold(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	a, _ := createTestUser(t, pool)
+	b, bEmail := createTestUser(t, pool)
+	c, _ := createTestUser(t, pool)
+
+	fromA, err := svc.Invite(context.Background(), a, bEmail) // a invites b from a's solo household
+	if err != nil {
+		t.Fatalf("Invite b: %v", err)
+	}
+	fromC, err := svc.Invite(context.Background(), c, emailOf(t, pool, a))
+	if err != nil {
+		t.Fatalf("Invite a: %v", err)
+	}
+	if _, err := svc.Accept(context.Background(), a, fromC.ID); err != nil { // a joins c's household
+		t.Fatalf("Accept: %v", err)
+	}
+
+	if _, err := svc.Accept(context.Background(), b, fromA.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("b accepting a's old invite: error = %v, want ErrNotFound", err)
+	}
+}
+
+func TestAccept_FailsWhenTheInviteeNowSharesAHouseholdWithSomeoneElse(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	a, _ := createTestUser(t, pool)
+	b, bEmail := createTestUser(t, pool)
+	c, _ := createTestUser(t, pool)
+
+	fromA, err := svc.Invite(context.Background(), a, bEmail)
+	if err != nil {
+		t.Fatalf("Invite from a: %v", err)
+	}
+	fromC, err := svc.Invite(context.Background(), c, bEmail)
+	if err != nil {
+		t.Fatalf("Invite from c: %v", err)
+	}
+	if _, err := svc.Accept(context.Background(), b, fromC.ID); err != nil {
+		t.Fatalf("Accept c's invite: %v", err)
+	}
+	inC, _ := svc.HouseholdIDForUser(context.Background(), b)
+
+	_, err = svc.Accept(context.Background(), b, fromA.ID)
+	if !errors.Is(err, ErrValidation) {
+		t.Fatalf("Accept error = %v, want ErrValidation (b already shares a household)", err)
+	}
+	if got, _ := svc.HouseholdIDForUser(context.Background(), b); got != inC {
+		t.Errorf("b was pulled out of c's household")
+	}
+}
+
+type acceptCall struct{ user, invite uuid.UUID }
+
+// raceAccepts runs every call at once and returns their errors in order.
+func raceAccepts(t *testing.T, svc *Service, calls []acceptCall) []error {
+	t.Helper()
+	var wg sync.WaitGroup
+	errs := make([]error, len(calls))
+	start := make(chan struct{})
+	for i, c := range calls {
+		wg.Add(1)
+		go func(i int, c acceptCall) {
+			defer wg.Done()
+			<-start
+			_, errs[i] = svc.Accept(context.Background(), c.user, c.invite)
+		}(i, c)
+	}
+	close(start)
+	wg.Wait()
+	return errs
+}
+
+func emailOf(t *testing.T, pool *pgxpool.Pool, userID uuid.UUID) string {
+	t.Helper()
+	var email string
+	if err := pool.QueryRow(context.Background(), `SELECT email FROM users WHERE id = $1`, userID).Scan(&email); err != nil {
+		t.Fatalf("reading email: %v", err)
+	}
+	return email
 }
 
 func TestAccept_SecondAcceptOnceHouseholdIsFullReturnsValidationError(t *testing.T) {

@@ -245,6 +245,12 @@ func (s *Service) setStatus(ctx context.Context, userID, inviteID uuid.UUID, sta
 
 // Accept moves the invited user into the inviting household. Only the
 // invited user may accept their own invite.
+//
+// The invite row, the invitee's membership row and the target household row
+// are locked (in that order) so concurrent accepts serialise: a second accept
+// of the same invite finds it no longer pending, and two different invitees
+// can't both take the last seat. Everything is then re-checked under those
+// locks, because an invite can outlive the circumstances it was sent in.
 func (s *Service) Accept(ctx context.Context, userID, inviteID uuid.UUID) (Invite, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -255,7 +261,7 @@ func (s *Service) Accept(ctx context.Context, userID, inviteID uuid.UUID) (Invit
 	var invite Invite
 	err = tx.QueryRow(ctx,
 		`SELECT id, household_id, inviting_user_id, invited_user_id, status
-		 FROM household_invites WHERE id = $1 AND status = 'pending'`,
+		 FROM household_invites WHERE id = $1 AND status = 'pending' FOR UPDATE`,
 		inviteID,
 	).Scan(&invite.ID, &invite.HouseholdID, &invite.InvitingUserID, &invite.InvitedUserID, &invite.Status)
 	if err != nil {
@@ -266,6 +272,33 @@ func (s *Service) Accept(ctx context.Context, userID, inviteID uuid.UUID) (Invit
 	}
 	if invite.InvitedUserID != userID {
 		return Invite{}, ErrForbidden
+	}
+
+	var currentHouseholdID uuid.UUID
+	if err := tx.QueryRow(ctx, `SELECT household_id FROM household_members WHERE user_id = $1 FOR UPDATE`, userID).Scan(&currentHouseholdID); err != nil {
+		return Invite{}, err
+	}
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM households WHERE id = $1 FOR UPDATE`, invite.HouseholdID); err != nil {
+		return Invite{}, err
+	}
+
+	var inviterStillThere bool
+	if err := tx.QueryRow(ctx,
+		`SELECT EXISTS (SELECT 1 FROM household_members WHERE user_id = $1 AND household_id = $2)`,
+		invite.InvitingUserID, invite.HouseholdID,
+	).Scan(&inviterStillThere); err != nil {
+		return Invite{}, err
+	}
+	if !inviterStillThere {
+		return Invite{}, validationErrorf("the person who invited you is no longer in that household")
+	}
+
+	currentSize, err := householdSize(ctx, tx, currentHouseholdID)
+	if err != nil {
+		return Invite{}, err
+	}
+	if currentSize > 1 {
+		return Invite{}, validationErrorf("you already share a household with someone; leave it before joining another")
 	}
 
 	targetSize, err := householdSize(ctx, tx, invite.HouseholdID)
@@ -279,12 +312,11 @@ func (s *Service) Accept(ctx context.Context, userID, inviteID uuid.UUID) (Invit
 	if _, err := tx.Exec(ctx, `UPDATE household_members SET household_id = $1 WHERE user_id = $2`, invite.HouseholdID, userID); err != nil {
 		return Invite{}, err
 	}
-	tag, err := tx.Exec(ctx, `UPDATE household_invites SET status = 'accepted', responded_at = now() WHERE id = $1 AND status = 'pending'`, inviteID)
-	if err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE household_invites SET status = 'accepted', responded_at = now() WHERE id = $1`, inviteID); err != nil {
 		return Invite{}, err
 	}
-	if tag.RowsAffected() == 0 {
-		return Invite{}, validationErrorf("invite is no longer pending")
+	if err := cancelSentInvites(ctx, tx, userID); err != nil {
+		return Invite{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return Invite{}, err
@@ -293,6 +325,16 @@ func (s *Service) Accept(ctx context.Context, userID, inviteID uuid.UUID) (Invit
 
 	invite.Status = "accepted"
 	return invite, nil
+}
+
+// cancelSentInvites voids userID's pending invites. They name the household
+// userID is leaving, which they can no longer speak for.
+func cancelSentInvites(ctx context.Context, tx pgx.Tx, userID uuid.UUID) error {
+	_, err := tx.Exec(ctx,
+		`UPDATE household_invites SET status = 'canceled', responded_at = now()
+		 WHERE inviting_user_id = $1 AND status = 'pending'`,
+		userID)
+	return err
 }
 
 // Decline lets the invited user reject a pending invite.
@@ -315,6 +357,9 @@ func (s *Service) Leave(ctx context.Context, userID uuid.UUID) error {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE household_members SET household_id = $1 WHERE user_id = $2`, newHouseholdID, userID); err != nil {
+		return err
+	}
+	if err := cancelSentInvites(ctx, tx, userID); err != nil {
 		return err
 	}
 	if err := tx.Commit(ctx); err != nil {
