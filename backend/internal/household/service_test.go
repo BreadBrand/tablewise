@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"tablewise/backend/internal/auth"
@@ -532,31 +533,38 @@ func TestInvite_MatchesTheEmailRegardlessOfCase(t *testing.T) {
 	}
 }
 
-// waitForLockWaiters polls until exactly want backends are blocked on a lock.
-// It assumes nothing else is waiting on the test database: the tests run with
-// -p 1, so no other package adds waiters.
-func waitForLockWaiters(t *testing.T, pool *pgxpool.Pool, want int) {
+// waitForBlocked polls until a backend other than excluded is blocked behind
+// any of blockers (pg_blocking_pids), and returns its pid. Counting only
+// backends blocked behind this test's own transactions keeps the ordering
+// independent of unrelated lock waiters in the shared database (other
+// packages, other tests), which a plain wait_event_type = 'Lock' count is not.
+func waitForBlocked(t *testing.T, pool *pgxpool.Pool, blockers []int32, excluded int32) int32 {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
-	var got int
 	for time.Now().Before(deadline) {
+		var pid *int32
 		if err := pool.QueryRow(context.Background(),
-			`SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&got); err != nil {
-			t.Fatalf("counting lock waiters: %v", err)
+			`SELECT pid FROM pg_stat_activity
+			  WHERE datname = current_database() AND wait_event_type = 'Lock'
+			    AND pid <> $2 AND pg_blocking_pids(pid) && $1::int[]
+			  ORDER BY pid LIMIT 1`, blockers, excluded).Scan(&pid); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			t.Fatalf("looking for blocked backends: %v", err)
 		}
-		if got == want {
-			t.Logf("%d backend(s) blocked on a lock", got)
-			return
+		if pid != nil {
+			t.Logf("backend %d is blocked behind %v", *pid, blockers)
+			return *pid
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	t.Fatalf("timed out waiting for %d backend(s) blocked on a lock, last saw %d", want, got)
+	t.Fatalf("timed out waiting for a backend blocked behind %v", blockers)
+	return 0
 }
 
 // Deleting an account while the partner leaves must end in one of two
 // consistent states, and this test forces each one. The test holds the
-// partner's membership row lock, starts operation A, waits until it is blocked,
-// starts operation B, waits until it is blocked too, then releases the lock.
+// partner's membership row lock, starts operation A, waits until it is blocked
+// behind the test's lock, starts operation B, waits until a second backend is
+// blocked behind the test's lock or A, then releases the lock.
 // Postgres grants a row lock to waiters in queue order, so A runs first.
 //
 //	delete-first: the delete hands the shared plans and recipes to the partner,
@@ -619,6 +627,12 @@ func raceRound(t *testing.T, deleteFirst bool, password string) {
 	deleter, _ := signup("deleter")
 	partner, partnerEmail := signup("partner")
 
+	partnerStart, err := svc.HouseholdIDForUser(ctx, partner)
+	if err != nil {
+		t.Fatalf("HouseholdIDForUser: %v", err)
+	}
+	households = append(households, partnerStart)
+
 	invite, err := svc.Invite(ctx, deleter, partnerEmail)
 	if err != nil {
 		t.Fatalf("Invite: %v", err)
@@ -649,7 +663,18 @@ func raceRound(t *testing.T, deleteFirst bool, password string) {
 	if err != nil {
 		t.Fatalf("begin: %v", err)
 	}
-	defer lockTx.Rollback(ctx)
+	var wg sync.WaitGroup
+	// Registered after the row cleanup above, so it runs first (LIFO): on every
+	// exit path, including a fatal in a wait loop, release the lock and wait for
+	// the goroutines before any cleanup DELETE runs.
+	t.Cleanup(func() {
+		_ = lockTx.Rollback(ctx)
+		wg.Wait()
+	})
+	var holderPid int32
+	if err := lockTx.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&holderPid); err != nil {
+		t.Fatalf("backend pid: %v", err)
+	}
 	if _, err := lockTx.Exec(ctx, `SELECT 1 FROM household_members WHERE user_id = $1 FOR UPDATE`, partner); err != nil {
 		t.Fatalf("locking partner membership: %v", err)
 	}
@@ -661,12 +686,14 @@ func raceRound(t *testing.T, deleteFirst bool, password string) {
 		first, second = del, leave
 	}
 	var firstErr, secondErr error
-	var wg sync.WaitGroup
-	wg.Add(2)
+	wg.Add(1)
 	go func() { defer wg.Done(); firstErr = first() }()
-	waitForLockWaiters(t, pool, 1)
+	// A is the only operation started, so the only backend blocked behind the
+	// holder is A's. B then queues behind the holder (or A's locks).
+	aPid := waitForBlocked(t, pool, []int32{holderPid}, 0)
+	wg.Add(1)
 	go func() { defer wg.Done(); secondErr = second() }()
-	waitForLockWaiters(t, pool, 2)
+	waitForBlocked(t, pool, []int32{holderPid, aPid}, aPid)
 	if err := lockTx.Commit(ctx); err != nil {
 		t.Fatalf("releasing lock: %v", err)
 	}
