@@ -454,3 +454,7 @@ export function cancelHouseholdInvite(id: string) {
 export function leaveHousehold() {
   return request<void>('/household/leave', { method: 'POST' })
 }
+
+export function deleteAccount(password: string) {
+  return request<void>('/account', { method: 'DELETE', body: JSON.stringify({ password }) })
+}

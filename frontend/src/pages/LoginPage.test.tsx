@@ -30,6 +30,7 @@ describe('LoginPage', () => {
       signup: vi.fn(),
       login,
       logout: vi.fn(),
+      deleteAccount: vi.fn(),
     })
     const user = userEvent.setup()
     renderPage()
@@ -51,6 +52,7 @@ describe('LoginPage', () => {
       signup: vi.fn(),
       login,
       logout: vi.fn(),
+      deleteAccount: vi.fn(),
     })
     const user = userEvent.setup()
     renderPage()

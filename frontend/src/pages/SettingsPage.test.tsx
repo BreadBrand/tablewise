@@ -51,6 +51,7 @@ describe('SettingsPage', () => {
       signup: vi.fn(),
       login: vi.fn(),
       logout: vi.fn(),
+      deleteAccount: vi.fn(),
     })
     mockedMembers.mockReset().mockResolvedValue([{ userId: 'u1', email: 'me@example.com' }])
     mockedInvites.mockReset().mockResolvedValue({ sent: [], received: [] })
