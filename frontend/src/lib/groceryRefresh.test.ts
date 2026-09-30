@@ -53,15 +53,49 @@ describe('refreshGroceryList', () => {
     expect(diff.added.map((i) => i.id)).toEqual(['2'])
   })
 
-  it('invalidates the secondary ambiguity and unit-conflict queries', async () => {
-    openPage(queryClient, 'p1', list(item('1', 'flour')))
-    mockedGet.mockResolvedValue(list(item('1', 'flour')))
-    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+  describe('secondary ambiguity and unit-conflict queries', () => {
+    async function refreshWith(before: api.GroceryList, after: api.GroceryList) {
+      openPage(queryClient, 'p1', before)
+      mockedGet.mockResolvedValue(after)
+      const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+      await refreshGroceryList(queryClient, 'p1')
+      return invalidate
+    }
 
-    await refreshGroceryList(queryClient, 'p1')
+    it('are invalidated when an item is added', async () => {
+      const invalidate = await refreshWith(list(item('1', 'flour')), list(item('1', 'flour'), item('2', 'milk')))
 
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['ambiguities'] })
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['unitConflicts'] })
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['ambiguities'] })
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['unitConflicts'] })
+    })
+
+    it('are invalidated when an item is removed', async () => {
+      const invalidate = await refreshWith(list(item('1', 'flour'), item('2', 'milk')), list(item('1', 'flour')))
+
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['ambiguities'] })
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['unitConflicts'] })
+    })
+
+    it('are invalidated when an existing item changes unit', async () => {
+      const invalidate = await refreshWith(list(item('1', 'flour')), list({ ...item('1', 'flour'), unit: 'gram' }))
+
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['ambiguities'] })
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['unitConflicts'] })
+    })
+
+    it('are left alone when an item is only checked off', async () => {
+      const invalidate = await refreshWith(list(item('1', 'flour')), list(item('1', 'flour', true)))
+
+      expect(invalidate).not.toHaveBeenCalledWith({ queryKey: ['ambiguities'] })
+      expect(invalidate).not.toHaveBeenCalledWith({ queryKey: ['unitConflicts'] })
+    })
+
+    it('are left alone when an item only changes quantity', async () => {
+      const invalidate = await refreshWith(list(item('1', 'flour')), list({ ...item('1', 'flour'), quantity: 5 }))
+
+      expect(invalidate).not.toHaveBeenCalledWith({ queryKey: ['ambiguities'] })
+      expect(invalidate).not.toHaveBeenCalledWith({ queryKey: ['unitConflicts'] })
+    })
   })
 
   it('does not fetch when the page is not open; it only marks the cached list stale', async () => {

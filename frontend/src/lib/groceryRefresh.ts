@@ -23,8 +23,6 @@ export async function refreshGroceryList(queryClient: QueryClient, planId: strin
   if (!query || !displayed) return 'skipped'
 
   if (query.getObserversCount() === 0) {
-    // The page isn't open. Nothing to keep in sync on screen; just make sure
-    // opening it later fetches fresh data.
     void queryClient.invalidateQueries({ queryKey: key, refetchType: 'none' })
     return 'skipped'
   }
@@ -44,13 +42,15 @@ export async function refreshGroceryList(queryClient: QueryClient, planId: strin
   // older response can never overwrite a newer one.
   if (latestRefresh.get(planId) !== seq) return 'skipped'
 
-  // Diff against what the screen is showing *now*: if this tab's own mutation
-  // refetched in the meantime, its change is already in the cache and is not
-  // mistaken for a remote one.
   const before = queryClient.getQueryData<api.GroceryList>(key) ?? displayed
+  const diff = diffGroceryList(before, next)
+  const needsSecondaryRefresh =
+    diff.added.length > 0 || diff.removed.length > 0 || diff.unitChanged.length > 0
   queryClient.setQueryData(key, next)
-  void queryClient.invalidateQueries({ queryKey: ['ambiguities'] })
-  void queryClient.invalidateQueries({ queryKey: ['unitConflicts'] })
-  liveSync.announce(planId, diffGroceryList(before, next))
+  if (needsSecondaryRefresh) {
+    void queryClient.invalidateQueries({ queryKey: ['ambiguities'] })
+    void queryClient.invalidateQueries({ queryKey: ['unitConflicts'] })
+  }
+  liveSync.announce(planId, diff)
   return 'updated'
 }

@@ -3,8 +3,8 @@ import type { GroceryList, GroceryListItem } from './api'
 export interface GroceryListDiff {
   added: GroceryListItem[]
   removed: GroceryListItem[]
-  /** The new version of items whose checked state, quantity, or unit changed. */
   changed: GroceryListItem[]
+  unitChanged: GroceryListItem[]
 }
 
 export function diffGroceryList(prev: GroceryList, next: GroceryList): GroceryListDiff {
@@ -20,6 +20,10 @@ export function diffGroceryList(prev: GroceryList, next: GroceryList): GroceryLi
         old !== undefined &&
         (old.isChecked !== item.isChecked || old.quantity !== item.quantity || old.unit !== item.unit)
       )
+    }),
+    unitChanged: next.items.filter((item) => {
+      const old = before.get(item.id)
+      return old !== undefined && old.unit !== item.unit
     }),
   }
 }

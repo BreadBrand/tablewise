@@ -17,7 +17,7 @@ describe('liveSync store', () => {
   })
 
   it('highlights added and changed items for the plan, then clears them', () => {
-    liveSync.announce('p1', { added: [item('a')], removed: [], changed: [item('b')] })
+    liveSync.announce('p1', { added: [item('a')], removed: [], changed: [item('b')], unitChanged: [] })
 
     expect([...(liveSync.getSnapshot().highlights.get('p1') ?? [])].sort()).toEqual(['a', 'b'])
 
@@ -26,23 +26,23 @@ describe('liveSync store', () => {
   })
 
   it('does not highlight removed items (they are gone)', () => {
-    liveSync.announce('p1', { added: [], removed: [item('a')], changed: [] })
+    liveSync.announce('p1', { added: [], removed: [item('a')], changed: [], unitChanged: [] })
     expect(liveSync.getSnapshot().highlights.get('p1')?.size ?? 0).toBe(0)
   })
 
   it('shows a toast for adds and removes, with a fresh id each time', () => {
-    liveSync.announce('p1', { added: [item('a', 'milk')], removed: [], changed: [] })
+    liveSync.announce('p1', { added: [item('a', 'milk')], removed: [], changed: [], unitChanged: [] })
     const first = liveSync.getSnapshot().toast
     expect(first?.text).toBe('Milk added')
 
-    liveSync.announce('p1', { added: [item('b', 'eggs')], removed: [], changed: [] })
+    liveSync.announce('p1', { added: [item('b', 'eggs')], removed: [], changed: [], unitChanged: [] })
     const second = liveSync.getSnapshot().toast
     expect(second?.text).toBe('Eggs added')
     expect(second?.id).not.toBe(first?.id)
   })
 
   it('shows no toast for a check-off, only a highlight', () => {
-    liveSync.announce('p1', { added: [], removed: [], changed: [item('a')] })
+    liveSync.announce('p1', { added: [], removed: [], changed: [item('a')], unitChanged: [] })
     expect(liveSync.getSnapshot().toast).toBeNull()
     expect(liveSync.getSnapshot().highlights.get('p1')?.has('a')).toBe(true)
   })
@@ -84,14 +84,14 @@ describe('liveSync store', () => {
 
     // A no-op dismiss (stale id) and a diff with nothing to show must not change the snapshot.
     liveSync.dismissToast(first.toast!.id + 100)
-    liveSync.announce('p1', { added: [], removed: [], changed: [] })
+    liveSync.announce('p1', { added: [], removed: [], changed: [], unitChanged: [] })
     expect(liveSync.getSnapshot()).toBe(first)
   })
 
   it('gives a re-announced item a full highlight window from its own announce time', () => {
-    liveSync.announce('p1', { added: [], removed: [], changed: [item('a')] })
+    liveSync.announce('p1', { added: [], removed: [], changed: [item('a')], unitChanged: [] })
     vi.advanceTimersByTime(1000)
-    liveSync.announce('p1', { added: [], removed: [], changed: [item('a')] })
+    liveSync.announce('p1', { added: [], removed: [], changed: [item('a')], unitChanged: [] })
 
     vi.advanceTimersByTime(1000) // t=2000: the first announce's window is over, the second's is not
     expect(liveSync.getSnapshot().highlights.get('p1')?.has('a')).toBe(true)
@@ -101,7 +101,7 @@ describe('liveSync store', () => {
   })
 
   it('reset clears pending highlight timers so they never fire afterwards', () => {
-    liveSync.announce('p1', { added: [item('a')], removed: [], changed: [] })
+    liveSync.announce('p1', { added: [item('a')], removed: [], changed: [], unitChanged: [] })
     liveSync.reset()
 
     const afterReset = liveSync.getSnapshot()
