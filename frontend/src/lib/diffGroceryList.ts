@@ -3,7 +3,6 @@ import type { GroceryList, GroceryListItem } from './api'
 export interface GroceryListDiff {
   added: GroceryListItem[]
   removed: GroceryListItem[]
-  /** The new version of items whose checked state, quantity, or unit changed. */
   changed: GroceryListItem[]
   unitChanged: GroceryListItem[]
 }

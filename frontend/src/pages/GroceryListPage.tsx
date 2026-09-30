@@ -121,10 +121,6 @@ export function GroceryListPage() {
   const preferredUnitOptions = units.filter((u) => u.unitType === 'volume' || u.unitType === 'weight')
 
   function invalidateListOnly() {
-    // Most mutations below succeed through here, so this is also where a
-    // previously-shown error gets cleared -- otherwise a stale error from
-    // one failed action lingers on screen after a later, unrelated one
-    // succeeds.
     setError(null)
     queryClient.invalidateQueries({ queryKey: ['groceryList', planId] })
   }
