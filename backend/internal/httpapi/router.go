@@ -65,5 +65,5 @@ func NewRouter(jwtSecret []byte, frontendOrigin string, authHandler *auth.Handle
 	mux.Handle("POST /api/v1/events/ticket", requireAuth(http.HandlerFunc(eventsHandler.Ticket)))
 	mux.HandleFunc("GET /api/v1/events", eventsHandler.Stream)
 
-	return withCORS(frontendOrigin)(events.OriginMiddleware(mux))
+	return withCORS(frontendOrigin)(withRecover(events.OriginMiddleware(mux)))
 }

@@ -265,8 +265,8 @@ func TestApprove_FailsWithConflictWhenAmbiguitiesRemain(t *testing.T) {
 	}
 
 	_, err = svc.Approve(context.Background(), userID, list.ID)
-	if err == nil {
-		t.Fatal("Approve() error = nil, want ErrConflict")
+	if !errors.Is(err, ErrConflict) {
+		t.Fatalf("Approve() error = %v, want ErrConflict", err)
 	}
 }
 
@@ -325,8 +325,8 @@ func TestGenerate_RevertsApprovalWhenNewAmbiguityAppears(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Generate (regenerate) returned error: %v", err)
 	}
-	if regenerated.Status == "approved" {
-		t.Error("Status should have reverted to unresolved after a new ambiguity appeared")
+	if regenerated.Status != "unresolved" {
+		t.Errorf("Status = %q, want it reverted to unresolved after a new ambiguity appeared", regenerated.Status)
 	}
 	if regenerated.ApprovedAt != nil {
 		t.Error("ApprovedAt should be cleared when reverting to unresolved")
@@ -420,7 +420,7 @@ func TestGenerate_RevertsApprovalWhenNewUnitConflictAppears(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Generate (regenerate) returned error: %v", err)
 	}
-	if regenerated.Status == "approved" {
+	if regenerated.Status != "unresolved" {
 		t.Error("Status should have reverted to unresolved after a new unit conflict appeared")
 	}
 	if regenerated.ApprovedAt != nil {

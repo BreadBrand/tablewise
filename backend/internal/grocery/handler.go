@@ -92,7 +92,7 @@ func (h *Handler) Generate(w http.ResponseWriter, r *http.Request) {
 
 	list, err := h.svc.Generate(r.Context(), userID, planID)
 	if err != nil {
-		writeServiceError(w, err)
+		writeServiceError(w, r, err)
 		return
 	}
 	auth.WriteJSON(w, http.StatusCreated, toListResponse(list))
@@ -111,7 +111,7 @@ func (h *Handler) GetForPlan(w http.ResponseWriter, r *http.Request) {
 
 	list, err := h.svc.GetForPlan(r.Context(), userID, planID)
 	if err != nil {
-		writeServiceError(w, err)
+		writeServiceError(w, r, err)
 		return
 	}
 	auth.WriteJSON(w, http.StatusOK, toListResponse(list))
@@ -135,7 +135,7 @@ func (h *Handler) UndoAutoMerge(w http.ResponseWriter, r *http.Request) {
 
 	list, err := h.svc.UndoAutoMerge(r.Context(), userID, listID, foldedID)
 	if err != nil {
-		writeServiceError(w, err)
+		writeServiceError(w, r, err)
 		return
 	}
 	auth.WriteJSON(w, http.StatusOK, toListResponse(list))
@@ -153,7 +153,7 @@ func (h *Handler) DeleteList(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.svc.DeleteList(r.Context(), userID, listID); err != nil {
-		writeServiceError(w, err)
+		writeServiceError(w, r, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -184,7 +184,7 @@ func (h *Handler) ListAmbiguities(w http.ResponseWriter, r *http.Request) {
 
 	pairs, err := h.svc.ListAmbiguities(r.Context(), userID, listID)
 	if err != nil {
-		writeServiceError(w, err)
+		writeServiceError(w, r, err)
 		return
 	}
 
@@ -234,7 +234,7 @@ func (h *Handler) ResolveAmbiguity(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.svc.ResolveAmbiguity(r.Context(), userID, listID, pairID, req.Decision, keepIngredientID); err != nil {
-		writeServiceError(w, err)
+		writeServiceError(w, r, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -258,7 +258,7 @@ func (h *Handler) ListUnitConflicts(w http.ResponseWriter, r *http.Request) {
 
 	conflicts, err := h.svc.ListUnitConflicts(r.Context(), userID, listID)
 	if err != nil {
-		writeServiceError(w, err)
+		writeServiceError(w, r, err)
 		return
 	}
 
@@ -298,7 +298,7 @@ func (h *Handler) ResolveUnitConflict(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.svc.ResolveUnitConflict(r.Context(), userID, listID, ingredientID, req.ReferenceUnit, req.ReferenceGrams, req.PreferredUnit); err != nil {
-		writeServiceError(w, err)
+		writeServiceError(w, r, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -317,7 +317,7 @@ func (h *Handler) Approve(w http.ResponseWriter, r *http.Request) {
 
 	list, err := h.svc.Approve(r.Context(), userID, listID)
 	if err != nil {
-		writeServiceError(w, err)
+		writeServiceError(w, r, err)
 		return
 	}
 	auth.WriteJSON(w, http.StatusOK, toListResponse(list))
@@ -346,7 +346,7 @@ func (h *Handler) SetItemChecked(w http.ResponseWriter, r *http.Request) {
 
 	item, err := h.svc.SetItemChecked(r.Context(), userID, itemID, req.IsChecked)
 	if err != nil {
-		writeServiceError(w, err)
+		writeServiceError(w, r, err)
 		return
 	}
 	auth.WriteJSON(w, http.StatusOK, toItemResponse(item))
@@ -362,7 +362,7 @@ type unitResponse struct {
 func (h *Handler) ListUnits(w http.ResponseWriter, r *http.Request) {
 	units, err := h.svc.ListUnits(r.Context())
 	if err != nil {
-		writeServiceError(w, err)
+		writeServiceError(w, r, err)
 		return
 	}
 
@@ -398,7 +398,7 @@ func (h *Handler) AddManualItem(w http.ResponseWriter, r *http.Request) {
 
 	item, err := h.svc.AddManualItem(r.Context(), userID, listID, req.CustomName, req.Quantity, req.Unit)
 	if err != nil {
-		writeServiceError(w, err)
+		writeServiceError(w, r, err)
 		return
 	}
 	auth.WriteJSON(w, http.StatusCreated, toItemResponse(item))
@@ -416,13 +416,13 @@ func (h *Handler) RemoveItem(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.svc.RemoveItem(r.Context(), userID, itemID); err != nil {
-		writeServiceError(w, err)
+		writeServiceError(w, r, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func writeServiceError(w http.ResponseWriter, err error) {
+func writeServiceError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, ErrValidation):
 		auth.WriteError(w, http.StatusBadRequest, "validation_error", err.Error())
@@ -433,7 +433,7 @@ func writeServiceError(w http.ResponseWriter, err error) {
 	case errors.Is(err, ErrConflict):
 		auth.WriteError(w, http.StatusConflict, "conflict", "unresolved ambiguous pairs remain")
 	default:
-		auth.WriteError(w, http.StatusInternalServerError, "internal_error", "something went wrong")
+		auth.WriteInternalError(w, r, err)
 	}
 }
 

@@ -2,6 +2,7 @@ package auth
 
 import (
 	"encoding/json"
+	"log"
 	"net/http"
 
 	"github.com/google/uuid"
@@ -43,4 +44,12 @@ func RequireUserID(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
 		return uuid.UUID{}, false
 	}
 	return userID, true
+}
+
+// WriteInternalError logs err with the request that caused it, then writes
+// the generic 500 body. Clients never see err, so the log line is the only
+// record of a failure.
+func WriteInternalError(w http.ResponseWriter, r *http.Request, err error) {
+	log.Printf("internal error: %s %s: %v", r.Method, r.URL.Path, err)
+	WriteError(w, http.StatusInternalServerError, "internal_error", "something went wrong")
 }

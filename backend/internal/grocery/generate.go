@@ -174,7 +174,10 @@ func applyDiff(ctx context.Context, tx queryer, listID uuid.UUID, needed []merge
 	for _, line := range needed {
 		seen[line.LineKey] = true
 		if row, ok := existing[line.LineKey]; ok {
-			changed := row.isChecked && (line.Quantity != row.quantity || line.UnitID != row.unitID)
+			if line.Quantity == row.quantity && line.UnitID == row.unitID {
+				continue
+			}
+			changed := row.isChecked
 			if _, err := tx.Exec(ctx,
 				`UPDATE grocery_list_items
 				 SET quantity = $1, unit_id = $2, quantity_updated_since_checked = quantity_updated_since_checked OR $3

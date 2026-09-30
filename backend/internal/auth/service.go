@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -15,12 +16,17 @@ import (
 var (
 	ErrInvalidEmail        = errors.New("invalid email address")
 	ErrPasswordTooShort    = errors.New("password must be at least 8 characters")
+	ErrPasswordTooLong     = errors.New("password must be at most 72 bytes")
 	ErrEmailTaken          = errors.New("email is already registered")
 	ErrInvalidCredentials  = errors.New("invalid email or password")
 	ErrRefreshTokenInvalid = errors.New("refresh token is invalid, expired, or revoked")
 )
 
 const minPasswordLength = 8
+
+// maxPasswordBytes is bcrypt's input limit; it rejects anything longer rather
+// than truncating, so a longer password has to be refused up front.
+const maxPasswordBytes = 72
 
 // emailPattern is a deliberately permissive sanity check, not full RFC 5322
 // validation — the only thing that actually proves an address works is
@@ -56,12 +62,24 @@ func NewService(pool *pgxpool.Pool, jwtSecret []byte, accessTokenTTL, refreshTok
 	}
 }
 
+// NormalizeEmail is the one canonical form of an address: trimmed and
+// lowercased. Everything that stores or looks up users.email goes through it
+// (the database also enforces lowercase), so the same mailbox can't become two
+// accounts.
+func NormalizeEmail(email string) string {
+	return strings.ToLower(strings.TrimSpace(email))
+}
+
 func (s *Service) Signup(ctx context.Context, email, password, userAgent string) (AuthResult, error) {
+	email = NormalizeEmail(email)
 	if !emailPattern.MatchString(email) {
 		return AuthResult{}, ErrInvalidEmail
 	}
 	if len(password) < minPasswordLength {
 		return AuthResult{}, ErrPasswordTooShort
+	}
+	if len(password) > maxPasswordBytes {
+		return AuthResult{}, ErrPasswordTooLong
 	}
 
 	passwordHash, err := HashPassword(password)
@@ -86,6 +104,7 @@ func (s *Service) Signup(ctx context.Context, email, password, userAgent string)
 }
 
 func (s *Service) Login(ctx context.Context, email, password, userAgent string) (AuthResult, error) {
+	email = NormalizeEmail(email)
 	var user User
 	var passwordHash string
 	err := s.pool.QueryRow(ctx,

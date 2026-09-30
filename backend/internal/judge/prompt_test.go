@@ -57,7 +57,6 @@ func TestParseReply_DropsWhatDoesNotFit(t *testing.T) {
 		{"unknown verdict value", `[{"id": 1, "verdict": "maybe", "reason": "x"}]`},
 		{"id not among the pairs asked about", `[{"id": 99, "verdict": "same", "reason": "x"}]`},
 		{"missing verdict field", `[{"id": 1, "reason": "x"}]`},
-		{"wrapped in prose", "Here you go:\n" + `[{"id": 1, "verdict": "bogus", "reason": "x"}]` + "\nHope that helps!"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -69,10 +68,26 @@ func TestParseReply_DropsWhatDoesNotFit(t *testing.T) {
 	}
 }
 
-func TestParseReply_DuplicateIDKeepsNeitherOrOnlyOne_NeverBoth(t *testing.T) {
+func TestParseReply_ExtractsTheArrayFromSurroundingProse(t *testing.T) {
+	raw := "Here you go:\n" + `[{"id": 1, "verdict": "same", "reason": "x"}]` + "\nHope that helps!"
+	got := parseReply(raw, map[int]bool{1: true})
+	if len(got) != 1 || got[0].ID != 1 || got[0].Verdict != "same" || got[0].Reason != "x" {
+		t.Errorf("parseReply = %+v, want the single verdict inside the prose", got)
+	}
+}
+
+func TestParseReply_ExtractsTheArrayFromACodeFence(t *testing.T) {
+	raw := "```json\n" + `[{"id": 1, "verdict": "different", "reason": "x"}]` + "\n```"
+	got := parseReply(raw, map[int]bool{1: true})
+	if len(got) != 1 || got[0].Verdict != "different" {
+		t.Errorf("parseReply = %+v, want the verdict inside the fence", got)
+	}
+}
+
+func TestParseReply_DuplicateIDKeepsTheFirstVerdictOnly(t *testing.T) {
 	raw := `[{"id": 1, "verdict": "same", "reason": "a"}, {"id": 1, "verdict": "different", "reason": "b"}]`
 	got := parseReply(raw, map[int]bool{1: true})
-	if len(got) > 1 {
-		t.Errorf("got %d verdicts for a duplicated id, want at most 1", len(got))
+	if len(got) != 1 || got[0].Verdict != "same" || got[0].Reason != "a" {
+		t.Errorf("parseReply = %+v, want exactly the first verdict for the duplicated id", got)
 	}
 }

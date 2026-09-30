@@ -142,7 +142,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 
 	recipe, err := h.svc.Create(r.Context(), userID, input)
 	if err != nil {
-		writeRecipeError(w, err)
+		writeRecipeError(w, r, err)
 		return
 	}
 
@@ -161,7 +161,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	}
 	recipeList, err := h.svc.List(r.Context(), userID, filter)
 	if err != nil {
-		auth.WriteError(w, http.StatusInternalServerError, "internal_error", "something went wrong")
+		auth.WriteInternalError(w, r, err)
 		return
 	}
 
@@ -186,7 +186,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 
 	recipe, err := h.svc.Get(r.Context(), userID, recipeID)
 	if err != nil {
-		writeRecipeError(w, err)
+		writeRecipeError(w, r, err)
 		return
 	}
 
@@ -218,7 +218,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 
 	recipe, err := h.svc.Update(r.Context(), userID, recipeID, input)
 	if err != nil {
-		writeRecipeError(w, err)
+		writeRecipeError(w, r, err)
 		return
 	}
 
@@ -238,7 +238,7 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.svc.Delete(r.Context(), userID, recipeID); err != nil {
-		writeRecipeError(w, err)
+		writeRecipeError(w, r, err)
 		return
 	}
 
@@ -257,7 +257,7 @@ func (h *Handler) SearchIngredients(w http.ResponseWriter, r *http.Request) {
 
 	matches, err := h.svc.SearchIngredients(r.Context(), r.URL.Query().Get("query"))
 	if err != nil {
-		auth.WriteError(w, http.StatusInternalServerError, "internal_error", "something went wrong")
+		auth.WriteInternalError(w, r, err)
 		return
 	}
 
@@ -318,14 +318,14 @@ func (h *Handler) Import(w http.ResponseWriter, r *http.Request) {
 
 	recipe, err := h.svc.CreateImported(r.Context(), userID, req.URL, input)
 	if err != nil {
-		writeRecipeError(w, err)
+		writeRecipeError(w, r, err)
 		return
 	}
 
 	auth.WriteJSON(w, http.StatusCreated, toRecipeResponse(recipe))
 }
 
-func writeRecipeError(w http.ResponseWriter, err error) {
+func writeRecipeError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, ErrValidation):
 		auth.WriteError(w, http.StatusBadRequest, "validation_error", err.Error())
@@ -336,7 +336,7 @@ func writeRecipeError(w http.ResponseWriter, err error) {
 	case errors.Is(err, ErrInUse):
 		auth.WriteError(w, http.StatusConflict, "recipe_in_use", "This recipe is used in a weekly plan. Remove it from your plan before deleting it.")
 	default:
-		auth.WriteError(w, http.StatusInternalServerError, "internal_error", "something went wrong")
+		auth.WriteInternalError(w, r, err)
 	}
 }
 

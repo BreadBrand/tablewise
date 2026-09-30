@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestGenerate_ExactUnitMatchSumsAcrossRecipes(t *testing.T) {
@@ -179,8 +180,8 @@ func TestGenerate_ForbiddenForNonOwner(t *testing.T) {
 	planID := createTestWeek(t, pool, userA)
 
 	_, err := svc.Generate(context.Background(), userB, planID)
-	if err == nil {
-		t.Fatal("Generate() error = nil, want ErrForbidden")
+	if !errors.Is(err, ErrForbidden) {
+		t.Fatalf("Generate() error = %v, want ErrForbidden", err)
 	}
 }
 
@@ -191,8 +192,8 @@ func TestGetForPlan_ReturnsNotFoundBeforeFirstGenerate(t *testing.T) {
 	planID := createTestWeek(t, pool, userID)
 
 	_, err := svc.GetForPlan(context.Background(), userID, planID)
-	if err == nil {
-		t.Fatal("GetForPlan() error = nil, want ErrNotFound")
+	if !errors.Is(err, ErrNotFound) {
+		t.Fatalf("GetForPlan() error = %v, want ErrNotFound", err)
 	}
 }
 
@@ -609,4 +610,58 @@ func TestGenerate_LeftoverSlotDoesNotDoubleCountAlongsideNormalSlotForSameRecipe
 	if got := list.Items[0].Quantity; got != 2 {
 		t.Errorf("Quantity = %v, want 2 -- only the normal slot should contribute, the leftover slot must not double it to 4", got)
 	}
+}
+
+// Regenerating rewrites only the lines whose quantity or unit changed. The
+// row's xmin is the transaction that last wrote it, so an untouched line keeps
+// its xmin and a changed one gets a new one.
+func TestGenerate_RegenerateOnlyWritesLinesThatChanged(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	planID := createTestWeek(t, pool, userID)
+	cupID := ensureUnit(t, pool, "cup", "c", "volume", 236.588)
+	flourID := createTestIngredient(t, pool, "flour-"+uuid.New().String())
+	sugarID := createTestIngredient(t, pool, "sugar-"+uuid.New().String())
+
+	flourRecipe := createTestRecipeWithIngredient(t, pool, userID, flourID, cupID, 2)
+	sugarRecipe := createTestRecipeWithIngredient(t, pool, userID, sugarID, cupID, 1)
+	addPlanSlot(t, pool, planID, flourRecipe, 0, "breakfast", 1)
+	addPlanSlot(t, pool, planID, sugarRecipe, 1, "lunch", 1)
+
+	if _, err := svc.Generate(context.Background(), userID, planID); err != nil {
+		t.Fatalf("first Generate: %v", err)
+	}
+	xminFlour, xminSugar := itemXmin(t, pool, flourID), itemXmin(t, pool, sugarID)
+
+	if _, err := pool.Exec(context.Background(), `UPDATE recipe_ingredients SET quantity = 3 WHERE recipe_id = $1`, sugarRecipe); err != nil {
+		t.Fatalf("changing the sugar quantity: %v", err)
+	}
+	if _, err := svc.Generate(context.Background(), userID, planID); err != nil {
+		t.Fatalf("second Generate: %v", err)
+	}
+
+	if got := itemXmin(t, pool, flourID); got != xminFlour {
+		t.Errorf("the unchanged flour line was rewritten (xmin %s -> %s)", xminFlour, got)
+	}
+	if got := itemXmin(t, pool, sugarID); got == xminSugar {
+		t.Error("the changed sugar line was not rewritten")
+	}
+	var quantity float64
+	if err := pool.QueryRow(context.Background(), `SELECT quantity FROM grocery_list_items WHERE ingredient_id = $1`, sugarID).Scan(&quantity); err != nil {
+		t.Fatalf("reading sugar quantity: %v", err)
+	}
+	if quantity != 3 {
+		t.Errorf("sugar quantity = %v, want 3", quantity)
+	}
+}
+
+func itemXmin(t *testing.T, pool *pgxpool.Pool, ingredientID uuid.UUID) string {
+	t.Helper()
+	var xmin string
+	if err := pool.QueryRow(context.Background(),
+		`SELECT xmin::text FROM grocery_list_items WHERE ingredient_id = $1`, ingredientID).Scan(&xmin); err != nil {
+		t.Fatalf("reading xmin for ingredient %v: %v", ingredientID, err)
+	}
+	return xmin
 }

@@ -47,7 +47,7 @@ func (h *Handler) Members(w http.ResponseWriter, r *http.Request) {
 
 	members, err := h.svc.Members(r.Context(), userID)
 	if err != nil {
-		auth.WriteError(w, http.StatusInternalServerError, "internal_error", "something went wrong")
+		auth.WriteInternalError(w, r, err)
 		return
 	}
 
@@ -76,7 +76,7 @@ func (h *Handler) SendInvite(w http.ResponseWriter, r *http.Request) {
 
 	invite, err := h.svc.Invite(r.Context(), userID, req.Email)
 	if err != nil {
-		writeHouseholdError(w, err)
+		writeHouseholdError(w, r, err)
 		return
 	}
 	auth.WriteJSON(w, http.StatusCreated, toInviteResponse(invite))
@@ -90,7 +90,7 @@ func (h *Handler) ListInvites(w http.ResponseWriter, r *http.Request) {
 
 	sent, received, err := h.svc.ListInvites(r.Context(), userID)
 	if err != nil {
-		auth.WriteError(w, http.StatusInternalServerError, "internal_error", "something went wrong")
+		auth.WriteInternalError(w, r, err)
 		return
 	}
 
@@ -118,7 +118,7 @@ func (h *Handler) Accept(w http.ResponseWriter, r *http.Request) {
 
 	invite, err := h.svc.Accept(r.Context(), userID, inviteID)
 	if err != nil {
-		writeHouseholdError(w, err)
+		writeHouseholdError(w, r, err)
 		return
 	}
 	auth.WriteJSON(w, http.StatusOK, toInviteResponse(invite))
@@ -136,7 +136,7 @@ func (h *Handler) Decline(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.svc.Decline(r.Context(), userID, inviteID); err != nil {
-		writeHouseholdError(w, err)
+		writeHouseholdError(w, r, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -154,7 +154,7 @@ func (h *Handler) Cancel(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.svc.Cancel(r.Context(), userID, inviteID); err != nil {
-		writeHouseholdError(w, err)
+		writeHouseholdError(w, r, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -167,13 +167,13 @@ func (h *Handler) Leave(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.svc.Leave(r.Context(), userID); err != nil {
-		auth.WriteError(w, http.StatusInternalServerError, "internal_error", "something went wrong")
+		auth.WriteInternalError(w, r, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func writeHouseholdError(w http.ResponseWriter, err error) {
+func writeHouseholdError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, ErrValidation):
 		auth.WriteError(w, http.StatusBadRequest, "validation_error", err.Error())
@@ -182,7 +182,7 @@ func writeHouseholdError(w http.ResponseWriter, err error) {
 	case errors.Is(err, ErrForbidden):
 		auth.WriteError(w, http.StatusForbidden, "forbidden", err.Error())
 	default:
-		auth.WriteError(w, http.StatusInternalServerError, "internal_error", "something went wrong")
+		auth.WriteInternalError(w, r, err)
 	}
 }
 

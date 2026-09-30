@@ -2,9 +2,13 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"log"
 	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/joho/godotenv"
@@ -33,7 +37,8 @@ func main() {
 		log.Fatalf("loading config: %v", err)
 	}
 
-	ctx := context.Background()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	pool, err := db.NewPool(ctx, cfg.DatabaseURL)
 	if err != nil {
 		log.Fatalf("connecting to database: %v", err)
@@ -85,18 +90,45 @@ func main() {
 
 	judgeTracker := judge.NewStatusTracker(cfg.JudgeEnabled && cfg.AnthropicAPIKey != "", cfg.JudgeDailyCallLimit)
 	judgeHandler := judge.NewHandler(judgeTracker)
+	var judgeDone <-chan struct{}
 	if cfg.JudgeEnabled && cfg.AnthropicAPIKey != "" {
 		anthropicJudge := judge.NewAnthropicJudge(cfg.AnthropicAPIKey, cfg.JudgeModel)
 		pipeline := judge.NewPipeline(pool, anthropicJudge, judgeTracker, cfg.JudgeModel, groceryService)
-		pipeline.Start(ctx)
+		judgeDone = pipeline.Start(ctx)
 		recipesService.WithIdentityQueue(pipeline)
 	}
 
 	router := httpapi.NewRouter(cfg.JWTSigningSecret, cfg.FrontendOrigin, authHandler, recipesHandler, plansHandler, groceryHandler, householdHandler, eventsHandler, judgeHandler)
 
-	addr := ":" + cfg.Port
-	log.Printf("listening on %s", addr)
-	if err := http.ListenAndServe(addr, router); err != nil {
+	// No WriteTimeout: the SSE stream is a response that stays open for minutes.
+	srv := &http.Server{
+		Addr:              ":" + cfg.Port,
+		Handler:           router,
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
+
+	serveErr := make(chan error, 1)
+	go func() { serveErr <- srv.ListenAndServe() }()
+	log.Printf("listening on %s", srv.Addr)
+
+	select {
+	case err := <-serveErr:
 		log.Fatalf("server exited: %v", err)
+	case <-ctx.Done():
+	}
+
+	log.Printf("shutting down")
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		// Open SSE streams never finish on their own, so a timeout here is expected.
+		if !errors.Is(err, context.DeadlineExceeded) {
+			log.Printf("shutdown: %v", err)
+		}
+		_ = srv.Close()
+	}
+	if judgeDone != nil {
+		<-judgeDone
 	}
 }

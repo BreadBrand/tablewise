@@ -15,7 +15,7 @@ Target: PostgreSQL, normalized to 3NF. Types are Postgres-flavored; adjust to ta
 | column | type | notes |
 |---|---|---|
 | id | uuid, PK | |
-| email | text, unique, not null | |
+| email | text, unique, not null | always lowercase (enforced by a CHECK constraint); the app trims and lowercases on signup, login and invite |
 | password_hash | text, not null | |
 | created_at | timestamptz, not null, default now() | |
 
