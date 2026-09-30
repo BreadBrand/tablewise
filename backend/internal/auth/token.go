@@ -16,12 +16,11 @@ var ErrAccessTokenInvalid = errors.New("access token is invalid or expired")
 
 func ParseAccessToken(secret []byte, tokenString string) (uuid.UUID, error) {
 	claims := &jwt.RegisteredClaims{}
+	// Only HS256 is ever issued, and a token must carry an expiry: jwt v5
+	// otherwise accepts a signed token with none, which would never lapse.
 	_, err := jwt.ParseWithClaims(tokenString, claims, func(token *jwt.Token) (interface{}, error) {
-		if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
-			return nil, ErrAccessTokenInvalid
-		}
 		return secret, nil
-	})
+	}, jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}), jwt.WithExpirationRequired())
 	if err != nil {
 		return uuid.UUID{}, ErrAccessTokenInvalid
 	}
