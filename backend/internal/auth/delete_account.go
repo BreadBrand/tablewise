@@ -54,7 +54,7 @@ func (s *Service) DeleteAccount(ctx context.Context, userID uuid.UUID, password 
 		return err
 	}
 
-	if err := handOffSharedData(ctx, tx, userID, partnerID); err != nil {
+	if err := handOffSharedData(ctx, tx, userID, householdID, partnerID); err != nil {
 		return err
 	}
 	if partnerID == nil {
@@ -84,6 +84,17 @@ func (s *Service) DeleteAccount(ctx context.Context, userID uuid.UUID, password 
 // instead of deadlocking, then the partner's membership row so a concurrent
 // Leave by the partner waits for this transaction. It returns the user's
 // household and their partner, or nil when they are alone.
+//
+// Notes for future changes:
+//   - Two partners deleting at the same moment do not deadlock only because
+//     their accepted invite row survives and both take invite row locks first,
+//     in id order. A future invite-cleanup job must not silently change that.
+//   - Members of a FORMER household that receive plans or recipes in
+//     handOffSharedData are not locked. If such a member is deleted
+//     concurrently, this transaction fails safe on a foreign key, rolls back
+//     and can be retried.
+//   - Invite takes no locks, so an Invite racing a delete can make one side
+//     fail on a foreign key; no data is affected.
 func lockAccountRows(ctx context.Context, tx pgx.Tx, userID uuid.UUID) (householdID uuid.UUID, partnerID *uuid.UUID, err error) {
 	if _, err = tx.Exec(ctx,
 		`SELECT id FROM household_invites WHERE inviting_user_id = $1 OR invited_user_id = $1 ORDER BY id FOR UPDATE`, userID); err != nil {
@@ -125,6 +136,13 @@ func deleteSoloHousehold(ctx context.Context, tx pgx.Tx, userID, householdID uui
 	if _, err := tx.Exec(ctx, `DELETE FROM weekly_plans WHERE household_id = $1`, householdID); err != nil {
 		return err
 	}
+	// After the hand-off, every plan still created by the user is in a household
+	// with no other member (they would cascade with the user row anyway). Remove
+	// them now so the recipes they reference are not left ownerless by the
+	// recipe delete below.
+	if _, err := tx.Exec(ctx, `DELETE FROM weekly_plans WHERE user_id = $1`, userID); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(ctx,
 		`DELETE FROM recipes WHERE owner_user_id = $1
 		   AND NOT EXISTS (SELECT 1 FROM plan_slots ps WHERE ps.recipe_id = recipes.id)`, userID); err != nil {
@@ -137,7 +155,7 @@ func deleteSoloHousehold(ctx context.Context, tx pgx.Tx, userID, householdID uui
 // handOffSharedData gives plans and recipes the user created to the people who
 // still use them, so deleting the user row (plans cascade on user_id, recipes
 // would be orphaned) does not take a household's data with it.
-func handOffSharedData(ctx context.Context, tx pgx.Tx, userID uuid.UUID, partnerID *uuid.UUID) error {
+func handOffSharedData(ctx context.Context, tx pgx.Tx, userID, householdID uuid.UUID, partnerID *uuid.UUID) error {
 	// Plans the user created, in any household that has another member: the
 	// current one and any earlier one a partner stayed in.
 	if _, err := tx.Exec(ctx,
@@ -150,8 +168,10 @@ func handOffSharedData(ctx context.Context, tx pgx.Tx, userID uuid.UUID, partner
 	}
 
 	// Recipes the user owns that some household's plan still uses go to a
-	// member of that household. Recipes are not shared between households, so
-	// in practice there is exactly one.
+	// member of that household. Recipe visibility follows the owner's current
+	// household, so a recipe can be used by both the current household and a
+	// former one; the current household ($2) wins, so the current partner never
+	// loses a recipe on their own plans.
 	if _, err := tx.Exec(ctx,
 		`UPDATE recipes r SET owner_user_id = m.user_id
 		 FROM (SELECT DISTINCT ON (ps.recipe_id) ps.recipe_id, hm.user_id
@@ -159,8 +179,8 @@ func handOffSharedData(ctx context.Context, tx pgx.Tx, userID uuid.UUID, partner
 		       JOIN recipes ro ON ro.id = ps.recipe_id AND ro.owner_user_id = $1
 		       JOIN weekly_plans wp ON wp.id = ps.weekly_plan_id
 		       JOIN household_members hm ON hm.household_id = wp.household_id AND hm.user_id <> $1
-		       ORDER BY ps.recipe_id, hm.user_id) m
-		 WHERE r.id = m.recipe_id`, userID); err != nil {
+		       ORDER BY ps.recipe_id, (wp.household_id = $2) DESC, hm.user_id) m
+		 WHERE r.id = m.recipe_id`, userID, householdID); err != nil {
 		return err
 	}
 

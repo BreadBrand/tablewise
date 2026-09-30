@@ -477,3 +477,67 @@ func TestDeleteAccount_OnlyTheDeletedUsersMergeDecisionsGo(t *testing.T) {
 		t.Error("the partner's merge decision was removed")
 	}
 }
+
+func TestDeleteAccount_SoloUsersRecipeUsedOnlyByTheirOwnAbandonedHouseholdIsDeleted(t *testing.T) {
+	svc := newTestService(t)
+	pool := svc.pool
+	_, password, res := signupTestUser(t, svc)
+	uid := res.User.ID
+
+	// A household the user left behind when they joined someone else's: no
+	// members, but their own plan, slot and grocery list remain in it.
+	abandoned := insertHousehold(t, pool)
+	recipe := insertRecipe(t, pool, &uid, "Planned in the abandoned household")
+	plan := insertPlan(t, pool, uid, abandoned, "2026-09-06")
+	slot := insertSlot(t, pool, plan, recipe)
+	list := insertList(t, pool, plan)
+
+	if err := svc.DeleteAccount(context.Background(), uid, password); err != nil {
+		t.Fatalf("DeleteAccount: %v", err)
+	}
+	for _, gone := range []struct {
+		name, query string
+		id          uuid.UUID
+	}{
+		{"recipe", `SELECT 1 FROM recipes WHERE id = $1`, recipe},
+		{"plan", `SELECT 1 FROM weekly_plans WHERE id = $1`, plan},
+		{"plan slot", `SELECT 1 FROM plan_slots WHERE id = $1`, slot},
+		{"grocery list", `SELECT 1 FROM grocery_lists WHERE id = $1`, list},
+	} {
+		if rowExists(t, pool, gone.query, gone.id) {
+			t.Errorf("the %s survived as ownerless data after deleting the account", gone.name)
+		}
+	}
+}
+
+func TestDeleteAccount_RecipeUsedByCurrentAndFormerHouseholdGoesToCurrentPartner(t *testing.T) {
+	svc := newTestService(t)
+	pool := svc.pool
+
+	for round := 0; round < 4; round++ {
+		_, password, res := signupTestUser(t, svc)
+		_, _, a := signupTestUser(t, svc)
+		_, _, b := signupTestUser(t, svc)
+		uid := res.User.ID
+		// Whichever of a and b has the lower id is the former partner, so a
+		// hand-off that picks by id order would pick the wrong household.
+		former, current := a.User.ID, b.User.ID
+		if current.String() < former.String() {
+			former, current = current, former
+		}
+		shared := userHousehold(t, pool, uid)
+		moveToHousehold(t, pool, current, shared)
+		formerHousehold := userHousehold(t, pool, former)
+
+		recipe := insertRecipe(t, pool, &uid, "Planned in both households")
+		insertSlot(t, pool, insertPlan(t, pool, uid, formerHousehold, "2026-09-06"), recipe)
+		insertSlot(t, pool, insertPlan(t, pool, current, shared, "2026-09-13"), recipe)
+
+		if err := svc.DeleteAccount(context.Background(), uid, password); err != nil {
+			t.Fatalf("round %d DeleteAccount: %v", round, err)
+		}
+		if got := ownerOf(t, pool, recipe); got == nil || *got != current {
+			t.Errorf("round %d: recipe owner = %v, want the current partner %v (former partner is %v)", round, got, current, former)
+		}
+	}
+}
