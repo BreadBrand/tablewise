@@ -108,13 +108,44 @@ func newSafeHTTPClient(allowPrivateIPs bool) *http.Client {
 	}
 }
 
+// blockedRanges are IPv4 ranges the standard library's classifiers miss but
+// that never belong to a public web server. 100.64.0.0/10 (carrier-grade NAT)
+// matters most: some clouds serve instance metadata from it.
+var blockedRanges = mustParseCIDRs(
+	"0.0.0.0/8",     // "this network"
+	"100.64.0.0/10", // carrier-grade NAT
+	"192.0.0.0/24",  // IETF protocol assignments
+	"198.18.0.0/15", // benchmarking
+	"240.0.0.0/4",   // reserved, includes the 255.255.255.255 broadcast
+)
+
+func mustParseCIDRs(cidrs ...string) []*net.IPNet {
+	nets := make([]*net.IPNet, len(cidrs))
+	for i, c := range cidrs {
+		_, n, err := net.ParseCIDR(c)
+		if err != nil {
+			panic(err)
+		}
+		nets[i] = n
+	}
+	return nets
+}
+
 // isPubliclyRoutable reports whether ip is safe to let the server connect
 // to on a user's behalf -- false for loopback, link-local (this covers the
-// 169.254.169.254 cloud metadata endpoint too), unspecified, and RFC1918/
-// unique-local private ranges.
+// 169.254.169.254 cloud metadata endpoint too), unspecified, multicast,
+// RFC1918/unique-local private ranges, and the special-purpose IPv4 ranges
+// in blockedRanges. IPv4-mapped IPv6 addresses are judged as their IPv4 form.
 func isPubliclyRoutable(ip net.IP) bool {
-	if ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsUnspecified() || ip.IsPrivate() {
+	if ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsMulticast() || ip.IsUnspecified() || ip.IsPrivate() {
 		return false
+	}
+	if v4 := ip.To4(); v4 != nil {
+		for _, n := range blockedRanges {
+			if n.Contains(v4) {
+				return false
+			}
+		}
 	}
 	return true
 }

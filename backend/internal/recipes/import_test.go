@@ -1,10 +1,11 @@
 package recipes
 
 import (
+	"errors"
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -22,6 +23,23 @@ func TestIsPubliclyRoutable(t *testing.T) {
 		{"private class B", "172.16.0.5", false},
 		{"private class C", "192.168.1.5", false},
 		{"unspecified", "0.0.0.0", false},
+		{"this-network 0.0.0.0/8", "0.1.2.3", false},
+		{"carrier-grade NAT low edge", "100.64.0.0", false},
+		{"carrier-grade NAT", "100.100.100.200", false}, // Alibaba Cloud metadata lives here
+		{"carrier-grade NAT high edge", "100.127.255.255", false},
+		{"just below carrier-grade NAT", "100.63.255.255", true},
+		{"just above carrier-grade NAT", "100.128.0.0", true},
+		{"benchmarking 198.18.0.0/15", "198.18.0.1", false},
+		{"IETF protocol assignments", "192.0.0.8", false},
+		{"multicast IPv4", "224.0.0.1", false},
+		{"multicast IPv6", "ff02::1", false},
+		{"reserved/broadcast", "255.255.255.255", false},
+		{"IPv4-mapped loopback", "::ffff:127.0.0.1", false},
+		{"IPv4-mapped private", "::ffff:10.0.0.1", false},
+		{"IPv4-mapped carrier-grade NAT", "::ffff:100.64.0.1", false},
+		{"IPv6 unique-local", "fd12:3456::1", false},
+		{"IPv6 link-local", "fe80::1", false},
+		{"public IPv6", "2606:4700:4700::1111", true},
 	}
 
 	for _, c := range cases {
@@ -262,17 +280,19 @@ func TestFetchAndParseRecipe_NoRecipeReturnsNotFoundError(t *testing.T) {
 }
 
 func TestFetchAndParseRecipe_BlocksPrivateIPInProduction(t *testing.T) {
+	var hits atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
 		_, _ = w.Write([]byte(`<html></html>`))
 	}))
 	defer server.Close()
 
 	imp := newImporter() // production importer, no loopback override
 	_, err := imp.fetchAndParseRecipe(t.Context(), server.URL)
-	if err == nil {
-		t.Fatal("expected the production importer to reject a loopback target, got nil")
+	if !errors.Is(err, ErrFetchFailed) {
+		t.Fatalf("error = %v, want ErrFetchFailed", err)
 	}
-	if !strings.Contains(err.Error(), "fetch") && !isErrFetchFailed(err) {
-		t.Errorf("expected a fetch-failure error, got %v", err)
+	if got := hits.Load(); got != 0 {
+		t.Errorf("the loopback server received %d request(s); the connection must be refused before any request is sent", got)
 	}
 }
