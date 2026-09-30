@@ -32,8 +32,9 @@ remain, and the user's devices are signed out.
 - `recipes.owner_user_id` is `ON DELETE SET NULL`. A deleted user's recipes
   would become ownerless, invisible to the partner (visibility is own-household
   or starter), yet still referenced by the partner's plan slots.
-- `household_invites` references `users` with no `ON DELETE`, so any user with
-  invite history cannot be deleted today.
+- `household_invites` references `users` (inviting and invited) with no
+  `ON DELETE`, so a user with invite history cannot be deleted by removing the
+  user row alone.
 - Already cascading from `users`: `household_members`, `refresh_tokens`,
   `ingredient_merge_decisions`.
 - `households` has no owner column; a solo household is an orphan once its only
@@ -61,40 +62,42 @@ needs household knowledge, so it does its household SQL directly inside its own
 transaction instead of importing the household package (which already imports
 `auth`).
 
-One transaction:
+One transaction. Locks are taken in the same order as `household.Accept`
+(invite rows, then the user's membership row, then the household row) so the
+two serialize instead of deadlocking:
 
-1. Load the user's password hash and verify it. On mismatch return
+1. Load the password hash and verify it. On mismatch return
    `ErrInvalidPassword` before changing anything.
-2. Lock the user's `household_members` row `FOR UPDATE`, then the household row
-   `FOR UPDATE` (same lock order as `household.Accept`, so a concurrent accept,
-   leave or delete serializes instead of racing).
-3. Find the remaining member of the household, if any.
-4. **If there is a partner:**
-   - `UPDATE recipes SET owner_user_id = <partner> WHERE owner_user_id = <user>`
-   - `UPDATE weekly_plans SET user_id = <partner> WHERE user_id = <user> AND household_id = <household>`
-5. **If solo:**
-   - delete `weekly_plans` where `household_id = <household>` (cascades slots,
-     grocery lists, auto-merges), including plans created by a former partner
-   - recipes owned by the user that a plan slot still references belong to a
-     *former* household's plans (the user left that household earlier; recipes
-     are never shared between households, so there is exactly one such
-     household). Give each to a current member of that household, so the people
-     using it can still see, edit and delete it. Without this the recipe would
-     be left ownerless, which no one can view or modify
-   - delete the remaining recipes owned by the user
-   - delete the household row
-6. Delete the user row. This cascades the membership, refresh tokens, merge
-   decisions, and (new migration) all invites sent or received.
-7. Commit, then disconnect the user's live-sync streams.
+2. Lock the user's invite rows (sent or received), their `household_members`
+   row, their household row, and the partner's membership row (so a concurrent
+   `Leave` by the partner waits). Find the partner, if any.
+3. **Plans the user created, in any household.** Where that household has
+   another member, set `weekly_plans.user_id` to that member. This covers the
+   current household and any earlier one a partner still uses; without it the
+   `user_id` cascade would delete a partner's plans and grocery lists.
+4. **Recipes the user owns that a plan slot references.** Give each to a member
+   (other than the user) of a household whose plan references it, so the people
+   using it can still see, edit and delete it. Recipes are never shared between
+   households, so in practice that is exactly one household.
+5. **Remaining recipes the user owns:**
+   - with a partner: give them to the partner;
+   - solo: delete the ones no plan slot references. A recipe still referenced
+     by a household that has no members is left to the existing `SET NULL`
+     instead of failing the deletion on the slot's foreign key.
+6. **Solo only:** delete every `weekly_plans` row with `household_id` = the
+   user's household (this includes plans created by a former partner, which
+   would otherwise block deleting the household row), then delete the
+   household. Its membership and its invites go with it by cascade.
+7. Delete the user's remaining invites (`household_invites` foreign keys to
+   `users` do not cascade), then the user row. This cascades the membership,
+   refresh tokens, merge decisions, and any plans from step 3 that had no
+   other household member.
+8. Commit, then disconnect the user's live-sync streams.
 
-Plans the user created in an *earlier* household (from before they joined the
-current one) are not reachable by anyone and are removed by the `user_id`
-cascade.
+### No migration
 
-### Migration 000034
-
-`household_invites.inviting_user_id` and `invited_user_id` become
-`ON DELETE CASCADE`. Down migration restores the original constraints.
+`household_invites.household_id` already cascades, and the two user foreign
+keys are removed by an explicit `DELETE` in step 7, so the schema is unchanged.
 
 ### Not changed
 
@@ -121,11 +124,14 @@ Backend (real database, following the existing household/auth tests):
 - two-person household: partner keeps plans, grocery lists and slots; recipes
   and plans are now owned by the partner; partner can still edit them
 - wrong password: nothing changes, 403 `invalid_password`
-- pending invites sent and received are removed; a user with invite history can
-  be deleted
+- invites sent and received are removed; a user with invite history can be
+  deleted; a cancelled invite from a former member does not block deleting a
+  solo household
 - refresh tokens no longer work afterwards
 - solo household containing a plan created by a former partner is deleted
   without a foreign-key error
+- plans and recipes of an earlier household whose partner remains survive and
+  belong to that partner
 - solo user whose old recipe is still used by a former partner's plan: deletion
   succeeds, the recipe now belongs to the former partner, who can open and edit
   it, and their slot is intact
