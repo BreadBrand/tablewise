@@ -95,7 +95,7 @@ func (h *Handler) Plans(w http.ResponseWriter, r *http.Request) {
 
 	plan, err := h.svc.GetOrCreateWeek(r.Context(), userID, weekStart)
 	if err != nil {
-		auth.WriteError(w, http.StatusInternalServerError, "internal_error", "something went wrong")
+		auth.WriteInternalError(w, r, err)
 		return
 	}
 
@@ -105,7 +105,7 @@ func (h *Handler) Plans(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) listWeeks(w http.ResponseWriter, r *http.Request, userID uuid.UUID) {
 	weeks, err := h.svc.ListWeeks(r.Context(), userID)
 	if err != nil {
-		auth.WriteError(w, http.StatusInternalServerError, "internal_error", "something went wrong")
+		auth.WriteInternalError(w, r, err)
 		return
 	}
 
@@ -162,7 +162,7 @@ func (h *Handler) AddSlot(w http.ResponseWriter, r *http.Request) {
 		IsLeftover:         req.IsLeftover,
 	})
 	if err != nil {
-		writePlanError(w, err)
+		writePlanError(w, r, err)
 		return
 	}
 
@@ -198,7 +198,7 @@ func (h *Handler) UpdateSlot(w http.ResponseWriter, r *http.Request) {
 
 	slot, err := h.svc.UpdateSlotServings(r.Context(), userID, planID, slotID, req.ServingsMultiplier)
 	if err != nil {
-		writePlanError(w, err)
+		writePlanError(w, r, err)
 		return
 	}
 
@@ -236,7 +236,7 @@ func (h *Handler) MoveSlot(w http.ResponseWriter, r *http.Request) {
 
 	slot, err := h.svc.MoveSlot(r.Context(), userID, planID, slotID, req.DayOfWeek, req.MealType, req.SlotOrder)
 	if err != nil {
-		writePlanError(w, err)
+		writePlanError(w, r, err)
 		return
 	}
 
@@ -261,7 +261,7 @@ func (h *Handler) RemoveSlot(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.svc.RemoveSlot(r.Context(), userID, planID, slotID); err != nil {
-		writePlanError(w, err)
+		writePlanError(w, r, err)
 		return
 	}
 
@@ -281,14 +281,14 @@ func (h *Handler) ResetWeek(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.svc.ResetWeek(r.Context(), userID, planID); err != nil {
-		writePlanError(w, err)
+		writePlanError(w, r, err)
 		return
 	}
 
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func writePlanError(w http.ResponseWriter, err error) {
+func writePlanError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, ErrValidation):
 		auth.WriteError(w, http.StatusBadRequest, "validation_error", err.Error())
@@ -297,7 +297,7 @@ func writePlanError(w http.ResponseWriter, err error) {
 	case errors.Is(err, ErrForbidden):
 		auth.WriteError(w, http.StatusForbidden, "forbidden", err.Error())
 	default:
-		auth.WriteError(w, http.StatusInternalServerError, "internal_error", "something went wrong")
+		auth.WriteInternalError(w, r, err)
 	}
 }
 

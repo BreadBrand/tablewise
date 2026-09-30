@@ -55,7 +55,7 @@ func (h *Handler) Ticket(w http.ResponseWriter, r *http.Request) {
 	}
 	ticket, err := h.tickets.Issue(userID)
 	if err != nil {
-		auth.WriteError(w, http.StatusInternalServerError, "internal_error", "something went wrong")
+		auth.WriteInternalError(w, r, err)
 		return
 	}
 	auth.WriteJSON(w, http.StatusOK, map[string]string{"ticket": ticket})
@@ -71,7 +71,7 @@ func (h *Handler) Stream(w http.ResponseWriter, r *http.Request) {
 	}
 	householdID, err := h.households.HouseholdIDForUser(r.Context(), userID)
 	if err != nil {
-		auth.WriteError(w, http.StatusInternalServerError, "internal_error", "something went wrong")
+		auth.WriteInternalError(w, r, err)
 		return
 	}
 

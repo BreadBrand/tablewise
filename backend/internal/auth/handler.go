@@ -68,7 +68,7 @@ func (h *Handler) Signup(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, ErrEmailTaken):
 			WriteError(w, http.StatusConflict, "email_taken", err.Error())
 		default:
-			WriteError(w, http.StatusInternalServerError, "internal_error", "something went wrong")
+			WriteInternalError(w, r, err)
 		}
 		return
 	}
@@ -96,7 +96,7 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 			WriteError(w, http.StatusUnauthorized, "invalid_credentials", err.Error())
 			return
 		}
-		WriteError(w, http.StatusInternalServerError, "internal_error", "something went wrong")
+		WriteInternalError(w, r, err)
 		return
 	}
 
@@ -123,7 +123,7 @@ func (h *Handler) Refresh(w http.ResponseWriter, r *http.Request) {
 			WriteError(w, http.StatusUnauthorized, "invalid_refresh_token", err.Error())
 			return
 		}
-		WriteError(w, http.StatusInternalServerError, "internal_error", "something went wrong")
+		WriteInternalError(w, r, err)
 		return
 	}
 
@@ -133,7 +133,7 @@ func (h *Handler) Refresh(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) Logout(w http.ResponseWriter, r *http.Request) {
 	if cookie, err := r.Cookie(RefreshCookieName); err == nil {
 		if err := h.svc.Logout(r.Context(), cookie.Value); err != nil {
-			WriteError(w, http.StatusInternalServerError, "internal_error", "something went wrong")
+			WriteInternalError(w, r, err)
 			return
 		}
 	}
@@ -154,7 +154,7 @@ func (h *Handler) LogoutAll(w http.ResponseWriter, r *http.Request) {
 			WriteError(w, http.StatusUnauthorized, "invalid_refresh_token", err.Error())
 			return
 		}
-		WriteError(w, http.StatusInternalServerError, "internal_error", "something went wrong")
+		WriteInternalError(w, r, err)
 		return
 	}
 
