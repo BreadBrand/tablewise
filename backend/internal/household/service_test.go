@@ -532,63 +532,198 @@ func TestInvite_MatchesTheEmailRegardlessOfCase(t *testing.T) {
 	}
 }
 
-// Deleting an account while the partner leaves at the same moment must end in
-// one of two consistent states: the partner left first (they have a fresh
-// household, the deleted user's household is gone) or the delete came first
-// (the partner still owns the shared data). Never an error, never a partner
-// with no household.
+// waitForLockWaiters polls until exactly want backends are blocked on a lock.
+// It assumes nothing else is waiting on the test database: the tests run with
+// -p 1, so no other package adds waiters.
+func waitForLockWaiters(t *testing.T, pool *pgxpool.Pool, want int) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	var got int
+	for time.Now().Before(deadline) {
+		if err := pool.QueryRow(context.Background(),
+			`SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&got); err != nil {
+			t.Fatalf("counting lock waiters: %v", err)
+		}
+		if got == want {
+			t.Logf("%d backend(s) blocked on a lock", got)
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("timed out waiting for %d backend(s) blocked on a lock, last saw %d", want, got)
+}
+
+// Deleting an account while the partner leaves must end in one of two
+// consistent states, and this test forces each one. The test holds the
+// partner's membership row lock, starts operation A, waits until it is blocked,
+// starts operation B, waits until it is blocked too, then releases the lock.
+// Postgres grants a row lock to waiters in queue order, so A runs first.
+//
+//	delete-first: the delete hands the shared plans and recipes to the partner,
+//	  then Leave moves the partner to a fresh household; the shared household
+//	  stays behind with no members (Leave's contract: the leaver starts fresh).
+//	leave-first: the partner leaves, the delete sees the user alone and removes
+//	  the shared household with everything in it.
 func TestDeleteAccount_RacingAPartnerLeavingStaysConsistent(t *testing.T) {
+	const password = "correct-horse-battery-staple"
+	for _, deleteFirst := range []bool{true, false} {
+		name := "leave-first"
+		if deleteFirst {
+			name = "delete-first"
+		}
+		t.Run(name, func(t *testing.T) {
+			for round := 0; round < 3; round++ {
+				raceRound(t, deleteFirst, password)
+			}
+		})
+	}
+}
+
+func raceRound(t *testing.T, deleteFirst bool, password string) {
+	ctx := context.Background()
 	pool := testPool(t)
 	svc := NewService(pool)
 	authSvc := auth.NewService(pool, []byte("test-secret"), 15*time.Minute, time.Hour)
 
-	signup := func(label string) (uuid.UUID, string, string) {
+	var users []uuid.UUID
+	var households []uuid.UUID
+	t.Cleanup(func() {
+		exec := func(q string, args ...any) {
+			if _, err := pool.Exec(ctx, q, args...); err != nil {
+				t.Logf("cleanup leaked rows (%s): %v", q, err)
+			}
+		}
+		// Households the partner ended up in (Leave creates one).
+		for _, u := range users {
+			var h uuid.UUID
+			if err := pool.QueryRow(ctx, `SELECT household_id FROM household_members WHERE user_id = $1`, u).Scan(&h); err == nil {
+				households = append(households, h)
+			}
+		}
+		exec(`DELETE FROM weekly_plans WHERE household_id = ANY($1) OR user_id = ANY($2)`, households, users)
+		exec(`DELETE FROM recipes WHERE owner_user_id = ANY($1)`, users)
+		exec(`DELETE FROM household_invites WHERE inviting_user_id = ANY($1) OR invited_user_id = ANY($1) OR household_id = ANY($2)`, users, households)
+		exec(`DELETE FROM users WHERE id = ANY($1)`, users)
+		exec(`DELETE FROM households WHERE id = ANY($1)`, households)
+	})
+
+	signup := func(label string) (uuid.UUID, string) {
 		email := fmt.Sprintf("race-%s-%s@example.com", label, uuid.NewString())
-		res, err := authSvc.Signup(context.Background(), email, "correct-horse-battery-staple", "test")
+		res, err := authSvc.Signup(ctx, email, password, "test")
 		if err != nil {
 			t.Fatalf("Signup: %v", err)
 		}
-		t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, res.User.ID) })
-		return res.User.ID, email, "correct-horse-battery-staple"
+		users = append(users, res.User.ID)
+		return res.User.ID, email
+	}
+	deleter, _ := signup("deleter")
+	partner, partnerEmail := signup("partner")
+
+	invite, err := svc.Invite(ctx, deleter, partnerEmail)
+	if err != nil {
+		t.Fatalf("Invite: %v", err)
+	}
+	if _, err := svc.Accept(ctx, partner, invite.ID); err != nil {
+		t.Fatalf("Accept: %v", err)
+	}
+	shared, err := svc.HouseholdIDForUser(ctx, deleter)
+	if err != nil {
+		t.Fatalf("HouseholdIDForUser: %v", err)
+	}
+	households = append(households, shared)
+
+	var planID, recipeID uuid.UUID
+	if err := pool.QueryRow(ctx,
+		`INSERT INTO weekly_plans (user_id, household_id, week_start_date) VALUES ($1, $2, '2026-01-05') RETURNING id`,
+		deleter, shared).Scan(&planID); err != nil {
+		t.Fatalf("seeding plan: %v", err)
+	}
+	if err := pool.QueryRow(ctx,
+		`INSERT INTO recipes (owner_user_id, title, instructions, servings, source_type)
+		 VALUES ($1, 'race recipe', ARRAY['N/A'], 1, 'manual') RETURNING id`, deleter).Scan(&recipeID); err != nil {
+		t.Fatalf("seeding recipe: %v", err)
 	}
 
-	for round := 0; round < 10; round++ {
-		leaver, _, leaverPassword := signup("deleter")
-		partner, partnerEmail, _ := signup("partner")
+	// Hold the partner's membership row so both operations queue behind it.
+	lockTx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatalf("begin: %v", err)
+	}
+	defer lockTx.Rollback(ctx)
+	if _, err := lockTx.Exec(ctx, `SELECT 1 FROM household_members WHERE user_id = $1 FOR UPDATE`, partner); err != nil {
+		t.Fatalf("locking partner membership: %v", err)
+	}
 
-		invite, err := svc.Invite(context.Background(), leaver, partnerEmail)
-		if err != nil {
-			t.Fatalf("round %d Invite: %v", round, err)
-		}
-		if _, err := svc.Accept(context.Background(), partner, invite.ID); err != nil {
-			t.Fatalf("round %d Accept: %v", round, err)
-		}
+	del := func() error { return authSvc.DeleteAccount(ctx, deleter, password) }
+	leave := func() error { return svc.Leave(ctx, partner) }
+	first, second := leave, del
+	if deleteFirst {
+		first, second = del, leave
+	}
+	var firstErr, secondErr error
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() { defer wg.Done(); firstErr = first() }()
+	waitForLockWaiters(t, pool, 1)
+	go func() { defer wg.Done(); secondErr = second() }()
+	waitForLockWaiters(t, pool, 2)
+	if err := lockTx.Commit(ctx); err != nil {
+		t.Fatalf("releasing lock: %v", err)
+	}
+	wg.Wait()
 
-		var wg sync.WaitGroup
-		var deleteErr, leaveErr error
-		start := make(chan struct{})
-		wg.Add(2)
-		go func() {
-			defer wg.Done()
-			<-start
-			deleteErr = authSvc.DeleteAccount(context.Background(), leaver, leaverPassword)
-		}()
-		go func() { defer wg.Done(); <-start; leaveErr = svc.Leave(context.Background(), partner) }()
-		close(start)
-		wg.Wait()
+	if firstErr != nil || secondErr != nil {
+		t.Fatalf("first op error = %v, second op error = %v, want both nil", firstErr, secondErr)
+	}
+	exists := func(q string, id uuid.UUID) bool {
+		var b bool
+		if err := pool.QueryRow(ctx, `SELECT EXISTS (`+q+`)`, id).Scan(&b); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+		return b
+	}
+	if exists(`SELECT 1 FROM users WHERE id = $1`, deleter) {
+		t.Fatal("the deleted user still exists")
+	}
+	partnerHH, err := svc.HouseholdIDForUser(ctx, partner)
+	if err != nil {
+		t.Fatalf("the partner has no household afterwards: %v", err)
+	}
+	households = append(households, partnerHH)
+	if partnerHH == shared {
+		t.Fatal("the partner is still in the shared household")
+	}
 
-		if deleteErr != nil || leaveErr != nil {
-			t.Fatalf("round %d: DeleteAccount error = %v, Leave error = %v, want both nil", round, deleteErr, leaveErr)
+	if deleteFirst {
+		if !exists(`SELECT 1 FROM households WHERE id = $1`, shared) {
+			t.Error("shared household should remain (empty) when the delete came first")
 		}
-		if _, err := svc.HouseholdIDForUser(context.Background(), partner); err != nil {
-			t.Fatalf("round %d: the partner has no household afterwards: %v", round, err)
+		if exists(`SELECT 1 FROM household_members WHERE household_id = $1`, shared) {
+			t.Error("shared household should have no members")
 		}
-		var stillThere bool
-		if err := pool.QueryRow(context.Background(), `SELECT EXISTS (SELECT 1 FROM users WHERE id = $1)`, leaver).Scan(&stillThere); err != nil {
-			t.Fatalf("round %d: %v", round, err)
+		var planUser uuid.UUID
+		if err := pool.QueryRow(ctx, `SELECT user_id FROM weekly_plans WHERE id = $1`, planID).Scan(&planUser); err != nil {
+			t.Fatalf("seeded plan missing: %v", err)
 		}
-		if stillThere {
-			t.Fatalf("round %d: the deleted user still exists", round)
+		if planUser != partner {
+			t.Errorf("plan user = %v, want handed off to partner %v", planUser, partner)
 		}
+		var owner *uuid.UUID
+		if err := pool.QueryRow(ctx, `SELECT owner_user_id FROM recipes WHERE id = $1`, recipeID).Scan(&owner); err != nil {
+			t.Fatalf("seeded recipe missing: %v", err)
+		}
+		if owner == nil || *owner != partner {
+			t.Errorf("recipe owner = %v, want handed off to partner %v", owner, partner)
+		}
+		return
+	}
+	if exists(`SELECT 1 FROM households WHERE id = $1`, shared) {
+		t.Error("shared household should be gone when the partner left first")
+	}
+	if exists(`SELECT 1 FROM weekly_plans WHERE id = $1`, planID) {
+		t.Error("seeded plan should be gone when the partner left first")
+	}
+	if exists(`SELECT 1 FROM recipes WHERE id = $1`, recipeID) {
+		t.Error("seeded recipe should be gone when the partner left first")
 	}
 }
