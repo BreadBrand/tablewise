@@ -117,7 +117,7 @@ describe('GroceryListPage', () => {
     expect(row).not.toHaveAttribute('data-highlighted')
 
     act(() => {
-      liveSync.announce('p1', { added: [], removed: [], changed: [list().items[0]] })
+      liveSync.announce('p1', { added: [], removed: [], changed: [list().items[0]], unitChanged: [] })
     })
     expect(row).toHaveAttribute('data-highlighted', 'true')
 
@@ -134,7 +134,7 @@ describe('GroceryListPage', () => {
 
     const row = (await screen.findByLabelText('Check off flour')).closest('div') as HTMLElement
     act(() => {
-      liveSync.announce('other-plan', { added: [], removed: [], changed: [list().items[0]] })
+      liveSync.announce('other-plan', { added: [], removed: [], changed: [list().items[0]], unitChanged: [] })
     })
 
     expect(row).not.toHaveAttribute('data-highlighted')
@@ -390,6 +390,55 @@ describe('GroceryListPage', () => {
 
     expect(mockedSetChecked).toHaveBeenCalledWith('i1', true)
     expect(mockedGet).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not refetch ambiguities or unit conflicts when an item is checked off', async () => {
+    mockedGet.mockResolvedValue(list())
+    mockedSetChecked.mockResolvedValue({ ...list().items[0], isChecked: true })
+    const user = userEvent.setup()
+    renderAt('p1')
+
+    await screen.findByText('2 cups flour')
+    await user.click(screen.getByLabelText('Check off flour'))
+
+    await waitFor(() => expect(mockedGet).toHaveBeenCalledTimes(2))
+    expect(mockedListAmbiguities).toHaveBeenCalledTimes(1)
+    expect(mockedListUnitConflicts).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not refetch ambiguities or unit conflicts when a manual item is added', async () => {
+    mockedGet.mockResolvedValue(list())
+    mockedAddManual.mockResolvedValue({
+      id: 'i2',
+      ingredientName: 'Napkins',
+      quantity: 1,
+      unit: '',
+      isChecked: false,
+      isManual: true,
+      quantityUpdatedSinceChecked: false,
+    })
+    const user = userEvent.setup()
+    renderAt('p1')
+
+    await screen.findByText('2 cups flour')
+    await user.type(screen.getByPlaceholderText('Add an item…'), 'Napkins')
+    await user.click(screen.getByText('Add'))
+
+    await waitFor(() => expect(mockedGet).toHaveBeenCalledTimes(2))
+    expect(mockedListAmbiguities).toHaveBeenCalledTimes(1)
+    expect(mockedListUnitConflicts).toHaveBeenCalledTimes(1)
+  })
+
+  it('refetches ambiguities and unit conflicts when an item is removed', async () => {
+    mockedGet.mockResolvedValue(list())
+    const user = userEvent.setup()
+    renderAt('p1')
+
+    await screen.findByText('2 cups flour')
+    await user.click(screen.getByLabelText('Remove flour'))
+
+    await waitFor(() => expect(mockedListAmbiguities).toHaveBeenCalledTimes(2))
+    expect(mockedListUnitConflicts).toHaveBeenCalledTimes(2)
   })
 
   it('shows an "updated" badge when a checked item\'s quantity changed since it was checked off', async () => {

@@ -22,7 +22,7 @@ function list(...items: GroceryListItem[]): GroceryList {
 describe('diffGroceryList', () => {
   it('finds nothing when the lists are the same', () => {
     const l = list(item('1', 'flour'))
-    expect(diffGroceryList(l, l)).toEqual({ added: [], removed: [], changed: [] })
+    expect(diffGroceryList(l, l)).toEqual({ added: [], removed: [], changed: [], unitChanged: [] })
   })
 
   it('reports added and removed items', () => {
@@ -43,6 +43,17 @@ describe('diffGroceryList', () => {
     expect(diffGroceryList(list(item('1', 'flour')), list(item('1', 'flour', { unit: 'gram' }))).changed).toHaveLength(1)
   })
 
+  it('reports unitChanged only for a unit change', () => {
+    const base = list(item('1', 'flour'))
+    expect(diffGroceryList(base, list(item('1', 'flour', { unit: 'gram' }))).unitChanged.map((i) => i.id)).toEqual(['1'])
+    expect(diffGroceryList(base, list(item('1', 'flour', { isChecked: true }))).unitChanged).toEqual([])
+    expect(diffGroceryList(base, list(item('1', 'flour', { quantity: 3 }))).unitChanged).toEqual([])
+  })
+
+  it('does not report added items as unitChanged', () => {
+    expect(diffGroceryList(list(), list(item('1', 'flour'))).unitChanged).toEqual([])
+  })
+
   it('does not report a change for fields it does not track', () => {
     const diff = diffGroceryList(list(item('1', 'flour')), list(item('1', 'flour', { quantityUpdatedSinceChecked: true })))
     expect(diff.changed).toEqual([])
@@ -50,7 +61,7 @@ describe('diffGroceryList', () => {
 })
 
 describe('describeDiff', () => {
-  const none = { added: [], removed: [], changed: [] }
+  const none = { added: [], removed: [], changed: [], unitChanged: [] }
 
   it('is null when nothing was added or removed', () => {
     expect(describeDiff(none)).toBeNull()

@@ -120,13 +120,17 @@ export function GroceryListPage() {
   const referenceUnitOptions = units.filter((u) => u.unitType === 'volume')
   const preferredUnitOptions = units.filter((u) => u.unitType === 'volume' || u.unitType === 'weight')
 
-  function invalidateList() {
+  function invalidateListOnly() {
     // Most mutations below succeed through here, so this is also where a
     // previously-shown error gets cleared -- otherwise a stale error from
     // one failed action lingers on screen after a later, unrelated one
     // succeeds.
     setError(null)
     queryClient.invalidateQueries({ queryKey: ['groceryList', planId] })
+  }
+
+  function invalidateList() {
+    invalidateListOnly()
     if (list) {
       queryClient.invalidateQueries({ queryKey: ['ambiguities', list.id] })
       queryClient.invalidateQueries({ queryKey: ['unitConflicts', list.id] })
@@ -135,7 +139,7 @@ export function GroceryListPage() {
 
   const toggleCheckedMutation = useMutation({
     mutationFn: (item: api.GroceryListItem) => api.setGroceryItemChecked(item.id, !item.isChecked),
-    onSuccess: invalidateList,
+    onSuccess: invalidateListOnly,
     onError: () => setError('Could not update that item. Try again.'),
   })
 
@@ -168,7 +172,7 @@ export function GroceryListPage() {
       setManualName('')
       setManualQuantity(1)
       setManualUnit('')
-      invalidateList()
+      invalidateListOnly()
     },
     onError: () => setError('Could not add that item. Try again.'),
   })
