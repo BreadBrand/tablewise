@@ -3,12 +3,16 @@ package household
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"tablewise/backend/internal/auth"
 )
 
 func TestHouseholdIDForUser_ReturnsSoloHouseholdByDefault(t *testing.T) {
@@ -525,5 +529,66 @@ func TestInvite_MatchesTheEmailRegardlessOfCase(t *testing.T) {
 	}
 	if invite.InvitedEmail != bEmail {
 		t.Errorf("InvitedEmail = %q, want the stored %q", invite.InvitedEmail, bEmail)
+	}
+}
+
+// Deleting an account while the partner leaves at the same moment must end in
+// one of two consistent states: the partner left first (they have a fresh
+// household, the deleted user's household is gone) or the delete came first
+// (the partner still owns the shared data). Never an error, never a partner
+// with no household.
+func TestDeleteAccount_RacingAPartnerLeavingStaysConsistent(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	authSvc := auth.NewService(pool, []byte("test-secret"), 15*time.Minute, time.Hour)
+
+	signup := func(label string) (uuid.UUID, string, string) {
+		email := fmt.Sprintf("race-%s-%s@example.com", label, uuid.NewString())
+		res, err := authSvc.Signup(context.Background(), email, "correct-horse-battery-staple", "test")
+		if err != nil {
+			t.Fatalf("Signup: %v", err)
+		}
+		t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, res.User.ID) })
+		return res.User.ID, email, "correct-horse-battery-staple"
+	}
+
+	for round := 0; round < 10; round++ {
+		leaver, _, leaverPassword := signup("deleter")
+		partner, partnerEmail, _ := signup("partner")
+
+		invite, err := svc.Invite(context.Background(), leaver, partnerEmail)
+		if err != nil {
+			t.Fatalf("round %d Invite: %v", round, err)
+		}
+		if _, err := svc.Accept(context.Background(), partner, invite.ID); err != nil {
+			t.Fatalf("round %d Accept: %v", round, err)
+		}
+
+		var wg sync.WaitGroup
+		var deleteErr, leaveErr error
+		start := make(chan struct{})
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			<-start
+			deleteErr = authSvc.DeleteAccount(context.Background(), leaver, leaverPassword)
+		}()
+		go func() { defer wg.Done(); <-start; leaveErr = svc.Leave(context.Background(), partner) }()
+		close(start)
+		wg.Wait()
+
+		if deleteErr != nil || leaveErr != nil {
+			t.Fatalf("round %d: DeleteAccount error = %v, Leave error = %v, want both nil", round, deleteErr, leaveErr)
+		}
+		if _, err := svc.HouseholdIDForUser(context.Background(), partner); err != nil {
+			t.Fatalf("round %d: the partner has no household afterwards: %v", round, err)
+		}
+		var stillThere bool
+		if err := pool.QueryRow(context.Background(), `SELECT EXISTS (SELECT 1 FROM users WHERE id = $1)`, leaver).Scan(&stillThere); err != nil {
+			t.Fatalf("round %d: %v", round, err)
+		}
+		if stillThere {
+			t.Fatalf("round %d: the deleted user still exists", round)
+		}
 	}
 }
