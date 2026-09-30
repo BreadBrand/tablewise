@@ -323,3 +323,157 @@ func TestDeleteAccount_ConcurrentDoubleDeleteSecondIsNotFound(t *testing.T) {
 		}
 	}
 }
+
+func ownerOf(t *testing.T, pool *pgxpool.Pool, recipeID uuid.UUID) *uuid.UUID {
+	t.Helper()
+	var owner *uuid.UUID
+	if err := pool.QueryRow(context.Background(), `SELECT owner_user_id FROM recipes WHERE id = $1`, recipeID).Scan(&owner); err != nil {
+		t.Fatalf("owner of recipe %v: %v", recipeID, err)
+	}
+	return owner
+}
+
+func creatorOf(t *testing.T, pool *pgxpool.Pool, planID uuid.UUID) uuid.UUID {
+	t.Helper()
+	var creator uuid.UUID
+	if err := pool.QueryRow(context.Background(), `SELECT user_id FROM weekly_plans WHERE id = $1`, planID).Scan(&creator); err != nil {
+		t.Fatalf("creator of plan %v: %v", planID, err)
+	}
+	return creator
+}
+
+func TestDeleteAccount_PartnerKeepsThePlansGroceryListAndRecipes(t *testing.T) {
+	svc := newTestService(t)
+	pool := svc.pool
+	_, password, res := signupTestUser(t, svc)
+	_, _, partnerRes := signupTestUser(t, svc)
+	uid, partner := res.User.ID, partnerRes.User.ID
+	shared := userHousehold(t, pool, uid)
+	moveToHousehold(t, pool, partner, shared)
+
+	usedRecipe := insertRecipe(t, pool, &uid, "Used in the plan")
+	unusedRecipe := insertRecipe(t, pool, &uid, "Not planned")
+	plan := insertPlan(t, pool, uid, shared, "2026-09-06")
+	slot := insertSlot(t, pool, plan, usedRecipe)
+	list := insertList(t, pool, plan)
+
+	if err := svc.DeleteAccount(context.Background(), uid, password); err != nil {
+		t.Fatalf("DeleteAccount: %v", err)
+	}
+
+	if !rowExists(t, pool, `SELECT 1 FROM households WHERE id = $1`, shared) {
+		t.Fatal("the shared household was deleted")
+	}
+	if !rowExists(t, pool, `SELECT 1 FROM plan_slots WHERE id = $1`, slot) {
+		t.Error("the partner lost a plan slot")
+	}
+	if !rowExists(t, pool, `SELECT 1 FROM grocery_lists WHERE id = $1`, list) {
+		t.Error("the partner lost the grocery list")
+	}
+	if got := creatorOf(t, pool, plan); got != partner {
+		t.Errorf("plan creator = %v, want the partner %v", got, partner)
+	}
+	for name, recipe := range map[string]uuid.UUID{"used": usedRecipe, "unused": unusedRecipe} {
+		if got := ownerOf(t, pool, recipe); got == nil || *got != partner {
+			t.Errorf("the %s recipe owner = %v, want the partner %v", name, got, partner)
+		}
+	}
+	if userHousehold(t, pool, partner) != shared {
+		t.Error("the partner is no longer in the shared household")
+	}
+}
+
+func TestDeleteAccount_FormerHouseholdKeepsPlansAndRecipesItStillUses(t *testing.T) {
+	svc := newTestService(t)
+	pool := svc.pool
+	_, password, res := signupTestUser(t, svc)
+	_, _, formerPartnerRes := signupTestUser(t, svc)
+	uid, formerPartner := res.User.ID, formerPartnerRes.User.ID
+	// The user left this household earlier; the former partner stayed and still
+	// plans with things the user created.
+	formerHousehold := userHousehold(t, pool, formerPartner)
+
+	recipe := insertRecipe(t, pool, &uid, "Still on the old plan")
+	plan := insertPlan(t, pool, uid, formerHousehold, "2026-09-06")
+	slot := insertSlot(t, pool, plan, recipe)
+	list := insertList(t, pool, plan)
+
+	if err := svc.DeleteAccount(context.Background(), uid, password); err != nil {
+		t.Fatalf("DeleteAccount: %v", err)
+	}
+
+	if !rowExists(t, pool, `SELECT 1 FROM weekly_plans WHERE id = $1`, plan) ||
+		!rowExists(t, pool, `SELECT 1 FROM plan_slots WHERE id = $1`, slot) ||
+		!rowExists(t, pool, `SELECT 1 FROM grocery_lists WHERE id = $1`, list) {
+		t.Fatal("the former household lost a plan, slot or grocery list it was still using")
+	}
+	if got := creatorOf(t, pool, plan); got != formerPartner {
+		t.Errorf("plan creator = %v, want the former partner %v", got, formerPartner)
+	}
+	if got := ownerOf(t, pool, recipe); got == nil || *got != formerPartner {
+		t.Errorf("recipe owner = %v, want the former partner %v, who can now open and edit it", got, formerPartner)
+	}
+}
+
+func TestDeleteAccount_RecipeUsedOnlyByAHouseholdWithNoMembersDoesNotBlockDeletion(t *testing.T) {
+	svc := newTestService(t)
+	pool := svc.pool
+	_, password, res := signupTestUser(t, svc)
+	_, _, otherRes := signupTestUser(t, svc)
+	uid := res.User.ID
+
+	orphan := insertHousehold(t, pool)
+	recipe := insertRecipe(t, pool, &uid, "Referenced from an abandoned household")
+	plan := insertPlan(t, pool, otherRes.User.ID, orphan, "2026-09-06")
+	insertSlot(t, pool, plan, recipe)
+
+	if err := svc.DeleteAccount(context.Background(), uid, password); err != nil {
+		t.Fatalf("DeleteAccount failed on the slot's foreign key: %v", err)
+	}
+	if !rowExists(t, pool, `SELECT 1 FROM recipes WHERE id = $1`, recipe) {
+		t.Error("the recipe was deleted while a plan slot still references it")
+	}
+	if got := ownerOf(t, pool, recipe); got != nil {
+		t.Errorf("recipe owner = %v, want none", *got)
+	}
+}
+
+func TestDeleteAccount_OnlyTheDeletedUsersMergeDecisionsGo(t *testing.T) {
+	svc := newTestService(t)
+	pool := svc.pool
+	_, password, res := signupTestUser(t, svc)
+	_, _, partnerRes := signupTestUser(t, svc)
+	uid, partner := res.User.ID, partnerRes.User.ID
+	moveToHousehold(t, pool, partner, userHousehold(t, pool, uid))
+
+	var a, b uuid.UUID
+	for _, id := range []*uuid.UUID{&a, &b} {
+		if err := pool.QueryRow(context.Background(),
+			`INSERT INTO ingredients (name) VALUES ($1) RETURNING id`, "del-test-"+uuid.NewString()).Scan(id); err != nil {
+			t.Fatalf("creating ingredient: %v", err)
+		}
+		ingredient := *id
+		t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM ingredients WHERE id = $1`, ingredient) })
+	}
+	lo, hi := a, b
+	if lo.String() > hi.String() {
+		lo, hi = hi, lo
+	}
+	for _, owner := range []uuid.UUID{uid, partner} {
+		if _, err := pool.Exec(context.Background(),
+			`INSERT INTO ingredient_merge_decisions (user_id, ingredient_a_id, ingredient_b_id, decision) VALUES ($1, $2, $3, 'separate')`,
+			owner, lo, hi); err != nil {
+			t.Fatalf("inserting merge decision: %v", err)
+		}
+	}
+
+	if err := svc.DeleteAccount(context.Background(), uid, password); err != nil {
+		t.Fatalf("DeleteAccount: %v", err)
+	}
+	if rowExists(t, pool, `SELECT 1 FROM ingredient_merge_decisions WHERE user_id = $1`, uid) {
+		t.Error("the deleted user's merge decision remains")
+	}
+	if !rowExists(t, pool, `SELECT 1 FROM ingredient_merge_decisions WHERE user_id = $1`, partner) {
+		t.Error("the partner's merge decision was removed")
+	}
+}

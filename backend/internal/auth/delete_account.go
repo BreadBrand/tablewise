@@ -54,6 +54,9 @@ func (s *Service) DeleteAccount(ctx context.Context, userID uuid.UUID, password 
 		return err
 	}
 
+	if err := handOffSharedData(ctx, tx, userID, partnerID); err != nil {
+		return err
+	}
 	if partnerID == nil {
 		if err := deleteSoloHousehold(ctx, tx, userID, householdID); err != nil {
 			return err
@@ -129,4 +132,44 @@ func deleteSoloHousehold(ctx context.Context, tx pgx.Tx, userID, householdID uui
 	}
 	_, err := tx.Exec(ctx, `DELETE FROM households WHERE id = $1`, householdID)
 	return err
+}
+
+// handOffSharedData gives plans and recipes the user created to the people who
+// still use them, so deleting the user row (plans cascade on user_id, recipes
+// would be orphaned) does not take a household's data with it.
+func handOffSharedData(ctx context.Context, tx pgx.Tx, userID uuid.UUID, partnerID *uuid.UUID) error {
+	// Plans the user created, in any household that has another member: the
+	// current one and any earlier one a partner stayed in.
+	if _, err := tx.Exec(ctx,
+		`UPDATE weekly_plans wp SET user_id = m.user_id
+		 FROM (SELECT DISTINCT ON (household_id) household_id, user_id
+		       FROM household_members WHERE user_id <> $1
+		       ORDER BY household_id, user_id) m
+		 WHERE wp.user_id = $1 AND wp.household_id = m.household_id`, userID); err != nil {
+		return err
+	}
+
+	// Recipes the user owns that some household's plan still uses go to a
+	// member of that household. Recipes are not shared between households, so
+	// in practice there is exactly one.
+	if _, err := tx.Exec(ctx,
+		`UPDATE recipes r SET owner_user_id = m.user_id
+		 FROM (SELECT DISTINCT ON (ps.recipe_id) ps.recipe_id, hm.user_id
+		       FROM plan_slots ps
+		       JOIN recipes ro ON ro.id = ps.recipe_id AND ro.owner_user_id = $1
+		       JOIN weekly_plans wp ON wp.id = ps.weekly_plan_id
+		       JOIN household_members hm ON hm.household_id = wp.household_id AND hm.user_id <> $1
+		       ORDER BY ps.recipe_id, hm.user_id) m
+		 WHERE r.id = m.recipe_id`, userID); err != nil {
+		return err
+	}
+
+	// Everything else the user owns goes to their partner, if they have one.
+	// (Alone, deleteSoloHousehold removes what is left.)
+	if partnerID != nil {
+		if _, err := tx.Exec(ctx, `UPDATE recipes SET owner_user_id = $1 WHERE owner_user_id = $2`, *partnerID, userID); err != nil {
+			return err
+		}
+	}
+	return nil
 }
