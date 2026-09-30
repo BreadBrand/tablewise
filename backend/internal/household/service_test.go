@@ -462,6 +462,20 @@ func TestDecline_MarksInviteDeclinedWithoutMergingHouseholds(t *testing.T) {
 	if aHousehold == bHousehold {
 		t.Error("households merged after decline, want unchanged")
 	}
+
+	// The two households differed before Decline ran, so the check above
+	// can't tell a working Decline from a no-op. The invite leaving the
+	// pending lists and becoming unacceptable can.
+	sent, received, err := svc.ListInvites(context.Background(), b)
+	if err != nil {
+		t.Fatalf("ListInvites: %v", err)
+	}
+	if len(sent)+len(received) != 0 {
+		t.Errorf("declined invite still pending: sent=%v received=%v", sent, received)
+	}
+	if _, err := svc.Accept(context.Background(), b, invite.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("Accept after Decline: error = %v, want ErrNotFound", err)
+	}
 }
 
 func TestLeave_GivesUserAFreshEmptyHousehold(t *testing.T) {

@@ -180,8 +180,8 @@ func TestGenerate_ForbiddenForNonOwner(t *testing.T) {
 	planID := createTestWeek(t, pool, userA)
 
 	_, err := svc.Generate(context.Background(), userB, planID)
-	if err == nil {
-		t.Fatal("Generate() error = nil, want ErrForbidden")
+	if !errors.Is(err, ErrForbidden) {
+		t.Fatalf("Generate() error = %v, want ErrForbidden", err)
 	}
 }
 
@@ -192,8 +192,8 @@ func TestGetForPlan_ReturnsNotFoundBeforeFirstGenerate(t *testing.T) {
 	planID := createTestWeek(t, pool, userID)
 
 	_, err := svc.GetForPlan(context.Background(), userID, planID)
-	if err == nil {
-		t.Fatal("GetForPlan() error = nil, want ErrNotFound")
+	if !errors.Is(err, ErrNotFound) {
+		t.Fatalf("GetForPlan() error = %v, want ErrNotFound", err)
 	}
 }
 
