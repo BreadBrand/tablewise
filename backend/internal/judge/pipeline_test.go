@@ -2,6 +2,7 @@ package judge
 
 import (
 	"context"
+	"sync"
 	"testing"
 	"time"
 
@@ -13,13 +14,29 @@ import (
 
 // fakeJudge lets tests script verdicts without a network call.
 type fakeJudge struct {
-	reply func(pairs []Pair) []Verdict
-	calls [][]Pair
+	reply  func(pairs []Pair) []Verdict
+	mu     sync.Mutex
+	calls  [][]Pair
+	called chan struct{}
 }
 
 func (f *fakeJudge) JudgePairs(ctx context.Context, pairs []Pair) ([]Verdict, error) {
+	f.mu.Lock()
 	f.calls = append(f.calls, pairs)
+	f.mu.Unlock()
+	if f.called != nil {
+		select {
+		case f.called <- struct{}{}:
+		default:
+		}
+	}
 	return f.reply(pairs), nil
+}
+
+func (f *fakeJudge) callCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.calls)
 }
 
 type fakeReapplier struct {
@@ -107,20 +124,23 @@ func TestPipeline_JudgeOne_RespectsTheDailyCap(t *testing.T) {
 
 func TestPipeline_Enqueue_ProcessesThroughTheWorker(t *testing.T) {
 	db, saltID, _ := newPipelineFixture(t)
-	fj := &fakeJudge{reply: func(pairs []Pair) []Verdict { return nil }}
+	fj := &fakeJudge{reply: func(pairs []Pair) []Verdict { return nil }, called: make(chan struct{}, 1)}
 	reapplier := &fakeReapplier{}
 	p := NewPipeline(db, fj, NewStatusTracker(true, 10), "test-model", reapplier)
 
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	p.Start(ctx)
+	done := p.Start(ctx)
+	// The worker shares the test's transaction, so it must have stopped before
+	// cleanup rolls that transaction back.
+	t.Cleanup(func() { cancel(); <-done })
 	p.Enqueue([]uuid.UUID{saltID})
 
-	deadline := time.Now().Add(2 * time.Second)
-	for len(fj.calls) == 0 && time.Now().Before(deadline) {
-		time.Sleep(10 * time.Millisecond)
+	select {
+	case <-fj.called:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the worker never called the judge for the enqueued batch")
 	}
-	if len(fj.calls) != 1 {
-		t.Errorf("judge calls = %d, want 1 (the worker should have processed the enqueued batch)", len(fj.calls))
+	if got := fj.callCount(); got != 1 {
+		t.Errorf("judge calls = %d, want 1", got)
 	}
 }

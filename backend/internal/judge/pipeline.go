@@ -58,9 +58,12 @@ func (p *Pipeline) Enqueue(ingredientIDs []uuid.UUID) {
 }
 
 // Start launches the single worker goroutine and returns immediately. The
-// worker exits when ctx is cancelled.
-func (p *Pipeline) Start(ctx context.Context) {
+// worker exits when ctx is cancelled; the returned channel is closed once it
+// has, so callers can wait for in-flight work to finish.
+func (p *Pipeline) Start(ctx context.Context) <-chan struct{} {
+	done := make(chan struct{})
 	go func() {
+		defer close(done)
 		for {
 			select {
 			case <-ctx.Done():
@@ -74,6 +77,7 @@ func (p *Pipeline) Start(ctx context.Context) {
 			}
 		}
 	}()
+	return done
 }
 
 // ingredientName looks up a single ingredient's current name. identity.DB
