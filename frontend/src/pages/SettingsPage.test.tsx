@@ -232,4 +232,31 @@ describe('SettingsPage', () => {
     await user.click(screen.getByRole('button', { name: /delete account/i }))
     expect(screen.getByLabelText(/password/i)).toHaveValue('')
   })
+
+  it('ignores Escape and Cancel while the delete is in flight', async () => {
+    mockedDeleteAccount.mockReturnValue(new Promise(() => {}))
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: /delete account/i }))
+    await user.type(screen.getByLabelText(/password/i), 'hunter2hunter2')
+    await user.click(screen.getByRole('button', { name: /delete my account/i }))
+    await waitFor(() => expect(mockedDeleteAccount).toHaveBeenCalled())
+
+    await user.keyboard('{Escape}')
+    await user.click(screen.getByRole('button', { name: /^cancel$/i }))
+    await user.click(screen.getByRole('button', { name: /^close$/i }))
+
+    expect(screen.getByRole('button', { name: /^cancel$/i })).toBeDisabled()
+    expect(screen.getByLabelText(/password/i)).toBeInTheDocument()
+  })
+
+  it('tells a solo user that data a former household still uses stays with them', async () => {
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: /delete account/i }))
+
+    expect(screen.getByText(/except anything a household you used to share with still uses/i)).toBeInTheDocument()
+  })
 })

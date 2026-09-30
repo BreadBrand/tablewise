@@ -147,4 +147,22 @@ describe('AuthContext', () => {
 
     expect(screen.getByTestId('authenticated').textContent).toBe('true')
   })
+
+  it('deleteAccount treats a 404 as success, since a lost first response means the account is already gone', async () => {
+    mockedApi.refresh.mockResolvedValue('a-token')
+    mockedApi.deleteAccount.mockRejectedValue(new api.ApiError(404, 'not_found', 'user not found'))
+
+    const user = userEvent.setup()
+    render(
+      <AuthProvider>
+        <Probe />
+      </AuthProvider>,
+    )
+    await waitFor(() => expect(screen.getByTestId('authenticated').textContent).toBe('true'))
+
+    await act(() => user.click(screen.getByText('delete account')))
+
+    expect(mockedApi.setAccessToken).toHaveBeenLastCalledWith(null)
+    expect(screen.getByTestId('authenticated').textContent).toBe('false')
+  })
 })

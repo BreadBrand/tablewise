@@ -29,7 +29,7 @@ export function DeleteAccountDialog({ hasPartner, isPending, error, onConfirm, o
           This permanently deletes your account and signs you out everywhere. It cannot be undone.{' '}
           {hasPartner
             ? 'Your partner keeps the shared plans, grocery lists and recipes.'
-            : 'Everything you created, including your plans, grocery lists and recipes, is deleted.'}
+            : 'Everything you created, including your plans, grocery lists and recipes, is deleted, except anything a household you used to share with still uses, which stays with them.'}
         </p>
         <label htmlFor="deleteAccountPassword">Enter your password to confirm</label>
         <input
@@ -45,7 +45,7 @@ export function DeleteAccountDialog({ hasPartner, isPending, error, onConfirm, o
           </p>
         )}
         <div className={styles.actions}>
-          <button type="button" className="secondary" onClick={onCancel}>
+          <button type="button" className="secondary" onClick={onCancel} disabled={isPending}>
             Cancel
           </button>
           <button type="submit" className="danger" disabled={!password || isPending}>

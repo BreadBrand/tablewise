@@ -213,7 +213,8 @@ export function SettingsPage() {
             setDeleteError(null)
             deleteAccountMutation.mutate(password)
           }}
-          onCancel={() => setDeleting(false)}
+          // X, Escape and the backdrop must not hide a delete already in flight.
+          onCancel={() => { if (!deleteAccountMutation.isPending) setDeleting(false) }}
         />
       )}
     </div>
