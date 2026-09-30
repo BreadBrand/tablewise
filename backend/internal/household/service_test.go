@@ -3,6 +3,7 @@ package household
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 
@@ -495,5 +496,20 @@ func TestLeave_GivesUserAFreshEmptyHousehold(t *testing.T) {
 	}
 	if len(bMembers) != 1 || bMembers[0].UserID != b {
 		t.Errorf("b's household members = %+v, want just b", bMembers)
+	}
+}
+
+func TestInvite_MatchesTheEmailRegardlessOfCase(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	a, _ := createTestUser(t, pool)
+	_, bEmail := createTestUser(t, pool)
+
+	invite, err := svc.Invite(context.Background(), a, " "+strings.ToUpper(bEmail)+" ")
+	if err != nil {
+		t.Fatalf("Invite with a differently-cased email: %v", err)
+	}
+	if invite.InvitedEmail != bEmail {
+		t.Errorf("InvitedEmail = %q, want the stored %q", invite.InvitedEmail, bEmail)
 	}
 }

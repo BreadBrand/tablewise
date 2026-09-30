@@ -13,6 +13,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"tablewise/backend/internal/auth"
 )
 
 var (
@@ -127,6 +129,7 @@ func (s *Service) Invite(ctx context.Context, invitingUserID uuid.UUID, invitedE
 	}
 	defer tx.Rollback(ctx)
 
+	invitedEmail = auth.NormalizeEmail(invitedEmail)
 	var invitedUserID uuid.UUID
 	err = tx.QueryRow(ctx, `SELECT id FROM users WHERE email = $1`, invitedEmail).Scan(&invitedUserID)
 	if err != nil {

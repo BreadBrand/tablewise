@@ -125,3 +125,36 @@ func TestSignup_PasswordAtTheBcryptLimitIsAccepted(t *testing.T) {
 		t.Fatalf("Signup with a %d-byte password: %v", maxPasswordBytes, err)
 	}
 }
+
+func TestSignup_StoresTheEmailLowercased(t *testing.T) {
+	svc := newTestService(t)
+	lower := uniqueEmail(t)
+	cleanupUser(t, svc, lower)
+
+	result, err := svc.Signup(context.Background(), "  "+strings.ToUpper(lower)+" ", "correct-horse-battery-staple", "test-agent")
+	if err != nil {
+		t.Fatalf("Signup: %v", err)
+	}
+	if result.User.Email != lower {
+		t.Errorf("email = %q, want %q", result.User.Email, lower)
+	}
+}
+
+func TestSignup_SameEmailInADifferentCaseIsTaken(t *testing.T) {
+	svc := newTestService(t)
+	email, _, _ := signupTestUser(t, svc)
+
+	_, err := svc.Signup(context.Background(), strings.ToUpper(email), "correct-horse-battery-staple", "test-agent")
+	if !errors.Is(err, ErrEmailTaken) {
+		t.Fatalf("Signup error = %v, want ErrEmailTaken", err)
+	}
+}
+
+func TestLogin_IgnoresEmailCase(t *testing.T) {
+	svc := newTestService(t)
+	email, password, _ := signupTestUser(t, svc)
+
+	if _, err := svc.Login(context.Background(), strings.ToUpper(email), password, "test-agent"); err != nil {
+		t.Fatalf("Login with an upper-cased email: %v", err)
+	}
+}
