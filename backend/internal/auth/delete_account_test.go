@@ -287,3 +287,39 @@ func TestDeleteAccount_RefreshTokensStopWorking(t *testing.T) {
 		t.Errorf("RefreshAccessToken after deletion = %v, want ErrRefreshTokenInvalid", err)
 	}
 }
+
+func TestDeleteAccount_ConcurrentDoubleDeleteSecondIsNotFound(t *testing.T) {
+	svc := newTestService(t)
+	for round := 0; round < 10; round++ {
+		_, password, res := signupTestUser(t, svc)
+
+		var wg sync.WaitGroup
+		errs := make([]error, 2)
+		start := make(chan struct{})
+		for i := range errs {
+			wg.Add(1)
+			go func(i int) {
+				defer wg.Done()
+				<-start
+				errs[i] = svc.DeleteAccount(context.Background(), res.User.ID, password)
+			}(i)
+		}
+		close(start)
+		wg.Wait()
+
+		nils, notFound := 0, 0
+		for _, err := range errs {
+			switch {
+			case err == nil:
+				nils++
+			case errors.Is(err, ErrUserNotFound):
+				notFound++
+			default:
+				t.Errorf("round %d: unexpected error %v", round, err)
+			}
+		}
+		if nils != 1 || notFound != 1 {
+			t.Errorf("round %d: got %d successes and %d not-found, want 1 and 1 (errs=%v)", round, nils, notFound, errs)
+		}
+	}
+}

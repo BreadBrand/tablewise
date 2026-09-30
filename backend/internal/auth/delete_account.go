@@ -87,6 +87,11 @@ func lockAccountRows(ctx context.Context, tx pgx.Tx, userID uuid.UUID) (househol
 		return uuid.Nil, nil, err
 	}
 	if err = tx.QueryRow(ctx, `SELECT household_id FROM household_members WHERE user_id = $1 FOR UPDATE`, userID).Scan(&householdID); err != nil {
+		// A concurrent DeleteAccount for the same user may have committed while
+		// we waited on this lock; the membership cascaded away with the user.
+		if errors.Is(err, pgx.ErrNoRows) {
+			return uuid.Nil, nil, ErrUserNotFound
+		}
 		return uuid.Nil, nil, err
 	}
 	if _, err = tx.Exec(ctx, `SELECT 1 FROM households WHERE id = $1 FOR UPDATE`, householdID); err != nil {
