@@ -1,6 +1,11 @@
 # Tablewise — Post-MVP Roadmap
 
-Feature ideas captured for after the MVP ships. Not yet scoped, designed, or prioritized against each other — this is a holding place so ideas raised along the way don't get lost.
+Feature ideas captured for after the MVP ships. Items under "High priority" are needed before public launch; everything else is not yet scoped, designed, or prioritized against each other — this is a holding place so ideas raised along the way don't get lost.
+
+## High priority
+
+- **Terms of use (before public launch)** — no ToS exists yet. Needs, at minimum: a license for user-submitted recipes (users keep ownership, grant Tablewise permission to store and display them, and warrant they have the right to post them); a copyright/DMCA takedown policy (register a DMCA agent with the Copyright Office for safe-harbor protection); acceptable use and termination; disclaimers (allergens, food safety, "as is", limitation of liability). A privacy policy ships alongside it, written for what Tablewise actually collects. Have an attorney review, or use a generator as a starting point.
+- **Starter recipe licensing** — 35 `source_type = 'starter'` recipes are seeded. The 7 adapted from *Sip & Feast: Family Favorite Recipes* (James Delmage & Tara Boerum, Sip and Feast, Inc.) must not ship as-is: either get written permission from the publisher, rewrite the steps in our own words, or replace them. The 5 EatingWell/Cooking Light/Diabetic Living recipes and the 1 Tastes Better From Scratch recipe should be spot-checked too. Fix the seed/migration source, not just the dev DB, and keep `attribution_name`/`attribution_url` populated.
 
 ## Newly captured
 
