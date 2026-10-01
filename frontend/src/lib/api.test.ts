@@ -13,6 +13,7 @@ import {
   getHouseholdMembers,
   getWeekPlan,
   leaveHousehold,
+  deleteAccount,
   listAmbiguities,
   listRecipes,
   listWeeks,
@@ -360,5 +361,21 @@ describe('api client', () => {
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }))
     await leaveHousehold()
     expect(fetchMock.mock.calls[0][0]).toContain('/household/leave')
+  })
+
+  it('deleteAccount sends the password in a DELETE to /account', async () => {
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }))
+    await deleteAccount('hunter2hunter2')
+    expect(fetchMock.mock.calls[0][0]).toContain('/account')
+    expect(fetchMock.mock.calls[0][1].method).toBe('DELETE')
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ password: 'hunter2hunter2' })
+  })
+
+  it('deleteAccount surfaces a wrong password as an ApiError without refreshing', async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: { code: 'invalid_password', message: 'password is incorrect' } }), { status: 403 }),
+    )
+    await expect(deleteAccount('nope')).rejects.toMatchObject({ status: 403, code: 'invalid_password' })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 })

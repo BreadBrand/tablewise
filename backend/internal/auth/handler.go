@@ -187,3 +187,39 @@ func (h *Handler) clearRefreshCookie(w http.ResponseWriter) {
 		SameSite: http.SameSiteLaxMode,
 	})
 }
+
+type deleteAccountBody struct {
+	Password string `json:"password"`
+}
+
+// DeleteAccount permanently deletes the caller's account. A wrong password is
+// 403, not 401: the frontend treats every 401 as an expired session and would
+// refresh and retry instead of showing the error.
+func (h *Handler) DeleteAccount(w http.ResponseWriter, r *http.Request) {
+	userID, ok := RequireUserID(w, r)
+	if !ok {
+		return
+	}
+
+	var req deleteAccountBody
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		WriteError(w, http.StatusBadRequest, "invalid_body", "request body must be valid JSON")
+		return
+	}
+
+	if err := h.svc.DeleteAccount(r.Context(), userID, req.Password); err != nil {
+		switch {
+		case errors.Is(err, ErrInvalidPassword):
+			WriteError(w, http.StatusForbidden, "invalid_password", err.Error())
+		case errors.Is(err, ErrUserNotFound):
+			h.clearRefreshCookie(w)
+			WriteError(w, http.StatusNotFound, "not_found", err.Error())
+		default:
+			WriteInternalError(w, r, err)
+		}
+		return
+	}
+
+	h.clearRefreshCookie(w)
+	w.WriteHeader(http.StatusNoContent)
+}

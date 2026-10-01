@@ -51,6 +51,7 @@ type Service struct {
 	jwtSecret       []byte
 	accessTokenTTL  time.Duration
 	refreshTokenTTL time.Duration
+	disconnector    SessionDisconnector
 }
 
 func NewService(pool *pgxpool.Pool, jwtSecret []byte, accessTokenTTL, refreshTokenTTL time.Duration) *Service {

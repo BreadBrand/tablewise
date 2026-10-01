@@ -18,6 +18,7 @@ REST over JSON. Base path: `/api/v1`. Access token sent as `Authorization: Beare
 | POST | /auth/refresh | *(refresh cookie)* | `200` `{ accessToken }` | FR3 |
 | POST | /auth/logout | *(refresh cookie)* | `204` — revokes that one refresh_tokens row | FR4 |
 | POST | /auth/logout-all | *(refresh cookie)* | `204` — revokes every refresh_tokens row for the user | FR4 (extended) |
+| DELETE | /account | `{ password }` | `204` — permanently deletes the caller's account and clears the refresh cookie. Plans, grocery lists and recipes the household still uses pass to the remaining member; a solo user's data is deleted. `403 invalid_password` on a wrong password (deliberately not 401, which the client treats as an expired session), `404` if the account is already gone | Account deletion |
 
 ## Recipes
 

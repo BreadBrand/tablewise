@@ -1,17 +1,22 @@
 import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useNavigate } from 'react-router-dom'
 import * as api from '../lib/api'
 import { ApiError } from '../lib/api'
 import { useAuth } from '../lib/AuthContext'
+import { DeleteAccountDialog } from '../components/DeleteAccountDialog'
 import styles from './SettingsPage.module.css'
 
 export function SettingsPage() {
-  const { user } = useAuth()
+  const { user, deleteAccount } = useAuth()
+  const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [inviteEmail, setInviteEmail] = useState('')
   const [inviteError, setInviteError] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [confirmingLeave, setConfirmingLeave] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
 
   const { data: members = [] } = useQuery({ queryKey: ['household', 'members'], queryFn: api.getHouseholdMembers })
   const { data: invites = { sent: [], received: [] } } = useQuery({
@@ -59,6 +64,15 @@ export function SettingsPage() {
       handleActionError(err)
       setConfirmingLeave(false)
     },
+  })
+
+  const deleteAccountMutation = useMutation({
+    mutationFn: (password: string) => deleteAccount(password),
+    onSuccess: () => {
+      queryClient.clear()
+      navigate('/', { replace: true })
+    },
+    onError: (err) => setDeleteError(err instanceof ApiError ? err.message : 'Something went wrong.'),
   })
 
   function handleSendInvite(e: FormEvent) {
@@ -181,6 +195,28 @@ export function SettingsPage() {
           </div>
         )}
       </section>
+
+      <section className={styles.card}>
+        <h2>Delete account</h2>
+        <p>Permanently delete your account and sign out of every device.</p>
+        <button type="button" className={styles.leave} onClick={() => { setDeleteError(null); setDeleting(true) }}>
+          Delete account
+        </button>
+      </section>
+
+      {deleting && (
+        <DeleteAccountDialog
+          hasPartner={isShared}
+          isPending={deleteAccountMutation.isPending}
+          error={deleteError}
+          onConfirm={(password) => {
+            setDeleteError(null)
+            deleteAccountMutation.mutate(password)
+          }}
+          // X, Escape and the backdrop must not hide a delete already in flight.
+          onCancel={() => { if (!deleteAccountMutation.isPending) setDeleting(false) }}
+        />
+      )}
     </div>
   )
 }

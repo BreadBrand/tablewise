@@ -11,6 +11,7 @@ interface AuthState {
   signup: (email: string, password: string) => Promise<void>
   login: (email: string, password: string) => Promise<void>
   logout: () => Promise<void>
+  deleteAccount: (password: string) => Promise<void>
 }
 
 const AuthContext = createContext<AuthState | null>(null)
@@ -52,8 +53,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setIsAuthenticated(false)
   }
 
+  // The server has already ended every session for this account, so unlike
+  // logout() there is nothing to tell it. A rejected call (wrong password)
+  // propagates and leaves the session untouched.
+  async function deleteAccount(password: string) {
+    try {
+      await api.deleteAccount(password)
+    } catch (err) {
+      // A 404 means a first attempt already deleted the account and only its
+      // response was lost, so this retry is a success.
+      if (!(err instanceof api.ApiError && err.status === 404)) throw err
+    }
+    api.setAccessToken(null)
+    setUser(null)
+    setIsAuthenticated(false)
+  }
+
   return (
-    <AuthContext.Provider value={{ user, isAuthenticated, isLoading, signup, login, logout }}>
+    <AuthContext.Provider value={{ user, isAuthenticated, isLoading, signup, login, logout, deleteAccount }}>
       {children}
     </AuthContext.Provider>
   )

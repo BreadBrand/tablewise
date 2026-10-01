@@ -185,6 +185,10 @@ Rebuilt on every generation; it exists so the list can say what it combined afte
 - **"Log out everywhere"** = set `revoked_at` on every row for that `user_id`.
 - This directly satisfies FR3, FR4, and NFR2 — without this table, "logout" can only mean "the client throws its token away," and the token itself would technically still work until it expired on its own.
 
+### household_invites
+
+`inviting_user_id` and `invited_user_id` do not cascade from `users`; account deletion removes a user's invites explicitly.
+
 ## Relationships summary
 
 - `users` 1—N `recipes` (via owner_user_id, nullable)

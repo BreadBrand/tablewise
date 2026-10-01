@@ -30,6 +30,7 @@ describe('HomeRoute', () => {
       signup: vi.fn(),
       login: vi.fn(),
       logout: vi.fn(),
+      deleteAccount: vi.fn(),
     })
 
     renderAt('/')
@@ -45,6 +46,7 @@ describe('HomeRoute', () => {
       signup: vi.fn(),
       login: vi.fn(),
       logout: vi.fn(),
+      deleteAccount: vi.fn(),
     })
 
     renderAt('/')
@@ -60,6 +62,7 @@ describe('HomeRoute', () => {
       signup: vi.fn(),
       login: vi.fn(),
       logout: vi.fn(),
+      deleteAccount: vi.fn(),
     })
 
     renderAt('/')

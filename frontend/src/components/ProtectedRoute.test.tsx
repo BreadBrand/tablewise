@@ -32,6 +32,7 @@ describe('ProtectedRoute', () => {
       signup: vi.fn(),
       login: vi.fn(),
       logout: vi.fn(),
+      deleteAccount: vi.fn(),
     })
 
     renderAt('/recipes')
@@ -48,6 +49,7 @@ describe('ProtectedRoute', () => {
       signup: vi.fn(),
       login: vi.fn(),
       logout: vi.fn(),
+      deleteAccount: vi.fn(),
     })
 
     renderAt('/recipes')
@@ -63,6 +65,7 @@ describe('ProtectedRoute', () => {
       signup: vi.fn(),
       login: vi.fn(),
       logout: vi.fn(),
+      deleteAccount: vi.fn(),
     })
 
     renderAt('/recipes')

@@ -12,6 +12,7 @@ vi.mock('./api', async () => {
     signup: vi.fn(),
     login: vi.fn(),
     logout: vi.fn(),
+    deleteAccount: vi.fn(),
     setAccessToken: vi.fn(),
   }
 })
@@ -28,6 +29,7 @@ function Probe() {
       <button onClick={() => auth.signup('a@example.com', 'password123')}>signup</button>
       <button onClick={() => auth.login('a@example.com', 'password123')}>login</button>
       <button onClick={() => auth.logout()}>logout</button>
+      <button onClick={() => auth.deleteAccount('the-password').catch(() => {})}>delete account</button>
     </div>
   )
 }
@@ -106,6 +108,61 @@ describe('AuthContext', () => {
 
     await act(() => user.click(screen.getByText('logout')))
 
+    expect(screen.getByTestId('authenticated').textContent).toBe('false')
+  })
+
+  it('deleteAccount clears authentication and the stored token without calling logout', async () => {
+    mockedApi.refresh.mockResolvedValue('a-token')
+    mockedApi.deleteAccount.mockResolvedValue(undefined)
+
+    const user = userEvent.setup()
+    render(
+      <AuthProvider>
+        <Probe />
+      </AuthProvider>,
+    )
+    await waitFor(() => expect(screen.getByTestId('authenticated').textContent).toBe('true'))
+
+    await act(() => user.click(screen.getByText('delete account')))
+
+    expect(mockedApi.deleteAccount).toHaveBeenCalledWith('the-password')
+    expect(mockedApi.logout).not.toHaveBeenCalled()
+    expect(mockedApi.setAccessToken).toHaveBeenLastCalledWith(null)
+    expect(screen.getByTestId('authenticated').textContent).toBe('false')
+  })
+
+  it('deleteAccount keeps the session when the server refuses', async () => {
+    mockedApi.refresh.mockResolvedValue('a-token')
+    mockedApi.deleteAccount.mockRejectedValue(new api.ApiError(403, 'invalid_password', 'password is incorrect'))
+
+    const user = userEvent.setup()
+    render(
+      <AuthProvider>
+        <Probe />
+      </AuthProvider>,
+    )
+    await waitFor(() => expect(screen.getByTestId('authenticated').textContent).toBe('true'))
+
+    await act(() => user.click(screen.getByText('delete account')))
+
+    expect(screen.getByTestId('authenticated').textContent).toBe('true')
+  })
+
+  it('deleteAccount treats a 404 as success, since a lost first response means the account is already gone', async () => {
+    mockedApi.refresh.mockResolvedValue('a-token')
+    mockedApi.deleteAccount.mockRejectedValue(new api.ApiError(404, 'not_found', 'user not found'))
+
+    const user = userEvent.setup()
+    render(
+      <AuthProvider>
+        <Probe />
+      </AuthProvider>,
+    )
+    await waitFor(() => expect(screen.getByTestId('authenticated').textContent).toBe('true'))
+
+    await act(() => user.click(screen.getByText('delete account')))
+
+    expect(mockedApi.setAccessToken).toHaveBeenLastCalledWith(null)
     expect(screen.getByTestId('authenticated').textContent).toBe('false')
   })
 })
