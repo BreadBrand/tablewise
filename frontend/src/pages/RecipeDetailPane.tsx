@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as api from '../lib/api'
 import { formatIngredientLine } from '../lib/formatIngredient'
 import { ConfirmDialog } from '../components/ConfirmDialog'
+import { RecipeDetailSkeleton } from '../components/Skeleton'
 import styles from './RecipeDetailPane.module.css'
 
 // Rendered at the /recipes/:id child route (see RecipesLayout). No "back to
@@ -64,11 +65,7 @@ export function RecipeDetailPane() {
     )
   }
   if (!recipe) {
-    return (
-      <div className={styles.root}>
-        <p className={styles.placeholder}>Loading…</p>
-      </div>
-    )
+    return <RecipeDetailSkeleton />
   }
 
   return (
