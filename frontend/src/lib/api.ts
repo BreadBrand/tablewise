@@ -43,6 +43,14 @@ interface ErrorBody {
   error?: { code: string; message: string }
 }
 
+async function readErrorBody(res: Response): Promise<ErrorBody> {
+  try {
+    return await res.json()
+  } catch {
+    return {}
+  }
+}
+
 async function request<T>(path: string, options: RequestInit = {}, retry = true): Promise<T> {
   const headers = new Headers(options.headers)
   if (options.body) headers.set('Content-Type', 'application/json')
@@ -63,12 +71,7 @@ async function request<T>(path: string, options: RequestInit = {}, retry = true)
   }
 
   if (!res.ok) {
-    let body: ErrorBody = {}
-    try {
-      body = await res.json()
-    } catch {
-      // non-JSON error body; fall through with generic message
-    }
+    const body = await readErrorBody(res)
     throw new ApiError(
       res.status,
       body.error?.code ?? 'unknown_error',
