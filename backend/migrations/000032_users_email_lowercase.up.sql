@@ -1,7 +1,3 @@
--- Emails are compared exactly, so Foo@x.com and foo@x.com were separate
--- accounts. The application now lowercases on the way in; this makes the
--- database agree. If two existing accounts differ only by case, stop with a
--- message naming them instead of a bare unique-violation.
 DO $$
 DECLARE
     clash text;

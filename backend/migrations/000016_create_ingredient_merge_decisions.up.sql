@@ -1,6 +1,3 @@
--- Powers FR20a-FR20d's ambiguity detection: a name-similarity scan over a
--- grocery list's distinct ingredients (see docs/api-contract.md's
--- "Ambiguity detection" section).
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
 
 CREATE TABLE ingredient_merge_decisions (

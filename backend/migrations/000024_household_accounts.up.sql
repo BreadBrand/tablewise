@@ -24,8 +24,6 @@ CREATE TRIGGER trg_create_solo_household
 AFTER INSERT ON users
 FOR EACH ROW EXECUTE FUNCTION create_solo_household_for_user();
 
--- Backfill: every user that already existed before this migration also
--- gets a solo household, since the trigger only fires on future inserts.
 DO $$
 DECLARE
   u RECORD;
