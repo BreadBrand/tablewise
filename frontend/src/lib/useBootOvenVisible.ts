@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 
 export const OVEN_DELAY_MS = 200
-export const OVEN_MIN_VISIBLE_MS = 500
+export const OVEN_MIN_VISIBLE_MS = 550
 const OVEN_RELEASE_MS = OVEN_DELAY_MS + OVEN_MIN_VISIBLE_MS
 
 export function useBootOvenVisible(isLoading: boolean) {
