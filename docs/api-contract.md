@@ -6,6 +6,7 @@ REST over JSON. Base path: `/api/v1`. Access token sent as `Authorization: Beare
 
 - All authenticated endpoints require a valid access token unless noted otherwise.
 - Error responses: `{ "error": { "code": string, "message": string } }` with an appropriate HTTP status (400 validation, 401 unauthenticated, 403 forbidden, 404 not found, 409 conflict).
+- An unexpected error returns a generic `500` body; the real error is logged together with the request that caused it, because clients never see it and the log line is the only record. A handler panic is likewise turned into a logged `500` JSON response instead of a dropped connection.
 - Timestamps are ISO 8601. IDs are UUIDs.
 - Every endpoint below that touches `recipes`, `weekly_plans`, `plan_slots`, `grocery_lists`, `grocery_list_items`, or `ingredient_merge_decisions` is scoped server-side to the requesting user (NFR4) — request bodies never include a user id, it's always taken from the access token.
 
@@ -19,6 +20,8 @@ REST over JSON. Base path: `/api/v1`. Access token sent as `Authorization: Beare
 | POST | /auth/logout | *(refresh cookie)* | `204` — revokes that one refresh_tokens row | FR4 |
 | POST | /auth/logout-all | *(refresh cookie)* | `204` — revokes every refresh_tokens row for the user | FR4 (extended) |
 | DELETE | /account | `{ password }` | `204` — permanently deletes the caller's account and clears the refresh cookie. Plans, grocery lists and recipes the household still uses pass to the remaining member; a solo user's data is deleted. `403 invalid_password` on a wrong password (deliberately not 401, which the client treats as an expired session), `404` if the account is already gone | Account deletion |
+
+Sign-in rules: an email is checked with a deliberately permissive pattern (the only real proof an address works is sending mail to it) and is trimmed and lowercased everywhere it is stored or looked up, so one mailbox cannot become two accounts. A password longer than 72 bytes (bcrypt's input limit) is refused with `400` instead of being truncated, and on account deletion any failure to verify, including one bcrypt cannot even hash, is just a wrong password. Refreshing does not rotate the refresh token: the client keeps using it until it expires or the person logs out. Logging out with an unrecognized token still succeeds, so a stale or already-cleared cookie lets the client finish a logout.
 
 ## Recipes
 
@@ -253,6 +256,6 @@ Stream events (`event:` name → `data:` JSON):
 |---|---|---|
 | `groceryList.changed` | `{ planId, origin }` | That plan's grocery list changed (item added/checked/removed, regenerated, approved, ambiguity or unit conflict resolved); refetch it |
 | `groceryList.deleted` | `{ planId, origin }` | That plan's list was deleted; do **not** refetch (the load-or-generate path would recreate it) |
-| `ping` | `{}` | Sent immediately on open and every 25 s. Lets the client detect a dead connection |
+| `ping` | `{}` | Sent immediately on open (this flushes the response headers so the browser's `open` fires at once) and every 25 s. Lets the client detect a dead connection |
 
 Streams close after about 30 minutes, when the user's household changes (`accept`/`leave`), or on disconnect; clients reconnect with a fresh ticket. Events to the same plan that arrive before a slow reader wakes are coalesced (the latest type wins; differing origins collapse to `""`).

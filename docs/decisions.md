@@ -4,6 +4,48 @@ The reasons behind how Tablewise works. Contract and data rules are in `api-cont
 
 ## Auth and accounts
 
+### Account deletion depends on invite lock order and tolerates three races
+
+Two partners deleting at the same moment avoid a deadlock only because their accepted invite row survives and both take the invite row locks first, in id order. Any future invite-cleanup job must not silently change that. Two other races are accepted because they fail safe: members of a former household who receive plans or recipes in the hand-off are not locked, so deleting one of them concurrently makes the transaction fail on a foreign key, roll back and be retried; and sending an invite takes no locks, so an invite racing a delete can make one side fail on a foreign key without affecting any data.
+
+Applies to: deleting an account.
+
+### Deleting an account while the partner leaves ends in one of two consistent states
+
+If the delete wins, it hands the shared plans and recipes to the partner, then the partner's leave moves them to a fresh household, and the shared household stays behind with no members (leaving always gives the leaver a fresh household). If the leave wins, the delete sees the person alone and removes the shared household with everything in it. Both are correct, and the race test forces each by holding the partner's membership lock and queueing the two operations behind it.
+
+Applies to: deleting an account and leaving a household.
+
+### Tokens are HS256 only and must carry an expiry
+
+Only HS256 is ever issued, and verification rejects any other method. A token must also carry an expiry, because the JWT library otherwise accepts a signed token with none, and such a token would never lapse.
+
+Applies to: access token verification.
+
+### Handlers re-check the caller id even behind the auth middleware
+
+Every authenticated route is wrapped by the auth middleware, which sets the caller id before the handler runs and returns its own 401 otherwise. Handlers still read the id through a helper that answers 401 when it is missing. This is a defensive second check, not the main enforcement, so a handler can never proceed without an id.
+
+Applies to: every authenticated handler.
+
+### Accepting an invite takes its locks in a fixed order and re-checks everything
+
+Accept locks the invite row, the invitee's membership row and the target household row, in that order, so concurrent accepts serialize: a second accept of the same invite finds it no longer pending, and two different invitees cannot both take the last seat. Everything is re-checked under those locks, because an invite can outlive the circumstances it was sent in (the inviter may have moved to another household since). Account deletion takes its locks in the same order for the same reason.
+
+Applies to: household invites.
+
+### Leaving a household voids the invites the person sent from it
+
+Pending invites a person sent name the household they are leaving, and they can no longer speak for it, so leaving cancels them.
+
+Applies to: leaving a household.
+
+### Local development needs credentialed CORS that allows PATCH and X-Client-Id
+
+The Vite dev server and the Go API run on different ports, which a browser treats as different origins, so the API allows the configured frontend origin to send cookies cross-origin. The allowed methods must include PATCH (the grocery item checkbox) and the allowed headers must include `X-Client-Id` (sent on every request for live-sync origin tagging). Leaving either out breaks those calls in every browser while curl and server-to-server callers, which do not enforce CORS, would never notice, which is why the CORS test asserts both.
+
+Applies to: running the frontend against a local API.
+
 ## Recipes
 
 ### A URL import extracts what it can and never blocks on the rest
@@ -114,6 +156,18 @@ Events are published only after the change has committed, and best effort: a pub
 
 Applies to: every grocery list change.
 
+### The event stream sets its own write deadline, not a server-wide timeout
+
+The server sets no write timeout, because a stream is a response that stays open for minutes. Without a limit a dead phone could hold a goroutine forever, so each write to a stream carries its own short deadline. Not every response writer supports deadlines, so failing to set one is not fatal: the write still reports real errors. At shutdown, open streams never finish on their own, so a shutdown that ends in a timeout is expected and not logged as a failure.
+
+Applies to: the household event stream and server shutdown.
+
+### Middleware in front of the event stream must not wrap the response writer
+
+The origin middleware and the panic-recovery middleware pass the response writer through untouched, because wrapping it would hide its flusher and streaming handlers further down could no longer flush events to the client. Recovery turns a handler panic into a logged 500 JSON response, since otherwise the server drops the connection with no body and the client sees a network failure.
+
+Applies to: the request middleware chain.
+
 ## Ingredient identity
 
 ### Grocery matching uses the canonical ingredient name, not a recipe's line text
@@ -167,3 +221,9 @@ Applies to: every backend package test that uses the database.
 The production importer always blocks loopback and private addresses. Tests that point it at a local test server use a test-only variant that allows them, which production wiring never uses, and one test exercises the production importer against an unreachable port to cover the same failure path without the override.
 
 Applies to: recipe import tests.
+
+### Race tests order operations by watching the database's own lock queue
+
+A race test holds a row lock, starts the first operation, waits until the database reports a backend blocked behind that lock (`pg_blocking_pids`), starts the second, waits for a second blocked backend, then releases the lock. Postgres grants a row lock to waiters in queue order, so the order is forced and not left to timing. Counting only backends blocked behind the test's own transactions keeps the result independent of unrelated lock waiters from other tests and packages in the shared database. The release is registered as cleanup after the row cleanup, so it runs first (last-in first-out) on every exit path, including a fatal in a wait loop, before any delete runs.
+
+Applies to: concurrency tests for invites and account deletion.
