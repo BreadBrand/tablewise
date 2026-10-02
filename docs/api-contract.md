@@ -29,7 +29,7 @@ Sign-in rules: an email is checked with a deliberately permissive pattern (the o
 |---|---|---|---|---|
 | GET | /recipes?mealType=&search= | — | `200` `[Recipe]` — returns recipes where `owner_user_id = current_user OR source_type = 'starter'`, filtered by `mealType` against `recipe_meal_types` if provided | FR6, FR11, FR13a |
 | GET | /recipes/:id | — | `200` `Recipe` (full detail incl. ingredients) | FR6 |
-| GET | /ingredients/search?query= | — | `200` `[{ id, name }]` — matches for the "did you mean X?" prompt during ingredient entry | FR7a |
+| GET | /ingredients/search?query= | — | `200` `[{ id, name }]` — matches for the "did you mean X?" prompt during ingredient entry: a case-insensitive substring match against existing ingredient names, so typing "flour" offers "all-purpose flour" to reuse instead of creating a near-duplicate. An empty query returns no results, not the whole ingredients table | FR7a |
 | GET | /units | — | `200` `[{ id, name, abbreviation, unitType }]` — every unit the backend accepts; not user-scoped. Backs unit-picker dropdowns (density-resolution form, manual grocery items) so a user picks from an exact match instead of guessing free-text spelling | (BUG-1 fix, see `docs/bugs.md`) |
 | POST | /recipes | `{ title, instructions, servings, mealTypes: string[], ingredients: [{ ingredientId?, ingredientName, quantity, unit }], attributionName?, attributionUrl? }` | `201` `Recipe` — if `ingredientId` is present (user confirmed a suggestion), reuse that ingredient; otherwise create a new `ingredients` row from `ingredientName` | FR7, FR7a, FR7b |
 | PUT | /recipes/:id | same shape as POST | `200` `Recipe` — 403 if the recipe isn't owned by the caller (starter recipes are read-only) | FR8 |
