@@ -7,9 +7,83 @@
     <meta name="theme-color" content="#4E3A2E" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Tablewise</title>
+    <!-- Boot loader: painted before any JavaScript so there is never a blank
+         screen. React replaces #root's contents on mount. Keep the oven markup
+         and colours in sync with src/components/OvenLoader.tsx and
+         OvenLoader.module.css (literal values here because index.css has not
+         loaded yet). -->
+    <style>
+      body { margin: 0; background: #ede3d0; }
+      .boot { min-height: 100svh; display: grid; place-items: center; align-content: center; gap: 0.5rem; font-family: system-ui, sans-serif; }
+      .boot-oven { width: 11rem; height: auto; overflow: visible; }
+      .boot-caption { margin: 0; font-weight: 700; color: #6a5a4e; }
+      .boot-visual { display: grid; justify-items: center; gap: 0.5rem; }
+      .boot-sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+      .boot-light { animation: boot-breathe 3.2s ease-in-out infinite; }
+      .boot-wisp { fill: none; stroke: #6a5a4e; stroke-width: 4; stroke-linecap: round; opacity: 0; transform-box: fill-box; transform-origin: 50% 100%; animation: boot-rise 3s ease-out infinite; }
+      .boot-wisp2 { animation-delay: -1s; }
+      .boot-wisp3 { animation-delay: -2s; }
+      .boot-knob { transform-box: fill-box; transform-origin: center; animation: boot-tick 6.4s ease-in-out infinite; }
+      .boot-knob2 { animation-delay: -1.6s; }
+      .boot-knob3 { animation-delay: -3.2s; }
+      .boot-knob4 { animation-delay: -4.8s; }
+      @keyframes boot-breathe { 0%, 100% { opacity: 0.18; } 50% { opacity: 1; } }
+      @keyframes boot-rise {
+        0% { opacity: 0; transform: translateY(14px) scaleY(0.5) skewX(0deg); }
+        25% { opacity: 0.75; }
+        60% { transform: translateY(-6px) scaleY(1) skewX(-8deg); }
+        100% { opacity: 0; transform: translateY(-26px) scaleY(1.15) skewX(8deg); }
+      }
+      @keyframes boot-tick { 0%, 40% { transform: rotate(-30deg); } 55%, 90% { transform: rotate(40deg); } 100% { transform: rotate(-30deg); } }
+      @media (prefers-reduced-motion: reduce) {
+        .boot-wisp, .boot-knob { animation: none; }
+        .boot-wisp { opacity: 0.5; }
+        .boot-light { animation-duration: 6s; }
+      }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="boot" role="status">
+        <span class="boot-sr">Loading…</span>
+        <div class="boot-visual" aria-hidden="true">
+          <svg class="boot-oven" viewBox="0 0 160 190" focusable="false">
+            <defs>
+              <radialGradient id="boot-glow" cx="50%" cy="65%" r="70%">
+                <stop offset="0" stop-color="#d9a441" stop-opacity="1" />
+                <stop offset="1" stop-color="#d9a441" stop-opacity="0.25" />
+              </radialGradient>
+            </defs>
+            <path class="boot-wisp boot-wisp1" d="M52 34 C46 26 58 20 52 12 S58 2 52 -6" />
+            <path class="boot-wisp boot-wisp2" d="M80 34 C74 26 86 20 80 12 S86 2 80 -6" />
+            <path class="boot-wisp boot-wisp3" d="M108 34 C102 26 114 20 108 12 S114 2 108 -6" />
+            <rect x="18" y="176" width="14" height="10" rx="3" fill="#6b5343" />
+            <rect x="128" y="176" width="14" height="10" rx="3" fill="#6b5343" />
+            <rect x="10" y="40" width="140" height="138" rx="12" fill="#4e3a2e" />
+            <rect x="16" y="46" width="128" height="30" rx="7" fill="#6b5343" />
+            <g fill="#ede3d0">
+            <g class="boot-knob boot-knob1"><circle cx="34" cy="61" r="8" /><rect x="33" y="54" width="2" height="7" rx="1" fill="#4e3a2e" /></g>
+            <g class="boot-knob boot-knob2"><circle cx="56" cy="61" r="8" /><rect x="55" y="54" width="2" height="7" rx="1" fill="#4e3a2e" /></g>
+            <g class="boot-knob boot-knob3"><circle cx="104" cy="61" r="8" /><rect x="103" y="54" width="2" height="7" rx="1" fill="#4e3a2e" /></g>
+            <g class="boot-knob boot-knob4"><circle cx="126" cy="61" r="8" /><rect x="125" y="54" width="2" height="7" rx="1" fill="#4e3a2e" /></g>
+            </g>
+            <rect x="68" y="55" width="24" height="12" rx="3" fill="#2a1d15" />
+            <rect class="boot-light" x="71" y="59" width="18" height="4" rx="2" fill="#d9a441" />
+            <rect x="16" y="84" width="128" height="88" rx="8" fill="#6b5343" />
+            <rect x="26" y="92" width="108" height="6" rx="3" fill="#ede3d0" />
+            <rect x="28" y="106" width="104" height="56" rx="6" fill="#2a1d15" />
+            <rect class="boot-light" x="28" y="106" width="104" height="56" rx="6" fill="url(#boot-glow)" />
+            <g stroke="#2a1d15" stroke-width="2" stroke-linecap="round" opacity="0.55">
+              <line x1="34" y1="132" x2="126" y2="132" />
+              <line x1="34" y1="150" x2="126" y2="150" />
+            </g>
+            <path d="M60 150 C60 138 70 132 80 132 S100 138 100 150 Z" fill="#4e3a2e" opacity="0.75" />
+            <path d="M36 112 L58 112 L44 156 L36 156 Z" fill="#fff" opacity="0.07" />
+          </svg>
+          <p class="boot-caption">Warming up…</p>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

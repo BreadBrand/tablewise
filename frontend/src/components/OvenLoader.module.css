@@ -1,6 +1,7 @@
 /* Full-page loader: shown while the app checks the session. Fills the
-   remaining height of #root and centres the oven. The visual part fades in
-   after a short delay so a fast response never flashes it. */
+   remaining height of #root and centres the oven. No fade-in delay: at cold
+   start the same oven is already on screen from index.html, so this one
+   must appear instantly to hand off without a blink. */
 .root {
   flex: 1;
   display: grid;
@@ -15,8 +16,6 @@
   display: grid;
   justify-items: center;
   gap: var(--space-2);
-  opacity: 0;
-  animation: appear 0.25s ease-out 150ms forwards;
 }
 
 .oven {
@@ -72,12 +71,6 @@
   animation-delay: -4.8s;
 }
 
-@keyframes appear {
-  to {
-    opacity: 1;
-  }
-}
-
 @keyframes breathe {
   0%,
   100% {
@@ -119,8 +112,8 @@
   }
 }
 
-/* Reduced motion: keep the delayed appear (no flash), hold the steam and
-   knobs still, and leave only a slow breathing oven light. */
+/* Reduced motion: hold the steam and knobs still, leaving only a slow
+   breathing oven light. */
 @media (prefers-reduced-motion: reduce) {
   .wisp,
   .knob {
