@@ -16,6 +16,8 @@ interface AuthState {
 
 const AuthContext = createContext<AuthState | null>(null)
 
+const ignoreFailedLogout = () => undefined
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<api.User | null>(null)
   const [isAuthenticated, setIsAuthenticated] = useState(false)
@@ -45,9 +47,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   async function logout() {
-    await api.logout().catch(() => {
-      // a stale/missing cookie shouldn't block clearing local state
-    })
+    await api.logout().catch(ignoreFailedLogout)
     api.setAccessToken(null)
     setUser(null)
     setIsAuthenticated(false)
