@@ -6,7 +6,43 @@ The reasons behind how Tablewise works. Contract and data rules are in `api-cont
 
 ## Recipes
 
+### A URL import extracts what it can and never blocks on the rest
+
+Real-world recipe pages have nothing closer to a structured meal type than a free-form category, ingredient lines are free text, and instructions can be nested in sections. So the import guesses meal types from the category, splits each ingredient line into quantity, unit and name with a lightweight heuristic (not a general recipe-text parser, which is a separate and larger effort, see `docs/roadmap.md`), and does not unpack nested instruction sections. The result is an ordinary recipe the person owns and can fix through the normal edit flow, which is why a rough import is acceptable.
+
+Applies to: importing a recipe from a URL.
+
+### An unknown unit is created as a count unit
+
+Cooking vocabulary is open-ended (slice, clove, can, stick, sprig), and requiring every term to be seeded meant recipe entry kept failing on the next uncommon word (BUG-5 in `docs/bugs.md`). An unrecognized unit is therefore created on the fly as a count unit with a conversion factor of 1, the same way an unrecognized ingredient name creates an ingredient. A name alone says nothing about conversion, and count units never take part in volume and weight merging, so if one later needs to merge across types, a density can be set through the grocery list's unit-conflict resolution. Two requests creating the same new unit at once resolve to one row.
+
+Applies to: creating and editing recipes.
+
+### The recipe list loads ingredients in one follow-up query
+
+The list fetches its ingredients with a single query keyed on the returned recipe ids, not one query per recipe, so the cost does not grow with the size of the library.
+
+Applies to: listing recipes.
+
 ## Planner
+
+### Household members share one plan per week
+
+There is one plan row per household per week. Every person belongs to exactly one household (solo until they accept an invite), so plans are looked up and written through the household and not the person. Whichever member asks for a week first creates it, and every other member sees the same plan.
+
+Applies to: the weekly planner.
+
+### Moving a slot is separate from changing its servings
+
+Dragging a placed recipe to another cell is a different action from adjusting a serving size, so they are two operations: neither caller has to pass fields it is not changing, and a move does not mean removing the recipe and adding it again.
+
+Applies to: the planner grid.
+
+### Resetting a week clears its slots and keeps the plan
+
+The "start over" action deletes every slot but keeps the plan row, so its id and week stay stable for anything that references it. A grocery list is the main case, and its next regenerate sees an empty plan and clears or detaches its lines under the normal regenerate rules, so nothing special is needed for it.
+
+Applies to: resetting a week in the planner.
 
 ## Grocery list
 
@@ -86,6 +122,30 @@ A recipe that says "butter, melted" still puts "butter" on the list: grocery lin
 
 Applies to: grocery list generation.
 
+### Identity work is queued only after a recipe save commits
+
+Newly created ingredients are handed to the background judge only after the save transaction commits, so the judge never sees an ingredient from a save that rolled back. Without a queue configured, queuing does nothing.
+
+Applies to: saving or importing a recipe.
+
+### The judge's token budget leaves room for the model's own thinking
+
+A full 40-pair batch needs real headroom: the model spends part of its output budget on its own thinking before it answers, and a reply cut off by the limit fails to parse as JSON, which looks the same as a malformed reply and silently loses the whole batch. The budget is 16000 tokens, and the call logs when the stop reason confirms a truncation, so a batch that still runs out can be diagnosed.
+
+Applies to: calls to the judge.
+
+### A rules verdict outranks a judge verdict
+
+Rules are deterministic, so a stored rules verdict is never overwritten by the judge. A judge verdict can be replaced, which is how re-judging with a newer prompt version or model works, and a row from any non-rules source is replaced when the rules reach the same pair.
+
+Applies to: storing identity verdicts.
+
+### The identity backfill reads the whole catalogue before it writes
+
+The backfill loads every ingredient first so that no result set is still open when the inserts run. A database connection cannot execute a write while a query's rows are open on it.
+
+Applies to: the identity backfill command.
+
 ## UI and loading
 
 ## Testing
@@ -95,3 +155,15 @@ Applies to: grocery list generation.
 Generating a list for a full week of about 15 to 20 recipes should take under 1 second (NFR1). The test fails only at 2 seconds, so a slow or loaded runner does not turn a performance margin into flakiness, and it logs the elapsed time every run so a real regression toward the target stays visible.
 
 Applies to: the grocery list generation load test.
+
+### Database tests run against the dev database and leave nothing behind
+
+Recipe, plan, grocery and identity behavior is tested end to end against the real schema (constraints, unique names, cascades) in the shared dev database, not mocked. Tests therefore either run inside a transaction that is rolled back, or register cleanup for what they create, in reverse order of creation because cleanups run last-in first-out and several foreign keys restrict deletion (recipe lines to units, plan slots to recipes). A test that must delete a row held by such a key clears the referencing rows first, because the delete would otherwise fail silently and leak the row. Assertions about shared data (such as starter recipes) check membership, not exact counts, since the dev database also holds real rows. Fixtures live at the same depth under `backend/internal/`, so they reach the repo-root `.env` the same way.
+
+Applies to: every backend package test that uses the database.
+
+### Import tests reach a local server through a test-only importer
+
+The production importer always blocks loopback and private addresses. Tests that point it at a local test server use a test-only variant that allows them, which production wiring never uses, and one test exercises the production importer against an unreachable port to cover the same failure path without the override.
+
+Applies to: recipe import tests.

@@ -30,7 +30,7 @@ REST over JSON. Base path: `/api/v1`. Access token sent as `Authorization: Beare
 | GET | /units | — | `200` `[{ id, name, abbreviation, unitType }]` — every unit the backend accepts; not user-scoped. Backs unit-picker dropdowns (density-resolution form, manual grocery items) so a user picks from an exact match instead of guessing free-text spelling | (BUG-1 fix, see `docs/bugs.md`) |
 | POST | /recipes | `{ title, instructions, servings, mealTypes: string[], ingredients: [{ ingredientId?, ingredientName, quantity, unit }], attributionName?, attributionUrl? }` | `201` `Recipe` — if `ingredientId` is present (user confirmed a suggestion), reuse that ingredient; otherwise create a new `ingredients` row from `ingredientName` | FR7, FR7a, FR7b |
 | PUT | /recipes/:id | same shape as POST | `200` `Recipe` — 403 if the recipe isn't owned by the caller (starter recipes are read-only) | FR8 |
-| DELETE | /recipes/:id | — | `204` — 403 if not owned by caller | FR8 |
+| DELETE | /recipes/:id | — | `204` — 403 if not owned by caller; `409` (`recipe_in_use`) if a weekly plan still uses it, since plan history is never silently deleted | FR8 |
 | POST | /recipes/import | `{ url }` | `201` `Recipe` (source_type = 'imported') or `422` `{ error }` if no parseable schema.org Recipe JSON-LD is found | FR9, FR10 |
 
 `Recipe` shape (response):
@@ -232,6 +232,8 @@ Fetching an arbitrary user-submitted URL from the server is an SSRF (server-side
 - **Restrict to `http`/`https` schemes only** — reject `file://`, `ftp://`, and anything else.
 - **Enforce a request timeout** (a few seconds) so a slow or hanging target can't tie up server resources.
 - **Enforce a max response size** (a couple MB) before parsing, so an oversized page can't be used to exhaust memory.
+- **One generic failure message for every fetch failure** (network error, timeout, non-2xx, disallowed scheme, blocked address, oversized response). If a blocked-address failure looked different from a timeout, comparing error messages would let a caller probe the server's internal network (an SSRF oracle). The one specific message, "no recipe found on that page", is safe because it only says the page loaded.
+- **Blocked ranges** go beyond the standard library's classifiers: carrier-grade NAT (`100.64.0.0/10`, which some clouds use for instance metadata), "this network", IETF protocol assignments, benchmarking and reserved space (including the broadcast address). Link-local covers the `169.254.169.254` metadata endpoint, and IPv4-mapped IPv6 addresses are judged as their IPv4 form.
 - **Per-user rate limit** (e.g. 20 imports/day) — this is the abuse/cost half, separate from the SSRF protections above and lower priority to implement first.
 
 ## Live events (household stream)
