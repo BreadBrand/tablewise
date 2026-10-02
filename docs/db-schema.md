@@ -15,7 +15,7 @@ Target: PostgreSQL, normalized to 3NF. Types are Postgres-flavored; adjust to ta
 | column | type | notes |
 |---|---|---|
 | id | uuid, PK | |
-| email | text, unique, not null | always lowercase (enforced by a CHECK constraint); the app trims and lowercases on signup, login and invite |
+| email | text, unique, not null | always lowercase (enforced by a CHECK constraint); the app trims and lowercases on signup, login and invite. The migration that added the constraint stops with a message naming the addresses if two existing accounts differ only by case, instead of a bare unique violation, so check production for such pairs before deploying it |
 | password_hash | text, not null | |
 | created_at | timestamptz, not null, default now() | |
 
@@ -28,7 +28,7 @@ Target: PostgreSQL, normalized to 3NF. Types are Postgres-flavored; adjust to ta
 | unit_type | text, not null | enum-like: 'volume' \| 'weight' \| 'count' |
 | conversion_to_base | numeric, not null | factor to convert 1 of this unit into the base unit for its `unit_type` |
 
-*Only units of the same `unit_type` can be merged/converted against each other. Count-type units (e.g. "clove", "piece") generally shouldn't auto-merge across different ingredient names.*
+*Only units of the same `unit_type` can be merged/converted against each other. Count-type units (e.g. "clove", "piece") generally shouldn't auto-merge across different ingredient names. "slice" is seeded as its own count unit because "piece" reads awkwardly for things counted in slices (bread, cheese, deli meat): the formatter drops "piece" but pluralizes other count units normally, so "2 slices bread" reads correctly where "2 piece bread" would not.*
 
 ### ingredient_densities
 | column | type | notes |
@@ -37,7 +37,7 @@ Target: PostgreSQL, normalized to 3NF. Types are Postgres-flavored; adjust to ta
 | grams_per_milliliter | numeric, not null | density factor: convert a volume quantity to base volume (ml) via `units.conversion_to_base`, multiply by this to get grams, then convert grams to the target weight unit via its own `conversion_to_base` |
 | preferred_unit_id | uuid, FK → units.id, nullable | the unit a cross-type merge should target instead of always collapsing to grams; set when a user resolves a unit conflict (or left null to keep the grams default) |
 
-This table is what allows "2 cups flour" and "240g flour" to merge into one grocery-list line despite being different `unit_type`s — without a row here for an ingredient, volume and weight quantities for it stay as separate line items (FR20's fallback), since there's no safe way to convert between them.
+This table is what allows "2 cups flour" and "240g flour" to merge into one grocery-list line despite being different `unit_type`s — without a row here for an ingredient, volume and weight quantities for it stay as separate line items (FR20's fallback), since there's no safe way to convert between them. Seeding densities matches by exact ingredient name and skips one whose ingredient does not exist yet (no recipe has referenced it); it never creates the ingredient, because a density row cannot point at nothing.
 
 **Seeding**: users should never be expected to know or enter a density value themselves for common ingredients. This table ships pre-populated with common ingredients (flour, sugar, butter, milk, oil, etc.) alongside the starter recipe set. For anything not seeded, a user can supply a density themselves via a friendly "1 [volume unit] weighs ___ grams" prompt surfaced when their list has that FR20 split (see "Unit conflict resolution" in `api-contract.md`); the row this writes is global/shared (not per-user), same as the seeded rows, so it benefits every user from then on.
 
@@ -102,7 +102,7 @@ This table is what allows "2 cups flour" and "240g flour" to merge into one groc
 | day_of_week | integer, not null | 0–6 |
 | meal_type | text, not null | 'breakfast' \| 'lunch' \| 'dinner' \| 'snack' |
 | slot_order | integer, not null, default 0 | supports multiple snack slots per day |
-| recipe_id | uuid, FK → recipes.id, not null | |
+| recipe_id | uuid, FK → recipes.id, not null | no `ON DELETE CASCADE`, deliberately: deleting a recipe must not silently delete plan history, so a recipe still on a plan cannot be deleted until its slots are cleared |
 | servings_multiplier | numeric, not null, default 1 | |
 
 ### grocery_lists
@@ -214,6 +214,7 @@ To keep the grocery-list generation query (see the API contract's query-strategy
 - `recipe_meal_types(recipe_id)`
 - `refresh_tokens(user_id)`
 - `grocery_list_items(grocery_list_id)`
+- `grocery_list_items(ingredient_id)`: finding every list that holds an ingredient (`WHERE ingredient_id = ANY(...)`, used when a late identity verdict is reapplied); without it that reads every row of every list, and lists are never pruned
 - `ingredient_merge_decisions(user_id)`
 
 Most of these are foreign-key columns Postgres doesn't index automatically — worth adding explicitly rather than assuming the FK constraint alone covers it.

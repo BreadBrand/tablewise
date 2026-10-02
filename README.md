@@ -51,6 +51,8 @@ go run ./cmd/seed                # loads docs/starter-recipes-seed.json + backen
 go run ./cmd/server
 ```
 
+`scripts/gen-sqls-config.sh` regenerates `.sqls.yml` (the SQL language-server config) from `.env`, so database credentials live in one place. Run it whenever the Postgres values in `.env` change.
+
 Run tests (the `auth` package integration-tests `Signup` against a real Postgres instance rather than mocking the DB — set `DATABASE_URL`, or keep a repo-root `.env`, before running):
 ```bash
 cd backend

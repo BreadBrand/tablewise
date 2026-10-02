@@ -6,6 +6,7 @@ REST over JSON. Base path: `/api/v1`. Access token sent as `Authorization: Beare
 
 - All authenticated endpoints require a valid access token unless noted otherwise.
 - Error responses: `{ "error": { "code": string, "message": string } }` with an appropriate HTTP status (400 validation, 401 unauthenticated, 403 forbidden, 404 not found, 409 conflict).
+- An unexpected error returns a generic `500` body; the real error is logged together with the request that caused it, because clients never see it and the log line is the only record. A handler panic is likewise turned into a logged `500` JSON response instead of a dropped connection.
 - Timestamps are ISO 8601. IDs are UUIDs.
 - Every endpoint below that touches `recipes`, `weekly_plans`, `plan_slots`, `grocery_lists`, `grocery_list_items`, or `ingredient_merge_decisions` is scoped server-side to the requesting user (NFR4) — request bodies never include a user id, it's always taken from the access token.
 
@@ -20,6 +21,8 @@ REST over JSON. Base path: `/api/v1`. Access token sent as `Authorization: Beare
 | POST | /auth/logout-all | *(refresh cookie)* | `204` — revokes every refresh_tokens row for the user | FR4 (extended) |
 | DELETE | /account | `{ password }` | `204` — permanently deletes the caller's account and clears the refresh cookie. Plans, grocery lists and recipes the household still uses pass to the remaining member; a solo user's data is deleted. `403 invalid_password` on a wrong password (deliberately not 401, which the client treats as an expired session), `404` if the account is already gone | Account deletion |
 
+Sign-in rules: an email is checked with a deliberately permissive pattern (the only real proof an address works is sending mail to it) and is trimmed and lowercased everywhere it is stored or looked up, so one mailbox cannot become two accounts. A password longer than 72 bytes (bcrypt's input limit) is refused with `400` instead of being truncated, and on account deletion any failure to verify, including one bcrypt cannot even hash, is just a wrong password. Refreshing does not rotate the refresh token: the client keeps using it until it expires or the person logs out. Logging out with an unrecognized token still succeeds, so a stale or already-cleared cookie lets the client finish a logout.
+
 ## Recipes
 
 | Method | Path | Request body | Response | Covers |
@@ -30,7 +33,7 @@ REST over JSON. Base path: `/api/v1`. Access token sent as `Authorization: Beare
 | GET | /units | — | `200` `[{ id, name, abbreviation, unitType }]` — every unit the backend accepts; not user-scoped. Backs unit-picker dropdowns (density-resolution form, manual grocery items) so a user picks from an exact match instead of guessing free-text spelling | (BUG-1 fix, see `docs/bugs.md`) |
 | POST | /recipes | `{ title, instructions, servings, mealTypes: string[], ingredients: [{ ingredientId?, ingredientName, quantity, unit }], attributionName?, attributionUrl? }` | `201` `Recipe` — if `ingredientId` is present (user confirmed a suggestion), reuse that ingredient; otherwise create a new `ingredients` row from `ingredientName` | FR7, FR7a, FR7b |
 | PUT | /recipes/:id | same shape as POST | `200` `Recipe` — 403 if the recipe isn't owned by the caller (starter recipes are read-only) | FR8 |
-| DELETE | /recipes/:id | — | `204` — 403 if not owned by caller | FR8 |
+| DELETE | /recipes/:id | — | `204` — 403 if not owned by caller; `409` (`recipe_in_use`) if a weekly plan still uses it, since plan history is never silently deleted | FR8 |
 | POST | /recipes/import | `{ url }` | `201` `Recipe` (source_type = 'imported') or `422` `{ error }` if no parseable schema.org Recipe JSON-LD is found | FR9, FR10 |
 
 `Recipe` shape (response):
@@ -148,7 +151,8 @@ new text, as when creating.
       "quantity": 3,
       "unit": "cup",
       "isChecked": false,
-      "isManual": false
+      "isManual": false,
+      "quantityUpdatedSinceChecked": false
     }
   ]
 }```
@@ -191,7 +195,7 @@ Ambiguity detection (above) catches two *distinct* ingredients that are probably
 
 ## Grocery list approval
 
-A list starts `status = 'unresolved'`. It can only move to `'approved'` (via `POST /grocery-lists/:id/approve`) once `GET .../ambiguities` returns empty for that list — i.e. every flagged pair has been explicitly resolved as merge or separate. Editing the underlying plan and regenerating resets nothing by itself, but if regeneration introduces a *new* ambiguous pair with no stored decision, an already-approved list's status should revert to `'unresolved'` until that new pair is resolved too.
+A list starts `status = 'unresolved'`. It can only move to `'approved'` (via `POST /grocery-lists/:id/approve`) once `GET .../ambiguities` returns empty for that list — i.e. every flagged pair has been explicitly resolved as merge or separate. Editing the underlying plan and regenerating resets nothing by itself, but if regeneration introduces a *new* ambiguous pair with no stored decision, or a new unit conflict, an already-approved list's status reverts to `'unresolved'` until that new conflict is resolved too, because approval requires both kinds to be clear.
 
 ## Grocery list regeneration: merge strategy
 
@@ -210,7 +214,7 @@ Rule of thumb: a plan-derived row is only ever silently deleted if it's both no-
 
 `ingredient_pair_verdicts` records, per pair of ingredients, whether one grocery purchase satisfies both (`same`), not (`different`), or a person should decide (`unsure`). Today the only source is the rules: when a recipe save creates a new ingredient, every existing ingredient with the same `MatchKey` (lower-case, parentheses and a trailing prep clause removed, last word singular) gets a `same` verdict. `tablewise-api -backfill-identity` writes them for ingredients that already exist.
 
-When a list is generated, after a person's own merge decisions are applied, the ingredients on the list that `same` verdicts connect are merged as whole groups, keeping the shorter name (fewer words, then fewer characters, then the lower id). A person's `keep separate` decision beats a verdict, and a group that contains a pair that must stay apart (a person's keep-separate or a `different` verdict) is left alone. Manual items are never merged. Each folded ingredient is recorded in `grocery_list_auto_merges` and returned as `autoMerges` (always an array). Automatic merges never block approval.
+When a list is generated, after a person's own merge decisions are applied, the ingredients on the list that `same` verdicts connect are merged as whole groups, keeping the shorter name (fewer words, then fewer characters, then the lower id). A person's `keep separate` decision beats a verdict, and a group that contains a pair that must stay apart (a person's keep-separate or a `different` verdict) is left alone. Manual items are never merged. Each folded ingredient is recorded in `grocery_list_auto_merges` and returned as `autoMerges` (always an array; `source` is `rules` or `llm`, matching the verdict that caused the merge). Automatic merges never block approval.
 
 `POST /grocery-lists/:id/auto-merges/:foldedIngredientId/undo` → `200` the regenerated list; `404` if that ingredient was not combined automatically on this list; `403` outside the household. It records `keep separate` for the two ingredients for every current member of the caller's household (decisions are stored per user), then regenerates. It does not cover a member who joins later.
 
@@ -221,7 +225,7 @@ When a list is generated, after a person's own merge decisions are applied, the 
 - `stale` — the plan needs something different from what the list was last generated for. Computed by comparing a fingerprint of the plan's ingredient requirements (recipe ingredient × slot, with units, servings, densities and preferred units) with the one stored when the list was generated. Moving a recipe to another day, or renaming an ingredient, does not change it; adding a recipe, changing servings, or editing a recipe's ingredients does.
 - `autoRegenerate` — `stale`, the list was generated while the plan needed nothing, and it is not `approved`. Regenerating then cannot undo anything the user did, so the client calls `POST /plans/:planId/grocery-list` without asking. Manual items are kept, as for any regenerate.
 
-Both are `false` on the response to `POST`. For a list created before fingerprints existed, the first `GET` stores the current fingerprint and returns both `false`; this is the only write a `GET` performs and it publishes no event.
+`autoRegenerate` keys on the stored fingerprint of an empty plan and not on "the list has no plan items", because the latter cannot tell "nothing planned yet" from "the user removed every plan item on purpose". Both are `false` on the response to `POST`. For a list created before fingerprints existed, the first `GET` stores the current fingerprint and returns both `false` (treating a missing fingerprint as stale would put a banner on every existing list at deploy); this is the only write a `GET` performs and it publishes no event.
 
 ## URL import security (`POST /recipes/import`)
 
@@ -231,6 +235,8 @@ Fetching an arbitrary user-submitted URL from the server is an SSRF (server-side
 - **Restrict to `http`/`https` schemes only** — reject `file://`, `ftp://`, and anything else.
 - **Enforce a request timeout** (a few seconds) so a slow or hanging target can't tie up server resources.
 - **Enforce a max response size** (a couple MB) before parsing, so an oversized page can't be used to exhaust memory.
+- **One generic failure message for every fetch failure** (network error, timeout, non-2xx, disallowed scheme, blocked address, oversized response). If a blocked-address failure looked different from a timeout, comparing error messages would let a caller probe the server's internal network (an SSRF oracle). The one specific message, "no recipe found on that page", is safe because it only says the page loaded.
+- **Blocked ranges** go beyond the standard library's classifiers: carrier-grade NAT (`100.64.0.0/10`, which some clouds use for instance metadata), "this network", IETF protocol assignments, benchmarking and reserved space (including the broadcast address). Link-local covers the `169.254.169.254` metadata endpoint, and IPv4-mapped IPv6 addresses are judged as their IPv4 form.
 - **Per-user rate limit** (e.g. 20 imports/day) — this is the abuse/cost half, separate from the SSRF protections above and lower priority to implement first.
 
 ## Live events (household stream)
@@ -250,6 +256,6 @@ Stream events (`event:` name → `data:` JSON):
 |---|---|---|
 | `groceryList.changed` | `{ planId, origin }` | That plan's grocery list changed (item added/checked/removed, regenerated, approved, ambiguity or unit conflict resolved); refetch it |
 | `groceryList.deleted` | `{ planId, origin }` | That plan's list was deleted; do **not** refetch (the load-or-generate path would recreate it) |
-| `ping` | `{}` | Sent immediately on open and every 25 s. Lets the client detect a dead connection |
+| `ping` | `{}` | Sent immediately on open (this flushes the response headers so the browser's `open` fires at once) and every 25 s. Lets the client detect a dead connection |
 
 Streams close after about 30 minutes, when the user's household changes (`accept`/`leave`), or on disconnect; clients reconnect with a fresh ticket. Events to the same plan that arrive before a slow reader wakes are coalesced (the latest type wins; differing origins collapse to `""`).
