@@ -102,7 +102,7 @@ This table is what allows "2 cups flour" and "240g flour" to merge into one groc
 | day_of_week | integer, not null | 0–6 |
 | meal_type | text, not null | 'breakfast' \| 'lunch' \| 'dinner' \| 'snack' |
 | slot_order | integer, not null, default 0 | supports multiple snack slots per day |
-| recipe_id | uuid, FK → recipes.id, not null | |
+| recipe_id | uuid, FK → recipes.id, not null | no `ON DELETE CASCADE`, deliberately: deleting a recipe must not silently delete plan history, so a recipe still on a plan cannot be deleted until its slots are cleared |
 | servings_multiplier | numeric, not null, default 1 | |
 
 ### grocery_lists

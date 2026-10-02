@@ -148,7 +148,8 @@ new text, as when creating.
       "quantity": 3,
       "unit": "cup",
       "isChecked": false,
-      "isManual": false
+      "isManual": false,
+      "quantityUpdatedSinceChecked": false
     }
   ]
 }```
@@ -191,7 +192,7 @@ Ambiguity detection (above) catches two *distinct* ingredients that are probably
 
 ## Grocery list approval
 
-A list starts `status = 'unresolved'`. It can only move to `'approved'` (via `POST /grocery-lists/:id/approve`) once `GET .../ambiguities` returns empty for that list — i.e. every flagged pair has been explicitly resolved as merge or separate. Editing the underlying plan and regenerating resets nothing by itself, but if regeneration introduces a *new* ambiguous pair with no stored decision, an already-approved list's status should revert to `'unresolved'` until that new pair is resolved too.
+A list starts `status = 'unresolved'`. It can only move to `'approved'` (via `POST /grocery-lists/:id/approve`) once `GET .../ambiguities` returns empty for that list — i.e. every flagged pair has been explicitly resolved as merge or separate. Editing the underlying plan and regenerating resets nothing by itself, but if regeneration introduces a *new* ambiguous pair with no stored decision, or a new unit conflict, an already-approved list's status reverts to `'unresolved'` until that new conflict is resolved too, because approval requires both kinds to be clear.
 
 ## Grocery list regeneration: merge strategy
 
@@ -210,7 +211,7 @@ Rule of thumb: a plan-derived row is only ever silently deleted if it's both no-
 
 `ingredient_pair_verdicts` records, per pair of ingredients, whether one grocery purchase satisfies both (`same`), not (`different`), or a person should decide (`unsure`). Today the only source is the rules: when a recipe save creates a new ingredient, every existing ingredient with the same `MatchKey` (lower-case, parentheses and a trailing prep clause removed, last word singular) gets a `same` verdict. `tablewise-api -backfill-identity` writes them for ingredients that already exist.
 
-When a list is generated, after a person's own merge decisions are applied, the ingredients on the list that `same` verdicts connect are merged as whole groups, keeping the shorter name (fewer words, then fewer characters, then the lower id). A person's `keep separate` decision beats a verdict, and a group that contains a pair that must stay apart (a person's keep-separate or a `different` verdict) is left alone. Manual items are never merged. Each folded ingredient is recorded in `grocery_list_auto_merges` and returned as `autoMerges` (always an array). Automatic merges never block approval.
+When a list is generated, after a person's own merge decisions are applied, the ingredients on the list that `same` verdicts connect are merged as whole groups, keeping the shorter name (fewer words, then fewer characters, then the lower id). A person's `keep separate` decision beats a verdict, and a group that contains a pair that must stay apart (a person's keep-separate or a `different` verdict) is left alone. Manual items are never merged. Each folded ingredient is recorded in `grocery_list_auto_merges` and returned as `autoMerges` (always an array; `source` is `rules` or `llm`, matching the verdict that caused the merge). Automatic merges never block approval.
 
 `POST /grocery-lists/:id/auto-merges/:foldedIngredientId/undo` → `200` the regenerated list; `404` if that ingredient was not combined automatically on this list; `403` outside the household. It records `keep separate` for the two ingredients for every current member of the caller's household (decisions are stored per user), then regenerates. It does not cover a member who joins later.
 
@@ -221,7 +222,7 @@ When a list is generated, after a person's own merge decisions are applied, the 
 - `stale` — the plan needs something different from what the list was last generated for. Computed by comparing a fingerprint of the plan's ingredient requirements (recipe ingredient × slot, with units, servings, densities and preferred units) with the one stored when the list was generated. Moving a recipe to another day, or renaming an ingredient, does not change it; adding a recipe, changing servings, or editing a recipe's ingredients does.
 - `autoRegenerate` — `stale`, the list was generated while the plan needed nothing, and it is not `approved`. Regenerating then cannot undo anything the user did, so the client calls `POST /plans/:planId/grocery-list` without asking. Manual items are kept, as for any regenerate.
 
-Both are `false` on the response to `POST`. For a list created before fingerprints existed, the first `GET` stores the current fingerprint and returns both `false`; this is the only write a `GET` performs and it publishes no event.
+`autoRegenerate` keys on the stored fingerprint of an empty plan and not on "the list has no plan items", because the latter cannot tell "nothing planned yet" from "the user removed every plan item on purpose". Both are `false` on the response to `POST`. For a list created before fingerprints existed, the first `GET` stores the current fingerprint and returns both `false` (treating a missing fingerprint as stale would put a banner on every existing list at deploy); this is the only write a `GET` performs and it publishes no event.
 
 ## URL import security (`POST /recipes/import`)
 
