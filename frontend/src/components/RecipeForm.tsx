@@ -2,7 +2,9 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as api from '../lib/api'
 import { ApiError } from '../lib/api'
+import { FlameLoader } from './FlameLoader'
 import { IngredientRow } from './IngredientRow'
+import { SteamDots } from './SteamDots'
 import styles from './RecipeForm.module.css'
 
 const MEAL_TYPES = ['breakfast', 'lunch', 'dinner', 'snack']
@@ -140,7 +142,7 @@ export function RecipeForm({ recipeId, onSaved }: Props) {
     saveMutation.mutate(input)
   }
 
-  if (loading) return <p>Loading…</p>
+  if (loading) return <FlameLoader />
   if (loadError) return <p className="error-text">Could not load recipe.</p>
 
   if (!isEdit && mode === 'import') {
@@ -168,7 +170,7 @@ export function RecipeForm({ recipeId, onSaved }: Props) {
         {error && <p className="error-text">{error}</p>}
         <div className={styles.submitRow}>
           <button type="submit" disabled={importMutation.isPending}>
-            {importMutation.isPending ? 'Importing…' : 'Import'}
+            {importMutation.isPending ? <>Importing<SteamDots /></> : 'Import'}
           </button>
         </div>
       </form>
@@ -292,7 +294,7 @@ export function RecipeForm({ recipeId, onSaved }: Props) {
       {error && <p className="error-text">{error}</p>}
       <div className={styles.submitRow}>
         <button type="submit" disabled={saveMutation.isPending}>
-          {saveMutation.isPending ? 'Saving…' : isEdit ? 'Save changes' : 'Create recipe'}
+          {saveMutation.isPending ? <>Saving<SteamDots /></> : isEdit ? 'Save changes' : 'Create recipe'}
         </button>
       </div>
     </form>

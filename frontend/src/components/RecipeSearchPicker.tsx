@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import * as api from '../lib/api'
+import { FlameLoader } from './FlameLoader'
 import styles from './RecipeSearchPicker.module.css'
 
 const MEAL_TYPES = ['breakfast', 'lunch', 'dinner', 'snack']
@@ -48,7 +49,7 @@ export function RecipeSearchPicker({ onPick }: Props) {
         </select>
       </div>
 
-      {isLoading && <p>Loading…</p>}
+      {isLoading && <FlameLoader />}
       <div className={styles.list}>
         {recipes.map((recipe) => (
           <button key={recipe.id} type="button" className={styles.item} onClick={() => onPick(recipe.id)}>
