@@ -8,6 +8,18 @@ import { useLiveSync } from '../lib/liveSync'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import styles from './GroceryListPage.module.css'
 
+function updateItem(
+  list: api.GroceryList | undefined,
+  itemId: string,
+  changes: Partial<api.GroceryListItem>,
+): api.GroceryList | undefined {
+  if (!list) return list
+  return {
+    ...list,
+    items: list.items.map((item) => (item.id === itemId ? { ...item, ...changes } : item)),
+  }
+}
+
 export function GroceryListPage() {
   const { planId } = useParams<{ planId: string }>()
   const navigate = useNavigate()
@@ -93,10 +105,27 @@ export function GroceryListPage() {
     }
   }
 
+  const listKey = ['groceryList', planId] as const
+
   const toggleCheckedMutation = useMutation({
     mutationFn: (item: api.GroceryListItem) => api.setGroceryItemChecked(item.id, !item.isChecked),
-    onSuccess: invalidateListOnly,
-    onError: () => setError('Could not update that item. Try again.'),
+    onMutate: async (item) => {
+      await queryClient.cancelQueries({ queryKey: listKey })
+      queryClient.setQueryData<api.GroceryList>(listKey, (current) =>
+        updateItem(current, item.id, { isChecked: !item.isChecked }),
+      )
+    },
+    onSuccess: (saved) => {
+      setError(null)
+      queryClient.setQueryData<api.GroceryList>(listKey, (current) => updateItem(current, saved.id, saved))
+    },
+    onError: (_err, item) => {
+      queryClient.setQueryData<api.GroceryList>(listKey, (current) =>
+        updateItem(current, item.id, { isChecked: item.isChecked }),
+      )
+      setError('Could not update that item. Try again.')
+      queryClient.invalidateQueries({ queryKey: listKey })
+    },
   })
 
   const removeItemMutation = useMutation({

@@ -37,6 +37,7 @@ function Probe() {
 describe('AuthContext', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    localStorage.clear()
   })
 
   afterEach(() => {
@@ -70,6 +71,92 @@ describe('AuthContext', () => {
 
     await waitFor(() => expect(screen.getByTestId('loading').textContent).toBe('false'))
     expect(screen.getByTestId('authenticated').textContent).toBe('false')
+  })
+
+  describe('when the boot refresh cannot reach the server', () => {
+    function renderProbe() {
+      return render(
+        <AuthProvider>
+          <Probe />
+        </AuthProvider>,
+      )
+    }
+
+    it('keeps a previously signed-in person signed in on a network failure', async () => {
+      mockedApi.refresh.mockResolvedValueOnce('a-token')
+      const first = renderProbe()
+      await waitFor(() => expect(screen.getByTestId('authenticated').textContent).toBe('true'))
+      first.unmount()
+
+      mockedApi.refresh.mockRejectedValue(new TypeError('Failed to fetch'))
+      renderProbe()
+
+      await waitFor(() => expect(screen.getByTestId('loading').textContent).toBe('false'))
+      expect(screen.getByTestId('authenticated').textContent).toBe('true')
+    })
+
+    it('keeps a previously signed-in person signed in when the server answers with an error status', async () => {
+      mockedApi.refresh.mockResolvedValueOnce('a-token')
+      const first = renderProbe()
+      await waitFor(() => expect(screen.getByTestId('authenticated').textContent).toBe('true'))
+      first.unmount()
+
+      mockedApi.refresh.mockRejectedValue(new api.ApiError(503, 'unavailable', 'try later'))
+      renderProbe()
+
+      await waitFor(() => expect(screen.getByTestId('loading').textContent).toBe('false'))
+      expect(screen.getByTestId('authenticated').textContent).toBe('true')
+    })
+
+    it('does not sign in someone who has never had a session', async () => {
+      mockedApi.refresh.mockRejectedValue(new TypeError('Failed to fetch'))
+
+      renderProbe()
+
+      await waitFor(() => expect(screen.getByTestId('loading').textContent).toBe('false'))
+      expect(screen.getByTestId('authenticated').textContent).toBe('false')
+    })
+
+    it('forgets the session once the server rejects it, so a later network failure does not sign them back in', async () => {
+      mockedApi.refresh.mockResolvedValueOnce('a-token')
+      const first = renderProbe()
+      await waitFor(() => expect(screen.getByTestId('authenticated').textContent).toBe('true'))
+      first.unmount()
+
+      mockedApi.refresh.mockRejectedValueOnce(new api.ApiError(401, 'invalid_refresh_token', 'expired'))
+      const second = renderProbe()
+      await waitFor(() => expect(screen.getByTestId('loading').textContent).toBe('false'))
+      expect(screen.getByTestId('authenticated').textContent).toBe('false')
+      second.unmount()
+
+      mockedApi.refresh.mockRejectedValue(new TypeError('Failed to fetch'))
+      renderProbe()
+      await waitFor(() => expect(screen.getByTestId('loading').textContent).toBe('false'))
+      expect(screen.getByTestId('authenticated').textContent).toBe('false')
+    })
+
+    it('remembers a login, and forgets it again on logout', async () => {
+      mockedApi.refresh.mockRejectedValue(new api.ApiError(401, 'invalid_refresh_token', 'no session'))
+      mockedApi.login.mockResolvedValue({ accessToken: 'tok', user: { id: '1', email: 'a@example.com' } })
+      mockedApi.logout.mockResolvedValue(undefined)
+      const user = userEvent.setup()
+      const first = renderProbe()
+      await waitFor(() => expect(screen.getByTestId('loading').textContent).toBe('false'))
+      await act(() => user.click(screen.getByText('login')))
+      first.unmount()
+
+      mockedApi.refresh.mockRejectedValue(new TypeError('Failed to fetch'))
+      const second = renderProbe()
+      await waitFor(() => expect(screen.getByTestId('loading').textContent).toBe('false'))
+      expect(screen.getByTestId('authenticated').textContent).toBe('true')
+
+      await act(() => user.click(screen.getByText('logout')))
+      second.unmount()
+
+      renderProbe()
+      await waitFor(() => expect(screen.getByTestId('loading').textContent).toBe('false'))
+      expect(screen.getByTestId('authenticated').textContent).toBe('false')
+    })
   })
 
   it('login sets the user and marks authenticated', async () => {

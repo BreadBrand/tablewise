@@ -403,7 +403,22 @@ describe('GroceryListPage', () => {
     expect(screen.getByText('2 cups flour')).toBeInTheDocument()
   })
 
-  it('toggles checked state and reloads', async () => {
+  const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)))
+
+  it('flips the box at once and does not wait for the server', async () => {
+    mockedGet.mockResolvedValue(list())
+    mockedSetChecked.mockReturnValue(new Promise(() => undefined))
+    const user = userEvent.setup()
+    renderAt('p1')
+
+    await screen.findByText('2 cups flour')
+    await user.click(screen.getByLabelText('Check off flour'))
+
+    expect(screen.getByLabelText('Check off flour')).toBeChecked()
+    expect(mockedSetChecked).toHaveBeenCalledWith('i1', true)
+  })
+
+  it('keeps the checked state from the server response without reloading the list', async () => {
     mockedGet.mockResolvedValue(list())
     mockedSetChecked.mockResolvedValue({ ...list().items[0], isChecked: true })
     const user = userEvent.setup()
@@ -411,9 +426,22 @@ describe('GroceryListPage', () => {
 
     await screen.findByText('2 cups flour')
     await user.click(screen.getByLabelText('Check off flour'))
+    await settle()
 
-    expect(mockedSetChecked).toHaveBeenCalledWith('i1', true)
-    expect(mockedGet).toHaveBeenCalledTimes(2)
+    expect(screen.getByLabelText('Check off flour')).toBeChecked()
+    expect(mockedGet).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows what the server returned for the item once it answers', async () => {
+    mockedGet.mockResolvedValue(list())
+    mockedSetChecked.mockResolvedValue({ ...list().items[0], isChecked: true, quantityUpdatedSinceChecked: true })
+    const user = userEvent.setup()
+    renderAt('p1')
+
+    await screen.findByText('2 cups flour')
+    await user.click(screen.getByLabelText('Check off flour'))
+
+    expect(await screen.findByText('updated')).toBeInTheDocument()
   })
 
   it('does not refetch ambiguities or unit conflicts when an item is checked off', async () => {
@@ -424,8 +452,8 @@ describe('GroceryListPage', () => {
 
     await screen.findByText('2 cups flour')
     await user.click(screen.getByLabelText('Check off flour'))
+    await settle()
 
-    await waitFor(() => expect(mockedGet).toHaveBeenCalledTimes(2))
     expect(mockedListAmbiguities).toHaveBeenCalledTimes(1)
     expect(mockedListUnitConflicts).toHaveBeenCalledTimes(1)
   })
@@ -473,7 +501,7 @@ describe('GroceryListPage', () => {
     expect(screen.getByText('updated')).toBeInTheDocument()
   })
 
-  it('shows an error and does not lose state if toggling checked state fails', async () => {
+  it('puts the box back and shows an error if saving the check-off fails', async () => {
     mockedGet.mockResolvedValue(list())
     mockedSetChecked.mockRejectedValue(new Error('boom'))
     const user = userEvent.setup()
@@ -484,6 +512,32 @@ describe('GroceryListPage', () => {
 
     expect(await screen.findByText('Could not update that item. Try again.')).toBeInTheDocument()
     expect(screen.getByText('2 cups flour')).toBeInTheDocument()
+    expect(screen.getByLabelText('Check off flour')).not.toBeChecked()
+  })
+
+  it('reloads the list after a failed check-off, since the server may have saved it anyway', async () => {
+    mockedGet.mockResolvedValue(list())
+    mockedSetChecked.mockRejectedValue(new Error('boom'))
+    const user = userEvent.setup()
+    renderAt('p1')
+
+    await screen.findByText('2 cups flour')
+    await user.click(screen.getByLabelText('Check off flour'))
+
+    await waitFor(() => expect(mockedGet).toHaveBeenCalledTimes(2))
+  })
+
+  it('shows the server state after a failed check-off when the server had saved it', async () => {
+    mockedGet.mockResolvedValueOnce(list())
+    mockedGet.mockResolvedValue(list({ items: [{ ...list().items[0], isChecked: true }] }))
+    mockedSetChecked.mockRejectedValue(new Error('timed out'))
+    const user = userEvent.setup()
+    renderAt('p1')
+
+    await screen.findByText('2 cups flour')
+    await user.click(screen.getByLabelText('Check off flour'))
+
+    await waitFor(() => expect(screen.getByLabelText('Check off flour')).toBeChecked())
   })
 
   it('removes an item', async () => {

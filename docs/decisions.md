@@ -52,6 +52,14 @@ The access token is never put in localStorage. What survives a page reload is th
 
 Applies to: the signed-in session in the browser.
 
+### Opening the app without a connection keeps a signed-in person signed in
+
+The boot refresh can fail for two different reasons: the server says the session is invalid (a 401 or 403), or the server could not be reached or answered with an error status. Only the first means the person is signed out. Treating both as signed out sent someone who opened the app in a dead zone to the login screen, with a perfectly good session.
+
+The refresh cookie is httpOnly, so the page cannot tell whether one exists. The browser therefore keeps a plain flag in localStorage, set on a successful refresh, login or signup and cleared on logout, on deleting the account and when the server rejects the session. It holds no token or identity, so it does not weaken the rule above that the access token stays in memory. When the boot refresh fails for any reason other than a rejection and the flag is set, the person stays signed in and their pages show their own errors until the connection returns, at which point the next request refreshes the token as usual. Without the flag, a failed refresh means signed out, as it always did, so a first-time visitor on a bad connection is not shown pages they have no session for. If localStorage is unavailable the flag reads as unset and the behaviour is the old one.
+
+Applies to: the boot refresh in the auth provider.
+
 ### Deleting an account treats a missing account as done
 
 Deleting an account ends every session for it on the server, so unlike logging out there is nothing to tell the server afterwards. A rejected call (a wrong password) propagates and leaves the session untouched. A 404 means a first attempt already deleted the account and only its response was lost, so the retry counts as success.
@@ -196,6 +204,18 @@ Un-checking an item because the plan changed would erase checked-off progress du
 
 Applies to: regenerating a grocery list, and checking items off.
 
+### Checking an item off shows at once and is confirmed afterwards
+
+The list is used in a shop, often on a weak connection, and waiting for the server before the box flipped made every tick take two round trips (the change, then a reload of the whole list): about half a second on a slow mobile connection and a second on a poor one, against a few milliseconds locally where it was never noticed. The box now flips the moment it is tapped, and the request follows in the background.
+
+When the server answers, its version of that one item replaces the local one, so a server-computed field such as the changed-quantity flag is correct, and the list is not reloaded. When the request fails, only that item's checked state is put back, not a snapshot of the whole list, so a remote change that arrived in the meantime is not undone, and the usual error is shown. The list is then reloaded once, because a request that failed by timing out may still have reached the server and the screen should show whichever state is true.
+
+A reload that was already in flight is cancelled when the tap happens, so it cannot put the old state back over the new one. The known gap is a live-sync refresh requested before the tap that answers after the server's reply; it would briefly show the old state until the next refresh. Two quick taps on the same item can also flicker, because each decides its direction from what is on screen. Both are rare and neither loses data.
+
+Only checking off works this way. Removing an item, adding one and generating a list still wait for the server, because a wrong guess there costs more than a box snapping back.
+
+Applies to: checking and un-checking grocery list items.
+
 ### Deleting a list is the way to start over
 
 A plan has at most one grocery list, so deleting it (items and any manually added items with it) lets the next generate start fresh. It is the escape hatch for a list that has drifted too far from what the person wants to fix by editing it in place, and it is why the page must not regenerate a list straight after a delete.
@@ -290,7 +310,7 @@ Applies to: the household event stream in the browser.
 
 ### A tab ignores the echo of its own edits
 
-Each browser tab sends a client id with every request, and the server echoes it on the events a request causes. A tab skips an event carrying its own id because its own mutation already refetched. The id uses `crypto.randomUUID` when available and falls back to a generated one, because that function needs a secure context (https or localhost) and plain-http LAN development would otherwise break every request.
+Each browser tab sends a client id with every request, and the server echoes it on the events a request causes. A tab skips an event carrying its own id because its own mutation already brought the page up to date, by refetching or by applying the server's reply. The id uses `crypto.randomUUID` when available and falls back to a generated one, because that function needs a secure context (https or localhost) and plain-http LAN development would otherwise break every request.
 
 Applies to: live updates of the grocery list.
 
