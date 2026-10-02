@@ -204,6 +204,18 @@ Un-checking an item because the plan changed would erase checked-off progress du
 
 Applies to: regenerating a grocery list, and checking items off.
 
+### Checking an item off shows at once and is confirmed afterwards
+
+The list is used in a shop, often on a weak connection, and waiting for the server before the box flipped made every tick take two round trips (the change, then a reload of the whole list): about half a second on a slow mobile connection and a second on a poor one, against a few milliseconds locally where it was never noticed. The box now flips the moment it is tapped, and the request follows in the background.
+
+When the server answers, its version of that one item replaces the local one, so a server-computed field such as the changed-quantity flag is correct, and the list is not reloaded. When the request fails, only that item's checked state is put back, not a snapshot of the whole list, so a remote change that arrived in the meantime is not undone, and the usual error is shown. The list is then reloaded once, because a request that failed by timing out may still have reached the server and the screen should show whichever state is true.
+
+A reload that was already in flight is cancelled when the tap happens, so it cannot put the old state back over the new one. The known gap is a live-sync refresh requested before the tap that answers after the server's reply; it would briefly show the old state until the next refresh. Two quick taps on the same item can also flicker, because each decides its direction from what is on screen. Both are rare and neither loses data.
+
+Only checking off works this way. Removing an item, adding one and generating a list still wait for the server, because a wrong guess there costs more than a box snapping back.
+
+Applies to: checking and un-checking grocery list items.
+
 ### Deleting a list is the way to start over
 
 A plan has at most one grocery list, so deleting it (items and any manually added items with it) lets the next generate start fresh. It is the escape hatch for a list that has drifted too far from what the person wants to fix by editing it in place, and it is why the page must not regenerate a list straight after a delete.
@@ -298,7 +310,7 @@ Applies to: the household event stream in the browser.
 
 ### A tab ignores the echo of its own edits
 
-Each browser tab sends a client id with every request, and the server echoes it on the events a request causes. A tab skips an event carrying its own id because its own mutation already refetched. The id uses `crypto.randomUUID` when available and falls back to a generated one, because that function needs a secure context (https or localhost) and plain-http LAN development would otherwise break every request.
+Each browser tab sends a client id with every request, and the server echoes it on the events a request causes. A tab skips an event carrying its own id because its own mutation already brought the page up to date, by refetching or by applying the server's reply. The id uses `crypto.randomUUID` when available and falls back to a generated one, because that function needs a secure context (https or localhost) and plain-http LAN development would otherwise break every request.
 
 Applies to: live updates of the grocery list.
 
