@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Regenerates .sqls.yml from .env so DB credentials live in one place.
-# Run this any time .env's Postgres values change.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
