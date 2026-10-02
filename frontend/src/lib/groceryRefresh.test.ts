@@ -22,7 +22,6 @@ function list(...items: api.GroceryListItem[]): api.GroceryList {
 
 const key = (planId: string) => ['groceryList', planId]
 
-// Puts a list in the cache and mounts an observer on it, like an open page.
 function openPage(queryClient: QueryClient, planId: string, data: api.GroceryList) {
   queryClient.setQueryData(key(planId), data)
   const observer = new QueryObserver(queryClient, { queryKey: key(planId), queryFn: () => Promise.resolve(data), staleTime: Infinity })
@@ -99,7 +98,7 @@ describe('refreshGroceryList', () => {
   })
 
   it('does not fetch when the page is not open; it only marks the cached list stale', async () => {
-    queryClient.setQueryData(key('p1'), list(item('1', 'flour'))) // cached, but no observer
+    queryClient.setQueryData(key('p1'), list(item('1', 'flour')))
 
     await expect(refreshGroceryList(queryClient, 'p1')).resolves.toBe('skipped')
 
@@ -141,7 +140,7 @@ describe('refreshGroceryList', () => {
     const second = refreshGroceryList(queryClient, 'p1')
     await expect(second).resolves.toBe('updated')
 
-    resolveFirst(list(item('1', 'flour'), item('2', 'milk'))) // older, arrives late
+    resolveFirst(list(item('1', 'flour'), item('2', 'milk')))
     await expect(first).resolves.toBe('skipped')
 
     expect(queryClient.getQueryData<api.GroceryList>(key('p1'))?.items).toHaveLength(3)

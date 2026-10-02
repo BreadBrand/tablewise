@@ -1,8 +1,3 @@
-// Date-only helpers for the weekly planner. Everything operates on UTC
-// calendar fields, never local time -- a "week" is a calendar concept
-// (day_of_week 0 = Sunday, matching the backend's plan_slots.day_of_week),
-// not a moment in time, so it must not drift with the viewer's timezone.
-
 export const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
 export function formatDate(date: Date): string {
@@ -18,7 +13,7 @@ export function parseDate(dateStr: string): Date {
 }
 
 export function startOfWeek(date: Date): Date {
-  const day = date.getUTCDay() // 0 = Sunday
+  const day = date.getUTCDay()
   const start = new Date(date)
   start.setUTCDate(date.getUTCDate() - day)
   return start
@@ -38,8 +33,6 @@ const MONTH_NAMES = [
   'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
 ]
 
-// "Sunday, Sep 6" for the given day offset (0-6) within the week starting
-// on weekStart -- used by the mobile planner's day-section headings.
 export function formatDayLabel(weekStart: string, dayOfWeek: number): string {
   const date = parseDate(weekStart)
   date.setUTCDate(date.getUTCDate() + dayOfWeek)

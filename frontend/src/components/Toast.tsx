@@ -21,8 +21,6 @@ export function Toast({ toast, onDismiss }: ToastProps) {
     return () => clearTimeout(timer)
   }, [toastId])
 
-  // The live region is always mounted: screen readers only announce text that
-  // changes inside a region that already existed.
   return (
     <div className={styles.region} role="status" aria-live="polite">
       {toast && <p className={styles.toast}>{toast.text}</p>}

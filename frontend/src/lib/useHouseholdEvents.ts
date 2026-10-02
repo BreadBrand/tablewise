@@ -4,7 +4,6 @@ import * as api from './api'
 export interface HouseholdEventHandlers {
   onGroceryListChanged: (planId: string) => void
   onGroceryListDeleted: (planId: string) => void
-  /** The stream (re)opened or the page became visible: anything may have been missed. */
   onCatchUp: () => void
 }
 
@@ -12,18 +11,11 @@ const WATCHDOG_MS = 60_000
 const BACKOFF_BASE_MS = 1_000
 const BACKOFF_MAX_MS = 30_000
 
-/** Exponential backoff from 1 s to a 30 s cap, with jitter between half and full. */
 export function backoffDelay(attempt: number, random: () => number = Math.random): number {
   const ceiling = Math.min(BACKOFF_MAX_MS, BACKOFF_BASE_MS * 2 ** attempt)
   return ceiling / 2 + random() * (ceiling / 2)
 }
 
-// Owns the household event stream: ticket fetch, EventSource, reconnect,
-// watchdog, and dispatch. It knows nothing about the grocery list itself.
-//
-// The browser's built-in EventSource reconnect can't be used: it retries the
-// same URL, whose single-use ticket is already spent, gets a 401, and gives up.
-// So every error closes the stream and reopens with a fresh ticket.
 export function useHouseholdEvents(enabled: boolean, handlers: HouseholdEventHandlers) {
   const handlersRef = useRef(handlers)
   useEffect(() => {
@@ -31,8 +23,6 @@ export function useHouseholdEvents(enabled: boolean, handlers: HouseholdEventHan
   })
 
   useEffect(() => {
-    // jsdom and very old browsers have no EventSource; live sync is an
-    // enhancement, so just don't run.
     if (!enabled || typeof EventSource === 'undefined') return
 
     let stopped = false
@@ -65,7 +55,6 @@ export function useHouseholdEvents(enabled: boolean, handlers: HouseholdEventHan
         return
       }
       if (typeof payload?.planId !== 'string' || !payload.planId) return
-      // Our own edit echoed back: our mutation already refetches.
       if (payload.origin && payload.origin === api.clientId) return
       if (kind === 'changed') handlersRef.current.onGroceryListChanged(payload.planId)
       else handlersRef.current.onGroceryListDeleted(payload.planId)
@@ -79,7 +68,7 @@ export function useHouseholdEvents(enabled: boolean, handlers: HouseholdEventHan
         ticket = (await api.getEventsTicket()).ticket
       } catch (err) {
         if (err instanceof api.ApiError && err.status === 404) {
-          stopped = true // a backend without live sync; don't keep asking
+          stopped = true
           return
         }
         reconnect()
@@ -102,8 +91,6 @@ export function useHouseholdEvents(enabled: boolean, handlers: HouseholdEventHan
       es.addEventListener('groceryList.deleted', (e) => dispatch(e as MessageEvent, 'deleted'))
     }
 
-    // An independent second catch-up trigger: if the OS never fires a focus
-    // event on resume, the stream reopening still catches the screen up.
     function onVisibility() {
       if (document.visibilityState === 'visible') handlersRef.current.onCatchUp()
     }

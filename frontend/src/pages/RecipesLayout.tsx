@@ -7,19 +7,13 @@ import { BottomSheet } from '../components/BottomSheet'
 import { useMediaQuery } from '../lib/useMediaQuery'
 import styles from './RecipesLayout.module.css'
 
-// Layout route for /recipes: owns the search/filter state and the list
-// query, and renders either a desktop two-pane shell (persistent sidebar +
-// <Outlet/> detail pane) or a mobile shell (drawer-toggled list + full-width
-// <Outlet/>). Selecting a recipe is always real navigation to /recipes/:id
-// -- this component itself never unmounts across that change, only the
-// matched child route (RecipesEmptyState or RecipeDetailPane) does.
 export function RecipesLayout() {
   const [search, setSearch] = useState('')
   const [mealType, setMealType] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
 
   useEffect(() => {
-    const timeout = setTimeout(() => setDebouncedSearch(search), 250) // debounce search-as-you-type
+    const timeout = setTimeout(() => setDebouncedSearch(search), 250)
     return () => clearTimeout(timeout)
   }, [search])
 

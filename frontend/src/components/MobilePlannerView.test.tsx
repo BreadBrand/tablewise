@@ -89,7 +89,6 @@ describe('MobilePlannerView', () => {
     )
 
     const addButtons = screen.getAllByRole('button', { name: '+ Add' })
-    // First day (Sunday) x first meal type (breakfast) is the first Add button.
     await user.click(addButtons[0])
 
     expect(await screen.findByText('Add to Sunday, Sep 6 – breakfast')).toBeInTheDocument()
@@ -258,7 +257,6 @@ describe('MobilePlannerView', () => {
       await user.click(screen.getByRole('button', { name: 'Move Chili' }))
 
       expect(screen.getByRole('heading', { name: 'Move Chili' })).toBeInTheDocument()
-      // 7 days x 4 meals, all tappable except where the recipe already is.
       expect(screen.getByRole('button', { name: 'Sun, Sep 6 dinner (current location)' })).toBeDisabled()
       expect(screen.getByRole('button', { name: 'Mon, Sep 7 lunch' })).toBeEnabled()
       expect(screen.getByRole('button', { name: 'Sat, Sep 12 snack' })).toBeEnabled()

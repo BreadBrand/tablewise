@@ -127,9 +127,6 @@ describe('RecipeDetailPane', () => {
   })
 
   it('keeps showing an already-loaded recipe through a transient revalidation error', async () => {
-    // A background refetch failure shouldn't blank out a recipe that's
-    // already rendered from a prior successful fetch -- only a failure with
-    // no data at all (e.g. a bad id) should show "Recipe not found."
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     client.setQueryData(['recipe', 'r1'], recipe())
     mockedGet.mockRejectedValue(new Error('network blip'))

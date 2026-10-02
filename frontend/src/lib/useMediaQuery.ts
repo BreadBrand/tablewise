@@ -1,10 +1,5 @@
 import { useEffect, useState } from 'react'
 
-// Drives PlannerPage's choice between the desktop grid and the mobile
-// day-stack view (see MobilePlannerView). Defaults to false when
-// matchMedia isn't available -- jsdom (this project's test environment)
-// doesn't implement it, so existing desktop-oriented tests keep passing
-// without needing to mock this hook.
 export function useMediaQuery(query: string): boolean {
   const [matches, setMatches] = useState(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false

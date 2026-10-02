@@ -2,9 +2,6 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import * as api from './api'
 
 interface AuthState {
-  // Present with a known email after signup/login in this tab; true but
-  // null after a page-reload session restore, since POST /auth/refresh
-  // only returns a new access token, not the user's profile.
   user: api.User | null
   isAuthenticated: boolean
   isLoading: boolean
@@ -23,7 +20,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isAuthenticated, setIsAuthenticated] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
 
-  // FR3: restore the session on page load via the httpOnly refresh cookie.
   useEffect(() => {
     api
       .refresh()
@@ -53,15 +49,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setIsAuthenticated(false)
   }
 
-  // The server has already ended every session for this account, so unlike
-  // logout() there is nothing to tell it. A rejected call (wrong password)
-  // propagates and leaves the session untouched.
   async function deleteAccount(password: string) {
     try {
       await api.deleteAccount(password)
     } catch (err) {
-      // A 404 means a first attempt already deleted the account and only its
-      // response was lost, so this retry is a success.
       if (!(err instanceof api.ApiError && err.status === 404)) throw err
     }
     api.setAccessToken(null)

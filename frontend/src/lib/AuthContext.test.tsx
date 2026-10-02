@@ -56,7 +56,6 @@ describe('AuthContext', () => {
 
     await waitFor(() => expect(screen.getByTestId('loading').textContent).toBe('false'))
     expect(screen.getByTestId('authenticated').textContent).toBe('true')
-    // Session restore doesn't know the user's email -- only that they're authenticated.
     expect(screen.getByTestId('email').textContent).toBe('none')
   })
 

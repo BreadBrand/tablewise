@@ -145,7 +145,6 @@ describe('RecipeFormPage', () => {
     renderEdit('r1')
 
     await screen.findByDisplayValue('Oatmeal')
-    // Loaded lines are not "just confirmed", so no per-line note.
     expect(screen.queryByText(/Using existing ingredient/)).not.toBeInTheDocument()
 
     await user.type(screen.getByDisplayValue('brown sugar'), ', packed')
@@ -163,9 +162,6 @@ describe('RecipeFormPage', () => {
     const user = userEvent.setup()
     renderCreate()
 
-    // A form that's valid client-side (all required fields filled) but the
-    // server still rejects it -- to exercise the server-error display path
-    // independent of browser-level validation.
     await user.type(screen.getByLabelText('Title'), 'Some Recipe')
     await user.type(screen.getByLabelText('Step 1'), 'N/A')
     await user.click(screen.getByLabelText('snack'))
@@ -238,14 +234,6 @@ describe('RecipeFormPage', () => {
     expect(screen.queryByRole('button', { name: /import from url/i })).not.toBeInTheDocument()
   })
 
-  // A background refetch (e.g. the tab regaining focus, which React Query
-  // refetches on by default) must never stomp what the user is mid-typing --
-  // only the first successful load should populate the form. React Query's
-  // structural sharing already keeps the same object reference across a
-  // refetch that returns identical data, so this only shows up when the
-  // remote data has genuinely changed in the meantime (e.g. a household
-  // member edited the recipe elsewhere while this form was open) -- exactly
-  // the case a hand-maintained "sync from the query" effect gets wrong.
   it('keeps unsaved edits when the recipe query refetches with changed remote data', async () => {
     mockedGet
       .mockResolvedValueOnce(existingRecipe())
@@ -257,8 +245,6 @@ describe('RecipeFormPage', () => {
     await user.clear(screen.getByLabelText('Title'))
     await user.type(screen.getByLabelText('Title'), 'Oatmeal, my way')
 
-    // React Query's focusManager checks document.visibilityState, so flip
-    // it like a real backgrounded tab regaining focus.
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' })
     await act(async () => {
       document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))

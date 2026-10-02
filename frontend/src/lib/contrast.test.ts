@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { contrastRatio, WCAG_AA_NORMAL_TEXT, WCAG_AA_UI_COMPONENT } from './contrast'
 
-// Real foreground/background pairings pulled from index.css and the page/
-// component stylesheets (see docs/brand/brand-guide.md for the palette and
-// its accessibility rationale). Asserting the actual WCAG formula here
-// means a future palette tweak that quietly drops a pairing below AA gets
-// caught by `npm test`, not by someone eyeballing it in a browser.
 describe('brand palette WCAG AA contrast', () => {
   const normalText: [string, string, string][] = [
     ['body text (walnut) on page background (oat)', '#4e3a2e', '#ede3d0'],

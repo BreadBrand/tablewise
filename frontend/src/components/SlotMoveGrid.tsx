@@ -11,16 +11,10 @@ interface Props {
   onPick: (dayOfWeek: number, mealType: string) => void
 }
 
-// "Sunday, Sep 6" -> "Sun, Sep 6": the full name does not fit a row label on
-// a phone, and this is the label a screen reader reads for each cell.
 function shortDayLabel(weekStart: string, dayOfWeek: number): string {
   return formatDayLabel(weekStart, dayOfWeek).replace(DAY_NAMES[dayOfWeek], DAY_NAMES[dayOfWeek].slice(0, 3))
 }
 
-// The destination picker for moving a placed recipe on a phone: the whole week
-// as a day-by-meal grid, so the target is one tap away however far down the
-// day-stacked planner it is. Each cell shows how many recipes are already
-// there; the recipe's own cell is disabled since moving it there is a no-op.
 export function SlotMoveGrid({ plan, weekStart, slot, days, mealTypes, onPick }: Props) {
   function countIn(dayOfWeek: number, mealType: string): number {
     if (!plan) return 0

@@ -139,12 +139,6 @@ describe('RecipesLayout', () => {
     expect(screen.getByRole('heading', { name: 'Recipes', level: 1 })).toBeInTheDocument()
   })
 
-  // Regression for: RecipeDetailPane isn't remounted by React Router across
-  // sibling /recipes/:id matches, so its delete-mutation error state used to
-  // leak from a previously-viewed recipe onto whichever recipe is selected
-  // next. RecipesLayout is the right place for this test since it's the only
-  // place a real navigation between two :id matches can happen within one
-  // render tree.
   it('clears a stale delete error from a previous recipe when a different recipe is selected', async () => {
     const recipeA = recipe({ id: 'r1', title: 'Oatmeal', sourceType: 'manual' })
     const recipeB = recipe({ id: 'r2', title: 'Pancakes', sourceType: 'manual' })

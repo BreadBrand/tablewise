@@ -5,44 +5,21 @@ import { ServingsInput } from './ServingsInput'
 import { LeftoversPicker } from './LeftoversPicker'
 import styles from './PlanSlotCell.module.css'
 
-// Drag payload for relocating an already-placed slot -- distinct from
-// RECIPE_DRAG_MIME (a fresh assignment from the picker) so a cell's onDrop
-// can tell "move me here" apart from "assign a new recipe here" and call
-// the right callback (onMove vs onAssign) without inspecting drag state.
 export const SLOT_DRAG_MIME = 'application/x-tablewise-slot-id'
 
 interface Props {
   slots: PlanSlot[]
-  // Drag-and-drop (below) has no keyboard equivalent, so the Add button is
-  // the keyboard-accessible path: pick a recipe in RecipePicker, then
-  // activate this cell's Add button to assign it here. The button only
-  // renders once a recipe is selected -- a disabled-but-visible button here
-  // was never actually Tab-reachable anyway (disabled elements are skipped
-  // in the tab order), so hiding it until it's usable costs nothing for
-  // keyboard users while it stops every empty cell in the grid from showing
-  // a "not-allowed" cursor to a mouse user who hasn't selected anything yet.
   selectedRecipe?: SelectedRecipe | null
   dayLabel?: string
   mealTypeLabel?: string
   onAssign: (recipeId: string) => void
   onUpdateServings: (slotId: string, multiplier: number) => void
   onRemove: (slotId: string) => void
-  // Optional so existing callers/tests without move wiring still work
-  // unmodified -- a cell simply won't accept a slot-drag until this is
-  // passed.
   onMove?: (slotId: string) => void
-  // Recipes already planned (non-leftover) elsewhere this week, offered as
-  // leftovers sources. Optional/defaulted so every existing caller and
-  // test, none of which wire leftovers, keeps working unmodified.
   leftoverOptions?: SelectedRecipe[]
   onAssignLeftover?: (recipeId: string) => void
 }
 
-// A single day/meal-type cell in the planner grid. It's a drop target for
-// RecipePicker cards (FR13) and, since plan_slots isn't unique per
-// day+mealType, can hold more than one assignment -- which is exactly what
-// lets a day's snack cell hold multiple recipes (FR14) without special-
-// casing "snack" anywhere in this component.
 export function PlanSlotCell({
   slots,
   selectedRecipe = null,

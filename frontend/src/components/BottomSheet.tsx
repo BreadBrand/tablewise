@@ -8,10 +8,6 @@ interface Props {
   children: ReactNode
 }
 
-// A generic bottom sheet: backdrop, rounded top corners, Escape/backdrop/✕
-// to close, body scroll locked while open. Used by MobilePlannerView for
-// the tap-a-slot recipe picker, but deliberately has no planner-specific
-// knowledge -- any future "pick something in a sheet" flow can reuse it.
 export function BottomSheet({ isOpen, onClose, title, children }: Props) {
   useEffect(() => {
     if (!isOpen) return

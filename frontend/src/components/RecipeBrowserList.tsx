@@ -17,9 +17,6 @@ export interface RecipeBrowserListProps {
   onSelect?: () => void
 }
 
-// Presentational search + filter + card-list. Shared by RecipesLayout's
-// desktop sidebar and mobile drawer (see Task 4) -- it owns no fetching or
-// filter state itself so both shells can wrap it identically.
 export function RecipeBrowserList({
   recipes,
   isLoading,

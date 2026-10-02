@@ -159,7 +159,6 @@ describe('SettingsPage', () => {
     await user.click(screen.getByRole('button', { name: /confirm/i }))
 
     expect(await screen.findByText('You cannot leave right now.')).toBeInTheDocument()
-    // the confirm step should reset rather than stay stuck open silently
     expect(screen.queryByRole('button', { name: /confirm/i })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /leave household/i })).toBeInTheDocument()
   })

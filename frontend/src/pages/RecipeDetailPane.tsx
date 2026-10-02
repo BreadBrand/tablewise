@@ -7,10 +7,6 @@ import { ConfirmDialog } from '../components/ConfirmDialog'
 import { RecipeDetailSkeleton } from '../components/Skeleton'
 import styles from './RecipeDetailPane.module.css'
 
-// Rendered at the /recipes/:id child route (see RecipesLayout). No "back to
-// recipes" link -- the sidebar/drawer list stays visible (desktop) or one
-// tap away (mobile), so a back button is redundant with the master-detail
-// layout's own navigation.
 export function RecipeDetailPane() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
@@ -31,10 +27,6 @@ export function RecipeDetailPane() {
     },
   })
 
-  // React Router reuses this component instance across sibling /recipes/:id
-  // matches (no remount), so the delete mutation's error/isPending state
-  // would otherwise leak from a previously-viewed recipe onto whichever one
-  // is now selected. Reset it whenever the viewed recipe changes.
   useEffect(() => {
     deleteMutation.reset()
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -30,13 +30,10 @@ const mockedRefresh = vi.mocked(refreshGroceryList)
 const mockedGet = vi.mocked(api.getGroceryList)
 const mockedGenerate = vi.mocked(api.generateGroceryList)
 
-// The handlers LiveSync most recently passed to the hook.
 function handlers(): HouseholdEventHandlers {
   return mockedHook.mock.calls[mockedHook.mock.calls.length - 1][1]
 }
 
-// Lets a test move the user around like a click would, and records every
-// navigation (each one, replace or not, gets a fresh location key).
 let goTo: (path: string) => void = () => {}
 let visited: string[] = []
 function RouterProbe() {
@@ -74,8 +71,6 @@ function renderAt(path: string, queryClient = new QueryClient()) {
   return queryClient
 }
 
-// Like renderAt, but the grocery route is the real page with its real query,
-// so a refetch through the page's load-or-generate function is observable.
 function renderWithRealPage(path: string) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
@@ -279,8 +274,6 @@ describe('LiveSync', () => {
     mockedGet.mockResolvedValue(groceryList)
     const queryClient = renderWithRealPage('/grocery-list/p1')
     await screen.findByText('2 cups flour')
-    // From here on, any refetch through the page's query function would POST a
-    // regeneration -- the outcome this whole feature must never produce.
     mockedGet.mockRejectedValue(new ApiError(404, 'not_found', 'not found'))
     mockedGenerate.mockResolvedValue(groceryList)
 
@@ -301,9 +294,6 @@ describe('LiveSync', () => {
     mockedGet.mockRejectedValue(new ApiError(404, 'not_found', 'not found'))
     mockedGenerate.mockResolvedValue(groceryList)
 
-    // Both signals land before the navigation commits: the first hands the
-    // page over to navigate(), the second finds nothing "open" any more but
-    // the page is still mounted and observing.
     await act(async () => {
       handlers().onGroceryListDeleted('p1')
       handlers().onGroceryListDeleted('p1')

@@ -14,9 +14,6 @@ vi.mock('../lib/api', async () => {
 
 const mockedSearch = vi.mocked(api.searchIngredients)
 
-// IngredientRow is a controlled component -- a stateful harness lets typed
-// input actually "stick" the way it does under the real RecipeFormPage
-// parent, instead of the input silently reverting every keystroke.
 const UNITS: api.Unit[] = [
   { id: 'u1', name: 'cup', abbreviation: 'c', unitType: 'volume' },
   { id: 'u2', name: 'gram', abbreviation: 'g', unitType: 'weight' },
@@ -75,12 +72,9 @@ describe('IngredientRow (FR7a)', () => {
     await user.type(input, 'flour')
     await waitFor(() => expect(mockedSearch).toHaveBeenCalledWith('flour'), { timeout: 1000 })
 
-    // The newer search (flour) resolves first...
     resolveFlour([{ id: 'i2', name: 'bread flour' }])
     await waitFor(() => expect(screen.getByText('bread flour')).toBeInTheDocument())
 
-    // ...then the stale, slower response for the abandoned search arrives
-    // late and must not override what's already showing.
     resolveSalt([{ id: 'i1', name: 'kosher salt' }])
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(screen.queryByText('kosher salt')).not.toBeInTheDocument()
@@ -172,7 +166,7 @@ describe('IngredientRow (FR7a)', () => {
     it('does not announce a link or search for matches, since nothing was just confirmed', async () => {
       renderRow(saved)
 
-      await new Promise((resolve) => setTimeout(resolve, 400)) // longer than the search debounce
+      await new Promise((resolve) => setTimeout(resolve, 400))
 
       expect(screen.queryByText(/Using existing ingredient/)).not.toBeInTheDocument()
       expect(mockedSearch).not.toHaveBeenCalled()

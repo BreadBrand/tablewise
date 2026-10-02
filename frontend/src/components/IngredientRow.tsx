@@ -11,16 +11,6 @@ interface Props {
   units: api.Unit[]
 }
 
-// FR7a: debounced search-as-you-type against existing ingredients, with an
-// explicit confirm ("use this") / decline (keep typing) choice -- not a
-// silent autocomplete. Confirming locks in ingredientId (server reuses that
-// row); editing the name afterward un-confirms it, since the typed text no
-// longer matches what was confirmed.
-//
-// A row can also arrive already carrying an ingredientId, when the edit form
-// loads a saved recipe: the id is kept so saving does not re-resolve the line by
-// its text. Nothing was just confirmed in that case, so the "Using existing
-// ingredient" note is only shown for a link made in this session.
 export function IngredientRow({ value, onChange, onRemove, units }: Props) {
   const [dismissed, setDismissed] = useState(false)
   const [confirmedHere, setConfirmedHere] = useState(false)
@@ -31,16 +21,11 @@ export function IngredientRow({ value, onChange, onRemove, units }: Props) {
     return () => clearTimeout(timeout)
   }, [value.ingredientName])
 
-  // Keyed by the debounced name, same as RecipePicker's search: the cache
-  // entry a stale, slower response resolves into is never the one the
-  // current render reads from, so an old response can't clobber a newer one.
   const { data: matches = [] } = useQuery({
     queryKey: ['ingredientSearch', debouncedName],
     queryFn: () => api.searchIngredients(debouncedName),
     enabled: !value.ingredientId && !dismissed,
   })
-  // Cleared outright (not just filtered) once locked to an id or dismissed,
-  // rather than left to whatever the query still has cached from before.
   const suggestions =
     value.ingredientId || dismissed ? [] : matches.filter((m) => m.name !== value.ingredientName)
 

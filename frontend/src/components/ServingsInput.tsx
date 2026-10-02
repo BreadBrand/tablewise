@@ -7,12 +7,6 @@ interface Props {
   className?: string
 }
 
-// A plain input wired straight to server-derived data with onChange firing
-// an API call per keystroke has a race: while the request (and the parent's
-// reload) is in flight, the displayed value doesn't yet reflect what was
-// just typed, so fast typing produces garbled values. Buffer edits locally
-// and only commit (and re-sync from the prop) on blur. Shared by
-// PlanSlotCell (desktop grid) and MobilePlannerView (mobile day-stack).
 export function ServingsInput({ slot, onUpdateServings, className }: Props) {
   const [value, setValue] = useState(String(slot.servingsMultiplier))
 

@@ -45,7 +45,6 @@ function makeHandlers(): HouseholdEventHandlers {
   return { onGroceryListChanged: vi.fn(), onGroceryListDeleted: vi.fn(), onCatchUp: vi.fn() }
 }
 
-// Lets the ticket promise resolve and the EventSource get constructed.
 async function flush() {
   await act(async () => {
     await vi.advanceTimersByTimeAsync(0)
@@ -65,7 +64,7 @@ describe('useHouseholdEvents', () => {
     vi.useFakeTimers()
     FakeEventSource.instances = []
     vi.stubGlobal('EventSource', FakeEventSource)
-    vi.spyOn(Math, 'random').mockReturnValue(0) // no jitter: delay is half the ceiling
+    vi.spyOn(Math, 'random').mockReturnValue(0)
     mockedTicket.mockReset()
     mockedTicket.mockResolvedValue({ ticket: 't1' })
   })
@@ -170,7 +169,7 @@ describe('useHouseholdEvents', () => {
     act(() => first.onerror?.())
     expect(first.closed).toBe(true)
 
-    await advance(500) // attempt 0, no jitter
+    await advance(500)
     expect(FakeEventSource.instances).toHaveLength(2)
     expect(current().url).toBe('/events?ticket=t2')
   })
@@ -194,7 +193,7 @@ describe('useHouseholdEvents', () => {
 
     await advance(50_000)
     act(() => current().emit('ping'))
-    await advance(50_000) // 100 s in, but only 50 s since the ping
+    await advance(50_000)
 
     expect(FakeEventSource.instances).toHaveLength(1)
     expect(FakeEventSource.instances[0].closed).toBe(false)
@@ -248,7 +247,7 @@ describe('useHouseholdEvents', () => {
   it('does not reconnect after unmount during a backoff wait', async () => {
     const { unmount } = renderHook(() => useHouseholdEvents(true, makeHandlers()))
     await flush()
-    act(() => current().onerror?.()) // schedules a retry in 500 ms
+    act(() => current().onerror?.())
 
     unmount()
     await advance(60_000)
@@ -338,7 +337,7 @@ describe('useHouseholdEvents', () => {
       initialProps: { on: true },
     })
     await flush()
-    act(() => current().onerror?.()) // retry pending
+    act(() => current().onerror?.())
 
     rerender({ on: false })
     await advance(60_000)
@@ -387,17 +386,17 @@ describe('useHouseholdEvents', () => {
 
     await advance(499)
     expect(mockedTicket).toHaveBeenCalledTimes(1)
-    await advance(1) // 500 ms after the first failure
+    await advance(1)
     expect(mockedTicket).toHaveBeenCalledTimes(2)
 
     await advance(999)
     expect(mockedTicket).toHaveBeenCalledTimes(2)
-    await advance(1) // 1000 ms after the second
+    await advance(1)
     expect(mockedTicket).toHaveBeenCalledTimes(3)
 
     await advance(1_999)
     expect(mockedTicket).toHaveBeenCalledTimes(3)
-    await advance(1) // 2000 ms after the third
+    await advance(1)
     expect(mockedTicket).toHaveBeenCalledTimes(4)
     expect(current().url).toBe('/events?ticket=t4')
   })
@@ -406,14 +405,14 @@ describe('useHouseholdEvents', () => {
     renderHook(() => useHouseholdEvents(true, makeHandlers()))
     await flush()
 
-    act(() => current().onerror?.()) // attempt 0: retry in 500 ms
+    act(() => current().onerror?.())
     await advance(500)
-    act(() => current().onerror?.()) // attempt 1 without ever opening: retry in 1000 ms
+    act(() => current().onerror?.())
     await advance(1_000)
     expect(FakeEventSource.instances).toHaveLength(3)
 
-    act(() => current().onopen?.()) // healthy again
-    act(() => current().onerror?.()) // would be 2000 ms had the backoff not reset
+    act(() => current().onopen?.())
+    act(() => current().onerror?.())
     await advance(500)
 
     expect(FakeEventSource.instances).toHaveLength(4)
