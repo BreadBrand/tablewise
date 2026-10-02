@@ -52,7 +52,7 @@ describe('liveSync store', () => {
     const id = liveSync.getSnapshot().toast!.id
     liveSync.showToast('two')
 
-    liveSync.dismissToast(id) // stale id: the newer toast must survive
+    liveSync.dismissToast(id)
     expect(liveSync.getSnapshot().toast?.text).toBe('two')
 
     liveSync.dismissToast(liveSync.getSnapshot().toast!.id)
@@ -82,7 +82,6 @@ describe('liveSync store', () => {
     const first = liveSync.getSnapshot()
     expect(liveSync.getSnapshot()).toBe(first)
 
-    // A no-op dismiss (stale id) and a diff with nothing to show must not change the snapshot.
     liveSync.dismissToast(first.toast!.id + 100)
     liveSync.announce('p1', { added: [], removed: [], changed: [], unitChanged: [] })
     expect(liveSync.getSnapshot()).toBe(first)
@@ -93,10 +92,10 @@ describe('liveSync store', () => {
     vi.advanceTimersByTime(1000)
     liveSync.announce('p1', { added: [], removed: [], changed: [item('a')], unitChanged: [] })
 
-    vi.advanceTimersByTime(1000) // t=2000: the first announce's window is over, the second's is not
+    vi.advanceTimersByTime(1000)
     expect(liveSync.getSnapshot().highlights.get('p1')?.has('a')).toBe(true)
 
-    vi.advanceTimersByTime(1000) // t=3000
+    vi.advanceTimersByTime(1000)
     expect(liveSync.getSnapshot().highlights.get('p1')?.size ?? 0).toBe(0)
   })
 

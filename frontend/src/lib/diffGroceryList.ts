@@ -38,11 +38,6 @@ function phrase(items: GroceryListItem[], verb: string): string | null {
   return `${items.length} items ${verb}`
 }
 
-/**
- * Toast wording for a remote change. Only additions and removals get a toast:
- * two people shopping the same list would otherwise produce a constant stream
- * of "checked off" messages, so check-offs are highlight-only.
- */
 export function describeDiff(diff: GroceryListDiff): string | null {
   const parts = [phrase(diff.added, 'added'), phrase(diff.removed, 'removed')].filter(
     (part): part is string => part !== null,

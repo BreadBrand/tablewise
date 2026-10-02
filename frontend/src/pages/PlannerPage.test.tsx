@@ -139,7 +139,6 @@ describe('PlannerPage', () => {
     renderPage()
     await waitFor(() => expect(mockedGetWeekPlan).toHaveResolvedTimes(1))
 
-    // First row is the header, second is "breakfast"; first data cell is Sunday.
     const breakfastRow = screen.getAllByRole('row')[1]
     const sundayCell = breakfastRow.querySelectorAll('td')[0]
     const dropTarget = sundayCell.firstChild as Element
@@ -187,8 +186,6 @@ describe('PlannerPage', () => {
     renderPage()
     await screen.findByText('Oatmeal')
 
-    // Row 3 is "dinner" (breakfast, lunch, dinner, snack); Monday is the
-    // second data cell.
     const dinnerRow = screen.getAllByRole('row')[3]
     const mondayCell = dinnerRow.querySelectorAll('td')[1]
     const dropTarget = mondayCell.firstChild as Element
@@ -274,7 +271,6 @@ describe('PlannerPage', () => {
     renderPage()
     await waitFor(() => expect(mockedGetWeekPlan).toHaveResolvedTimes(1))
 
-    // Rows: header(0), breakfast(1), lunch(2). Columns: Sunday(0), Monday(1).
     const lunchRow = screen.getAllByRole('row')[2]
     const mondayCell = lunchRow.querySelectorAll('td')[1]
     const leftoverButton = within(mondayCell as HTMLElement).getByRole('button', { name: /leftovers/i })
@@ -510,12 +506,6 @@ describe('PlannerPage', () => {
   })
 
   it('renders the mobile day-stack view instead of the desktop grid on a narrow viewport', async () => {
-    // PlannerPage derives its default week from the real system clock
-    // (see lib/week.ts's todayWeekStart), so pin only Date -- leaving real
-    // timers in place keeps Testing Library's async findBy* polling
-    // working -- to a known Sunday, and assert against a label computed by
-    // the same formatDayLabel the component uses, rather than a string
-    // that silently goes stale as real time passes the hardcoded week.
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-09-06T12:00:00Z'))
 
@@ -532,8 +522,6 @@ describe('PlannerPage', () => {
     }
   })
   describe('moving a recipe on a phone', () => {
-    // Same clock pinning as the mobile-view test above: the default week comes
-    // from the real clock, so fix it to a known Sunday.
     beforeEach(() => {
       vi.useFakeTimers({ toFake: ['Date'] })
       vi.setSystemTime(new Date('2026-09-06T12:00:00Z'))
@@ -562,7 +550,6 @@ describe('PlannerPage', () => {
       await user.click(await screen.findByRole('button', { name: 'Move Oatmeal' }))
       await user.click(screen.getByRole('button', { name: 'Mon, Sep 7 lunch' }))
 
-      // Appended to the end of an empty cell, like the desktop drag.
       await waitFor(() => expect(mockedMoveSlot).toHaveBeenCalledWith('p1', 's1', 1, 'lunch', 0))
       await waitFor(() => expect(liveSync.getSnapshot().toast?.text).toBe('Moved Oatmeal to Mon lunch'))
     })

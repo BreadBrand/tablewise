@@ -67,14 +67,6 @@ describe('Modal', () => {
     expect(onClose).toHaveBeenCalledOnce()
   })
 
-  // Regression test: a caller with `position: sticky` (e.g. RecipePicker's
-  // root) creates its own stacking context, which traps a position:fixed
-  // descendant rendered in place -- a later DOM sibling (the planner grid)
-  // then paints over the entire modal regardless of the modal's own
-  // z-index. Rendering via a portal to document.body sidesteps this
-  // entirely; asserting the backdrop is a direct child of body (not nested
-  // under the sticky container) is what actually guards against a
-  // regression back to in-place rendering.
   it('renders as a direct child of document.body, not nested under the caller (portal, guards the sticky-ancestor stacking-context bug)', () => {
     const stickyContainer = document.createElement('div')
     stickyContainer.style.position = 'sticky'

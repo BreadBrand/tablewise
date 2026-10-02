@@ -101,12 +101,9 @@ describe('RecipeSearchPicker', () => {
       timeout: 1000,
     })
 
-    // The newer search (flour) resolves first...
     resolveFlour([recipe({ id: 'r-flour', title: 'Bread' })])
     await waitFor(() => expect(screen.getByText('Bread')).toBeInTheDocument())
 
-    // ...then the stale, slower response for the abandoned search arrives
-    // late and must not override what's already showing.
     resolveSalt([recipe({ id: 'r-salt', title: 'Brine' })])
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(screen.queryByText('Brine')).not.toBeInTheDocument()

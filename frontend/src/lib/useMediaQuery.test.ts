@@ -54,7 +54,7 @@ describe('useMediaQuery', () => {
   })
 
   it('defaults to false when matchMedia is unavailable (e.g. this test environment)', () => {
-    // @ts-expect-error -- simulating an environment without matchMedia support
+    // @ts-expect-error
     window.matchMedia = undefined
 
     const { result } = renderHook(() => useMediaQuery('(max-width: 768px)'))

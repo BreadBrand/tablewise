@@ -18,9 +18,6 @@ function App() {
     <AuthProvider>
       <BrowserRouter>
         <Routes>
-          {/* The landing page has its own header/footer -- it deliberately
-              sits outside the app shell's Layout (dark nav, authenticated
-              links), which wouldn't make sense for a logged-out visitor. */}
           <Route path="/" element={<HomeRoute />} />
 
           <Route element={<Layout />}>

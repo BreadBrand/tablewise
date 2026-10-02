@@ -75,9 +75,6 @@ function renderAt(planId: string) {
   )
 }
 
-// React Query's focusManager reads document.visibilityState and listens for
-// 'visibilitychange' on window; browsers fire it on document and it bubbles up.
-// The stub is removed in afterEach so it does not leak into other tests.
 function setVisibility(state: 'visible' | 'hidden') {
   Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state })
   document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))
@@ -85,7 +82,6 @@ function setVisibility(state: 'visible' | 'hidden') {
 
 describe('GroceryListPage', () => {
   afterEach(() => {
-    // Removes the own-property stub so the jsdom default shows through again.
     delete (document as { visibilityState?: unknown }).visibilityState
   })
 
@@ -285,11 +281,6 @@ describe('GroceryListPage', () => {
     expect(screen.getByText('Combined automatically')).toBeInTheDocument()
   })
 
-  // The list query's queryFn regenerates a list on a 404, so any background
-  // refetch after another member deleted the list would resurrect it. Live
-  // sync's catch-up owns those triggers; the page must not refetch itself.
-  // TestQueryProvider leaves react-query's focus/reconnect defaults on and
-  // staleTime at 0, so removing either opt-out makes these refetch.
   it('does not refetch (or regenerate) the list when the tab returns to the foreground', async () => {
     mockedGet.mockResolvedValue(list())
     renderAt('p1')
@@ -312,7 +303,6 @@ describe('GroceryListPage', () => {
     await screen.findByText('2 cups flour')
     expect(mockedGet).toHaveBeenCalledTimes(1)
 
-    // onlineManager only notifies on a change of state, so go offline first.
     await act(async () => {
       window.dispatchEvent(new Event('offline'))
       window.dispatchEvent(new Event('online'))
@@ -335,10 +325,6 @@ describe('GroceryListPage', () => {
     expect(await screen.findByText('planner page')).toBeInTheDocument()
   })
 
-  // The app keeps fetched data fresh for 30s (see lib/queryClient.ts). Without
-  // clearing the cache on delete, going straight back to the page shows the
-  // deleted list from cache: no 404, so nothing regenerates, and every action
-  // hits a list id that no longer exists.
   it('does not show the deleted list again when the user comes straight back', async () => {
     mockedGet.mockResolvedValueOnce(list())
     const client = new QueryClient({
@@ -362,7 +348,6 @@ describe('GroceryListPage', () => {
     mockedGet.mockRejectedValue(new ApiError(404, 'not_found', 'not found'))
     mockedGenerate.mockResolvedValue(list({ id: 'l2', items: [] }))
     await screen.findByText('back to the grocery list')
-    // Deleting must not refetch (or regenerate) the list it just removed.
     expect(mockedGet).toHaveBeenCalledTimes(1)
     expect(mockedGenerate).not.toHaveBeenCalled()
     await user.click(screen.getByText('back to the grocery list'))
@@ -370,7 +355,6 @@ describe('GroceryListPage', () => {
     expect(screen.queryByText('2 cups flour')).not.toBeInTheDocument()
     await waitFor(() => expect(mockedGenerate).toHaveBeenCalledWith('p1'))
     expect(mockedGet).toHaveBeenCalledTimes(2)
-    // Only the new list's ambiguities are fetched, never the deleted one's again.
     await waitFor(() => expect(mockedListAmbiguities.mock.calls.map(([id]) => id)).toEqual(['l1', 'l2']))
   })
 

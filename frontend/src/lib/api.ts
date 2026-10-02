@@ -1,8 +1,3 @@
-// Thin typed client over the Tablewise API (see docs/api-contract.md).
-// Access tokens are kept in memory only (never localStorage) -- the
-// httpOnly refresh cookie is what survives a page reload; AuthContext
-// restores the in-memory token on boot by calling refresh().
-
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8083/api/v1'
 
 let accessToken: string | null = null
@@ -16,16 +11,12 @@ export function getAccessToken() {
 }
 
 function newClientId(): string {
-  // crypto.randomUUID needs a secure context (https or localhost); fall back so
-  // plain-http LAN development doesn't break every request.
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID()
   }
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
 }
 
-// Identifies this browser tab to the server so the live-sync stream can tell
-// "someone else changed the list" apart from the echo of our own edit.
 export const clientId: string = newClientId()
 
 export class ApiError extends Error {
@@ -41,6 +32,14 @@ export class ApiError extends Error {
 
 interface ErrorBody {
   error?: { code: string; message: string }
+}
+
+async function readErrorBody(res: Response): Promise<ErrorBody> {
+  try {
+    return await res.json()
+  } catch {
+    return {}
+  }
 }
 
 async function request<T>(path: string, options: RequestInit = {}, retry = true): Promise<T> {
@@ -63,12 +62,7 @@ async function request<T>(path: string, options: RequestInit = {}, retry = true)
   }
 
   if (!res.ok) {
-    let body: ErrorBody = {}
-    try {
-      body = await res.json()
-    } catch {
-      // non-JSON error body; fall through with generic message
-    }
+    const body = await readErrorBody(res)
     throw new ApiError(
       res.status,
       body.error?.code ?? 'unknown_error',
@@ -172,13 +166,6 @@ export function deleteRecipe(id: string) {
   return request<void>(`/recipes/${id}`, { method: 'DELETE' })
 }
 
-// FR9/FR10: the backend fetches url itself, extracts a schema.org Recipe
-// from its JSON-LD if present, and creates it directly (201) -- there's no
-// separate "review before saving" step; the returned recipe is already
-// persisted and, like any owned recipe, can be fixed up via the normal edit
-// flow (FR8) afterward. A 422 ApiError's message is one of two fixed
-// strings the backend chooses (couldn't fetch the page vs. no recipe found
-// on it) -- safe to show to the user as-is.
 export function importRecipeFromURL(url: string) {
   return request<Recipe>('/recipes/import', { method: 'POST', body: JSON.stringify({ url }) })
 }
@@ -242,9 +229,6 @@ export function updateSlotServings(planId: string, slotId: string, servingsMulti
   })
 }
 
-// Relocates an already-placed slot to a different day/meal-type/position --
-// dragging it from one grid cell to another, rather than removing it and
-// re-dragging a fresh assignment from the recipe picker.
 export function moveSlot(planId: string, slotId: string, dayOfWeek: number, mealType: string, slotOrder: number) {
   return request<PlanSlot>(`/plans/${planId}/slots/${slotId}/move`, {
     method: 'PUT',
@@ -256,7 +240,6 @@ export function removeSlot(planId: string, slotId: string) {
   return request<void>(`/plans/${planId}/slots/${slotId}`, { method: 'DELETE' })
 }
 
-// Clears every slot from a plan without deleting the plan itself.
 export function resetWeek(planId: string) {
   return request<void>(`/plans/${planId}/slots`, { method: 'DELETE' })
 }
@@ -283,11 +266,8 @@ export interface GroceryList {
   generatedAt: string
   status: 'unresolved' | 'approved'
   approvedAt: string | null
-  /** The plan needs something different from what this list was last generated for. */
   stale: boolean
-  /** Stale, and regenerating cannot undo anything the user did: the page should do it without asking. */
   autoRegenerate: boolean
-  /** Ingredients the list combined because a stored verdict says they are one purchase. */
   autoMerges: AutoMerge[]
   items: GroceryListItem[]
 }
@@ -296,7 +276,6 @@ export interface AmbiguousPair {
   id: string
   ingredientA: { id: string; name: string }
   ingredientB: { id: string; name: string }
-  /** The judge's own reason when this pair has a stored "unsure" verdict. */
   hint?: string
 }
 
@@ -349,10 +328,6 @@ export interface Unit {
   unitType: 'volume' | 'weight' | 'count'
 }
 
-// Backs the density-resolution and manual-item unit pickers, so users choose
-// from what the backend actually accepts instead of guessing free-text
-// spelling (e.g. "cups" 400s -- only the exact seeded singular name/
-// abbreviation matches, see resolveUnitByName on the backend).
 export function listUnits() {
   return request<Unit[]>('/units')
 }
@@ -401,8 +376,6 @@ export function removeGroceryItem(itemId: string) {
   return request<void>(`/grocery-list-items/${itemId}`, { method: 'DELETE' })
 }
 
-// Live sync: EventSource can't send an Authorization header, so the stream is
-// opened with a short-lived single-use ticket obtained through the normal API.
 export function getEventsTicket() {
   return request<{ ticket: string }>('/events/ticket', { method: 'POST' })
 }

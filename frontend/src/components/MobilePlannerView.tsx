@@ -31,27 +31,11 @@ interface Props {
   onAssign: (dayOfWeek: number, mealType: string, recipeId: string) => void
   onUpdateServings: (slotId: string, multiplier: number) => void
   onRemove: (slotId: string) => void
-  // Optional, like PlanSlotCell's: without it there is nothing to do with a
-  // Move button, so none is shown.
   onMove?: (slotId: string, dayOfWeek: number, mealType: string) => void
-  // Recipes already planned (non-leftover) elsewhere this week, offered as
-  // leftovers sources. Optional/defaulted so every existing caller and
-  // test, none of which wire leftovers, keeps working unmodified.
   leftoverOptions?: SelectedRecipe[]
   onAssignLeftover?: (dayOfWeek: number, mealType: string, recipeId: string) => void
 }
 
-// Mobile/narrow-viewport planner: the desktop 7x4 table doesn't fit a phone
-// screen (see PlannerPage), so this replaces it with the week as 7 stacked
-// day sections. Assigning a recipe is tap "+ Add" on a slot -> a bottom
-// sheet scoped to exactly that slot opens with a search/pick list -> tap a
-// recipe to assign it and close the sheet. No drag-and-drop, no separate
-// "select a recipe first" step -- each sheet already knows which slot it's
-// for. Moving a placed recipe works the same way: tap its Move button, and a
-// sheet shows the whole week as a day-by-meal grid to tap a destination in.
-// "+ Leftovers" follows the same add-a-recipe shape, but its sheet lists
-// only recipes already planned elsewhere this week instead of the full
-// library.
 export function MobilePlannerView({
   plan,
   weekStart,

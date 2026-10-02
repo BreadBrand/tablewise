@@ -20,10 +20,6 @@ function slotsFor(plan: api.WeeklyPlan | null, dayOfWeek: number, mealType: stri
     .sort((a, b) => a.slotOrder - b.slotOrder)
 }
 
-// Recipes already planned (non-leftover) somewhere in the current week,
-// deduplicated by recipe id -- offered as the leftovers-source list.
-// Excludes leftovers themselves so a leftovers slot can never itself be
-// picked as the source of another leftovers slot.
 function distinctPlannedRecipes(plan: api.WeeklyPlan | null): SelectedRecipe[] {
   if (!plan) return []
   const seen = new Map<string, SelectedRecipe>()
@@ -36,17 +32,11 @@ function distinctPlannedRecipes(plan: api.WeeklyPlan | null): SelectedRecipe[] {
   return [...seen.values()]
 }
 
-// FR12/FR17: a 7-day x meal-type grid for one week at a time, with prev/next
-// navigation so past and future weeks are reachable, not just the current
-// one.
 export function PlannerPage() {
   const isMobile = useMediaQuery('(max-width: 768px)')
   const [weekStart, setWeekStart] = useState(todayWeekStart)
   const [error, setError] = useState<string | null>(null)
   const [confirmingReset, setConfirmingReset] = useState(false)
-  // Drag-and-drop (native HTML5 DnD) has no keyboard equivalent, so a
-  // selected recipe here + a PlanSlotCell's Add button is the
-  // keyboard-accessible alternative path for FR13.
   const [selectedRecipe, setSelectedRecipe] = useState<SelectedRecipe | null>(null)
 
   const queryClient = useQueryClient()
@@ -56,10 +46,6 @@ export function PlannerPage() {
   })
 
   function invalidatePlan() {
-    // Every mutation below succeeds through here, so this is also where a
-    // previously-shown error gets cleared -- otherwise a stale error from
-    // one failed action lingers on screen after a later, unrelated one
-    // succeeds.
     setError(null)
     queryClient.invalidateQueries({ queryKey: ['weeklyPlan', weekStart] })
   }
@@ -147,8 +133,6 @@ export function PlannerPage() {
     moveMutation.mutate({ slotId, dayOfWeek, mealType })
   }
 
-  // The phone's move sheet can put the recipe well out of view, so the move is
-  // confirmed with a toast, but only once the server has accepted it.
   function handleMobileMove(slotId: string, dayOfWeek: number, mealType: string) {
     const title = plan?.slots.find((s) => s.id === slotId)?.recipe.title ?? 'Recipe'
     moveMutation.mutate(

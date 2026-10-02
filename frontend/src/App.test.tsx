@@ -8,13 +8,6 @@ import { RecipeFormPage } from './pages/RecipeFormPage'
 import { TestQueryProvider } from './test/TestQueryProvider'
 import * as api from './lib/api'
 
-// Proves the *route shape* declared in App.tsx is unambiguous: `/recipes/new`
-// and `/recipes/:id/edit` are siblings of the `/recipes` layout route (not
-// children of it), so they never get treated as a `:id` match inside
-// RecipesLayout/RecipeDetailPane. This mirrors App.tsx's real
-// AuthProvider > ... > ProtectedRoute > (these routes) nesting verbatim,
-// minus the auth/layout chrome, which would otherwise require mocking a
-// live api.refresh() call just to render anything.
 vi.mock('./lib/api', async () => {
   const actual = await vi.importActual<typeof api>('./lib/api')
   return { ...actual, listRecipes: vi.fn(), getRecipe: vi.fn() }

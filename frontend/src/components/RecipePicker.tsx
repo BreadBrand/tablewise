@@ -8,8 +8,6 @@ import styles from './RecipePicker.module.css'
 
 const MEAL_TYPES = ['breakfast', 'lunch', 'dinner', 'snack']
 
-// The drag payload is just the recipe id, as plain text -- simple and
-// sufficient for a same-origin same-page drag (no need to serialize more).
 export const RECIPE_DRAG_MIME = 'application/x-tablewise-recipe-id'
 
 export interface SelectedRecipe {
@@ -18,20 +16,10 @@ export interface SelectedRecipe {
 }
 
 interface Props {
-  // Native drag-and-drop (below) has no keyboard equivalent, so cards are
-  // also click/Enter-activatable: selecting one here, then activating a
-  // PlanSlotCell's "Add" button, assigns it without ever touching a mouse.
-  // Optional so existing call sites without keyboard-selection wiring still
-  // work (and so every prior test keeps passing unmodified).
   selectedRecipeId?: string | null
   onSelect?: (recipe: SelectedRecipe | null) => void
 }
 
-// FR13/FR13a: a single recipe picker, filterable by meal-type tag without
-// leaving the picker, whose cards are dragged into the planner grid. This
-// is deliberately the same search+filter shape as RecipeListPage -- it's
-// meant to be the foundation that screen was built on top of, not a
-// separate implementation.
 export function RecipePicker({ selectedRecipeId = null, onSelect }: Props) {
   const [search, setSearch] = useState('')
   const [mealType, setMealType] = useState('')
@@ -54,11 +42,6 @@ export function RecipePicker({ selectedRecipeId = null, onSelect }: Props) {
     onSelect(selectedRecipeId === recipe.id ? null : { id: recipe.id, title: recipe.title })
   }
 
-  // Created recipes always match the current filters (search text can't be
-  // known in advance, but a brand-new recipe is exactly what's missing from
-  // the already-fetched list) -- refetch so it appears, then select it
-  // immediately since the whole point of creating it here was to place it
-  // in the plan right away, not to go find it in the list afterward.
   function handleRecipeCreated(recipe: api.Recipe) {
     queryClient.invalidateQueries({ queryKey: ['recipes'] })
     setIsAddingRecipe(false)

@@ -1,10 +1,6 @@
 import { useId } from 'react'
 import styles from './OvenLoader.module.css'
 
-// Full-page loading indicator (belowHeader: leave the app nav showing above
-// it): a front-view cabinet oven with a breathing
-// window light, rising steam and ticking knobs. The "Loading…" text is for
-// screen readers; the sighted caption is decorative.
 export function OvenLoader({ belowHeader = false }: { belowHeader?: boolean }) {
   const gradientId = useId()
 

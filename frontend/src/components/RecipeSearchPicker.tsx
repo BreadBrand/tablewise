@@ -10,11 +10,6 @@ interface Props {
   onPick: (recipeId: string) => void
 }
 
-// Search + meal-type filter + a tap-to-pick list. This is RecipePicker's
-// search/filter shape (debounce the search term into its own state, then
-// key a useQuery on it) applied to a simpler interaction: tapping a recipe
-// picks it immediately (used inside a BottomSheet already scoped to one
-// slot), rather than RecipePicker's select-then-place-elsewhere model.
 export function RecipeSearchPicker({ onPick }: Props) {
   const [search, setSearch] = useState('')
   const [mealType, setMealType] = useState('')

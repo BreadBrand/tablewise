@@ -8,14 +8,6 @@ export type RefreshResult = 'updated' | 'deleted' | 'skipped'
 const latestRefresh = new Map<string, number>()
 let refreshCounter = 0
 
-// The single path by which a remote change, a reconnect, or the app returning
-// to the foreground brings the on-screen grocery list up to date.
-//
-// A plain read, same as GroceryListPage's own query -- generating a missing
-// or stale list is that page's separate, explicit concern (its own effect),
-// never folded into a read. Here a 404 means "deleted," not "not generated
-// yet": treating it as the latter would resurrect a list someone just
-// deleted.
 export async function refreshGroceryList(queryClient: QueryClient, planId: string): Promise<RefreshResult> {
   const key = ['groceryList', planId] as const
   const query = queryClient.getQueryCache().find({ queryKey: key, exact: true })
@@ -38,8 +30,6 @@ export async function refreshGroceryList(queryClient: QueryClient, planId: strin
     return err instanceof api.ApiError && err.status === 404 ? 'deleted' : 'skipped'
   }
 
-  // A newer refresh started while this one was in flight; let it win so an
-  // older response can never overwrite a newer one.
   if (latestRefresh.get(planId) !== seq) return 'skipped'
 
   const before = queryClient.getQueryData<api.GroceryList>(key) ?? displayed

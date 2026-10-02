@@ -14,10 +14,6 @@ function emptyIngredient(): api.Ingredient {
 }
 
 interface Props {
-  // Edit mode when present (pre-fills from the existing recipe); create mode
-  // otherwise. Extracted from RecipeFormPage so the same form can also run
-  // inside a modal (the planner's "add recipe" flow) -- neither caller
-  // navigates on its own, they both just get the saved recipe back.
   recipeId?: string
   onSaved: (recipe: api.Recipe) => void
 }
@@ -25,9 +21,6 @@ interface Props {
 export function RecipeForm({ recipeId, onSaved }: Props) {
   const isEdit = Boolean(recipeId)
 
-  // Import-from-URL (FR9/FR10) only makes sense when creating a recipe --
-  // an imported recipe is created directly (see api.importRecipeFromURL),
-  // so there's no "import into an existing recipe" case to support.
   const [mode, setMode] = useState<'manual' | 'import'>('manual')
   const [importUrl, setImportUrl] = useState('')
 
@@ -53,15 +46,6 @@ export function RecipeForm({ recipeId, onSaved }: Props) {
   })
   const { data: units = [] } = useQuery({ queryKey: ['units'], queryFn: api.listUnits })
 
-  // Hydrate the form from the loaded recipe exactly once per recipeId -- not
-  // on every change to existingRecipe's reference. React Query's structural
-  // sharing already keeps the same reference across a refetch that returns
-  // identical data, but a refetch that finds the recipe genuinely changed
-  // remotely (a household member edited it elsewhere while this form was
-  // open) would otherwise silently overwrite whatever the user is mid-typing.
-  // Keyed by recipeId, not just "once ever", so navigating this same
-  // component instance from editing one recipe straight to another (no
-  // remount) still hydrates the new recipe's data.
   const hydratedRecipeId = useRef<string | undefined>(undefined)
   useEffect(() => {
     if (!existingRecipe) return

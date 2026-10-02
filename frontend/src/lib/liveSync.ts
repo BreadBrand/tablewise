@@ -4,7 +4,6 @@ import { describeDiff, type GroceryListDiff } from './diffGroceryList'
 export const HIGHLIGHT_MS = 2000
 
 export interface LiveSyncSnapshot {
-  /** planId -> ids of grocery-list items to highlight right now. */
   highlights: ReadonlyMap<string, ReadonlySet<string>>
   toast: { id: number; text: string } | null
 }
@@ -24,13 +23,9 @@ function withoutIds(map: ReadonlyMap<string, ReadonlySet<string>>, planId: strin
   return next
 }
 
-// A tiny external store: the refresh code (outside React) announces changes,
-// and components read them with useLiveSync().
 class LiveSyncStore {
   private snapshot: LiveSyncSnapshot = { highlights: new Map(), toast: null }
   private listeners = new Set<() => void>()
-  // One expiry timer per highlighted item, keyed by plan and item id, so a
-  // re-announce restarts that item's window instead of inheriting the old one.
   private timers = new Map<string, ReturnType<typeof setTimeout>>()
   private toastId = 0
 
@@ -43,7 +38,6 @@ class LiveSyncStore {
 
   getSnapshot = () => this.snapshot
 
-  /** Highlight what a remote change added or changed, and toast adds/removes. */
   announce = (planId: string, diff: GroceryListDiff) => {
     const ids = [...diff.added, ...diff.changed].map((item) => item.id)
     if (ids.length > 0) {
@@ -70,12 +64,10 @@ class LiveSyncStore {
     this.set({ ...this.snapshot, toast: { id: this.toastId, text } })
   }
 
-  /** A stale id (an older toast that already timed out) must not clear a newer one. */
   dismissToast = (id: number) => {
     if (this.snapshot.toast?.id === id) this.set({ ...this.snapshot, toast: null })
   }
 
-  /** For tests. */
   reset = () => {
     this.timers.forEach((timer) => clearTimeout(timer))
     this.timers.clear()

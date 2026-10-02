@@ -17,9 +17,6 @@ function slot(overrides: Partial<PlanSlot> = {}): PlanSlot {
   }
 }
 
-// jsdom doesn't implement real HTML5 drag-and-drop, but React's onDrop
-// handler runs off a plain synthetic event with a dataTransfer object, so a
-// dispatched 'drop' DOM event carrying one exercises the real handler code.
 function dispatchDrop(el: Element, recipeId: string) {
   const dataTransfer = {
     getData: (type: string) => (type === RECIPE_DRAG_MIME ? recipeId : ''),

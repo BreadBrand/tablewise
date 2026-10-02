@@ -8,9 +8,6 @@ import { useLiveSync } from '../lib/liveSync'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import styles from './GroceryListPage.module.css'
 
-// FR18-22: generate/view a plan's grocery list, resolve FR20a-d ambiguities,
-// check items off, and add/remove manual items. Functional-not-final --
-// same spirit as the planner and recipe screens.
 export function GroceryListPage() {
   const { planId } = useParams<{ planId: string }>()
   const navigate = useNavigate()
@@ -25,23 +22,12 @@ export function GroceryListPage() {
 
   const queryClient = useQueryClient()
 
-  // A plain read -- generating a missing or stale list (below) is a
-  // separate, explicit action, not folded into this queryFn. That keeps a
-  // refetch or cache invalidation of this query an inert re-read, never an
-  // implicit POST; see groceryRefresh.ts, which reads the same endpoint
-  // directly for exactly that reason.
-  // Set once the user deletes the list. Switches the list read off so that
-  // clearing its cache entry (below) cannot trigger a refetch of the list we
-  // just deleted while this page is still on screen.
   const [listDeleted, setListDeleted] = useState(false)
   const { data: list, error: loadError } = useQuery({
     queryKey: ['groceryList', planId],
     queryFn: () => api.getGroceryList(planId!),
     enabled: Boolean(planId) && !listDeleted,
     retry: false,
-    // Live sync's catch-up (stream reopen / page visible) owns these two
-    // triggers. Left on, they would refetch and could regenerate a list
-    // that was deleted while this phone was away (see the effect below).
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   })
@@ -54,37 +40,19 @@ export function GroceryListPage() {
     queryClient.invalidateQueries({ queryKey: ['unitConflicts', generated.id] })
   }
 
-  // Used by the Regenerate/Update-from-plan buttons AND (below) to fill in a
-  // missing list on first visit -- both cases should report a failure.
   const generateMutation = useMutation({
     mutationFn: () => api.generateGroceryList(planId!),
     onSuccess: applyGenerated,
-    // Reported only once a list is on screen (the button case): a failure
-    // filling in a MISSING list is shown by the "not generated yet" screen
-    // below instead, driven off generateMutation.isError, so it isn't
-    // duplicated -- and wouldn't otherwise get cleared if a list later
-    // appeared some other way (e.g. a live-sync update).
     onError: () => {
       if (list) setError('Could not generate the grocery list.')
     },
   })
 
-  // A list made while the plan was still empty, then planned afterwards, is
-  // filled in automatically: the server flags it `autoRegenerate` only when
-  // doing so can't undo anything the user did. Separate from
-  // generateMutation because a failure here is silent by design -- the
-  // stale list stays on screen with its "plan changed" banner rather than
-  // showing an error (only a person-initiated regenerate does that).
   const autoRegenerateMutation = useMutation({
     mutationFn: () => api.generateGroceryList(planId!),
     onSuccess: applyGenerated,
   })
 
-  // Triggers the two cases above, once per planId: a missing list (404) is
-  // generated immediately, no manual click required; an existing list
-  // flagged autoRegenerate is refreshed the same way. Guarded so a later
-  // re-render (a cache update, a focus event, anything) doesn't re-trigger
-  // it, but still fires again if the route's planId itself changes.
   const generateAttempted = useRef<string | undefined>(undefined)
   useEffect(() => {
     if (!planId || generateAttempted.current === planId) return
@@ -95,17 +63,9 @@ export function GroceryListPage() {
       generateAttempted.current = planId
       autoRegenerateMutation.mutate()
     }
-    // generateMutation/autoRegenerateMutation are stable useMutation results;
-    // omitting them keeps this focused on what should actually retrigger it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [planId, loadError, list?.autoRegenerate])
 
-  // Fetching ambiguities/unit-conflicts is best-effort and independent of
-  // whether the list itself loaded -- a failure here must never be
-  // misattributed to "the list doesn't exist" (driven only by the list
-  // query's own outcome), which previously bounced the user back to a
-  // "not generated" screen any time either of these two secondary fetches
-  // failed after an otherwise-successful load/resolve.
   const { data: ambiguities = [] } = useQuery({
     queryKey: ['ambiguities', list?.id],
     queryFn: () => api.listAmbiguities(list!.id),
@@ -117,10 +77,6 @@ export function GroceryListPage() {
     enabled: Boolean(list?.id),
   })
   const { data: units = [] } = useQuery({ queryKey: ['units'], queryFn: api.listUnits })
-  // resolveUnitConflict requires a volume reference unit ("1 [cup] weighs
-  // ... grams") but the unit to keep can be either type (BUG-1, docs/bugs.md
-  // -- these dropdowns replace what used to be free text the backend would
-  // 400 on for anything but an exact seeded singular spelling).
   const referenceUnitOptions = units.filter((u) => u.unitType === 'volume')
   const preferredUnitOptions = units.filter((u) => u.unitType === 'volume' || u.unitType === 'weight')
 
@@ -227,16 +183,8 @@ export function GroceryListPage() {
     },
     onSuccess: () => {
       setError(null)
-      // The list is gone -- navigate away rather than staying on this route,
-      // since loadOrGenerateGroceryList would otherwise immediately
-      // regenerate a fresh one on the next render (the 404-then-generate
-      // path in this same file), defeating the point of deleting it.
       setListDeleted(true)
       navigate('/planner')
-      // Drop everything cached for the deleted list. Left in place it stays
-      // "fresh" (see lib/queryClient.ts), so going straight back to this page
-      // would show the deleted list with no 404 to trigger a regenerate, and
-      // every action on it would hit an id that no longer exists.
       queryClient.removeQueries({ queryKey: ['groceryList', planId] })
       if (list) {
         queryClient.removeQueries({ queryKey: ['ambiguities', list.id] })
@@ -319,7 +267,6 @@ export function GroceryListPage() {
     )
   }
 
-  // An API that has not been deployed with automatic merging yet sends no autoMerges.
   const autoMerges = list.autoMerges ?? []
   const conflictCount = ambiguities.length + unitConflicts.length
 

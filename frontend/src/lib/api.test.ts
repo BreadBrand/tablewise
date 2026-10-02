@@ -115,7 +115,6 @@ describe('api client', () => {
 
     await expect(
       (async () => {
-        // calling the internal refresh path directly via a 401 on /auth/refresh
         const { refresh } = await import('./api')
         return refresh()
       })(),

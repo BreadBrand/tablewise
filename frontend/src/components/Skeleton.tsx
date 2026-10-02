@@ -8,8 +8,6 @@ const ROW_WIDTHS = [
   ['74%', '38%'],
 ]
 
-// Placeholder for the recipe list while it loads. The visible shapes are
-// decorative; the status text is what assistive tech announces.
 export function RecipeListSkeleton() {
   return (
     <div className={styles.root} role="status">
@@ -29,8 +27,6 @@ export function RecipeListSkeleton() {
 const INGREDIENT_COUNT = 4
 const STEP_WIDTHS = ['92%', '78%', '85%']
 
-// Placeholder for a recipe's detail pane: title, meta line and the
-// ingredients/instructions card.
 export function RecipeDetailSkeleton() {
   return (
     <div className={`${styles.root} ${styles.detail}`} role="status">

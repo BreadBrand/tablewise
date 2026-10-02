@@ -3,17 +3,14 @@ import { addWeeks, formatDate, formatDayLabel, startOfWeek } from './week'
 
 describe('startOfWeek', () => {
   it('returns the same date when given a Sunday (day_of_week 0)', () => {
-    // 2026-09-06 is a Sunday.
     expect(formatDate(startOfWeek(new Date('2026-09-06T12:00:00Z')))).toBe('2026-09-06')
   })
 
   it('rolls a mid-week date back to that week\'s Sunday', () => {
-    // 2026-09-09 is a Wednesday.
     expect(formatDate(startOfWeek(new Date('2026-09-09T12:00:00Z')))).toBe('2026-09-06')
   })
 
   it('rolls a Saturday back to the same week\'s Sunday', () => {
-    // 2026-09-12 is a Saturday.
     expect(formatDate(startOfWeek(new Date('2026-09-12T12:00:00Z')))).toBe('2026-09-06')
   })
 })
@@ -37,13 +34,11 @@ describe('formatDate', () => {
 
 describe('formatDayLabel', () => {
   it('names the day of the week and its calendar date, for a given offset from a week start', () => {
-    // 2026-09-06 is a Sunday.
     expect(formatDayLabel('2026-09-06', 0)).toBe('Sunday, Sep 6')
     expect(formatDayLabel('2026-09-06', 2)).toBe('Tuesday, Sep 8')
   })
 
   it('crosses a month boundary correctly', () => {
-    // 2026-09-27 is a Sunday; day offset 5 (Friday) lands in October.
     expect(formatDayLabel('2026-09-27', 5)).toBe('Friday, Oct 2')
   })
 })

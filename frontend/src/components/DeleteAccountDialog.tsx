@@ -4,8 +4,6 @@ import { SteamDots } from './SteamDots'
 import styles from './DeleteAccountDialog.module.css'
 
 interface Props {
-  // A partner keeps the shared plans, grocery lists and recipes; alone, all of
-  // it is deleted. The dialog says which, so nobody is surprised.
   hasPartner: boolean
   isPending: boolean
   error: string | null
@@ -13,8 +11,6 @@ interface Props {
   onCancel: () => void
 }
 
-// Rendered only while open (the parent mounts and unmounts it), so the password
-// field starts empty every time.
 export function DeleteAccountDialog({ hasPartner, isPending, error, onConfirm, onCancel }: Props) {
   const [password, setPassword] = useState('')
 

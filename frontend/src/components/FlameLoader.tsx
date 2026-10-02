@@ -12,8 +12,6 @@ function Flame() {
   )
 }
 
-// On-page (not in a button) loading indicator: three burner flames.
-// "Loading…" is for assistive tech; the flames are decorative.
 export function FlameLoader() {
   return (
     <div className={styles.root} role="status">

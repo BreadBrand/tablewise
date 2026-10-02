@@ -49,7 +49,7 @@ describe('Toast', () => {
     act(() => {
       vi.advanceTimersByTime(3_000)
     })
-    expect(onDismiss).not.toHaveBeenCalled() // the first toast's timer was cancelled
+    expect(onDismiss).not.toHaveBeenCalled()
 
     act(() => {
       vi.advanceTimersByTime(1_000)

@@ -40,10 +40,6 @@ function CoinIcon() {
   )
 }
 
-// Public marketing page. Deliberately smaller in scope than the landing-page
-// concept in docs/brand/landing-page.png: no "How it Works", "Pricing", or
-// "Blog" section since none of those pages exist yet -- adding nav links to
-// nowhere would be worse than not having them.
 export function LandingPage() {
   return (
     <div className={styles.page}>
