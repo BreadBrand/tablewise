@@ -1,0 +1,137 @@
+/* Full-page loader: shown while the app checks the session. Fills the
+   remaining height of #root and centres the oven. The visual part fades in
+   after a short delay so a fast response never flashes it. */
+.root {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: var(--space-2);
+  min-height: 60svh;
+  padding: var(--space-6) var(--space-4);
+}
+
+.visual {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  opacity: 0;
+  animation: appear 0.25s ease-out 150ms forwards;
+}
+
+.oven {
+  width: 11rem;
+  height: auto;
+  overflow: visible;
+}
+
+.caption {
+  margin: 0;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.light {
+  animation: breathe 3.2s ease-in-out infinite;
+}
+
+.wisp {
+  fill: none;
+  stroke: var(--text-muted);
+  stroke-width: 4;
+  stroke-linecap: round;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: rise 3s ease-out infinite;
+}
+
+.wisp2 {
+  animation-delay: -1s;
+}
+
+.wisp3 {
+  animation-delay: -2s;
+}
+
+.knob {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: tick 6.4s ease-in-out infinite;
+}
+
+.knob2 {
+  animation-delay: -1.6s;
+}
+
+.knob3 {
+  animation-delay: -3.2s;
+}
+
+.knob4 {
+  animation-delay: -4.8s;
+}
+
+@keyframes appear {
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes breathe {
+  0%,
+  100% {
+    opacity: 0.18;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes rise {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scaleY(0.5) skewX(0deg);
+  }
+  25% {
+    opacity: 0.75;
+  }
+  60% {
+    transform: translateY(-6px) scaleY(1) skewX(-8deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-26px) scaleY(1.15) skewX(8deg);
+  }
+}
+
+@keyframes tick {
+  0%,
+  40% {
+    transform: rotate(-30deg);
+  }
+  55%,
+  90% {
+    transform: rotate(40deg);
+  }
+  100% {
+    transform: rotate(-30deg);
+  }
+}
+
+/* Reduced motion: keep the delayed appear (no flash), hold the steam and
+   knobs still, and leave only a slow breathing oven light. */
+@media (prefers-reduced-motion: reduce) {
+  .wisp,
+  .knob {
+    animation: none;
+  }
+
+  .wisp {
+    opacity: 0.5;
+  }
+
+  .light {
+    animation-duration: 6s;
+  }
+}
