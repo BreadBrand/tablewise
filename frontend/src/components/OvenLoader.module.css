@@ -1,9 +1,7 @@
 /* Full-page loader: shown while the app checks the session. A fixed overlay
-   over the window (below the nav when asked), so it sits in exactly the same place as the oven
-   painted by index.html no matter where the router renders it (inside the
-   app shell below the nav, or outside it on the landing page). No fade-in
-   delay: at cold start that same oven is already on screen, so this one
-   must appear instantly to hand off without a blink. */
+   over the window (below the nav when asked), so it sits in the same place no
+   matter where the router renders it (inside the app shell below the nav, or
+   outside it on the landing page). */
 .root {
   position: fixed;
   inset: 0;
