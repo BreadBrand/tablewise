@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Modal } from './Modal'
+import { SteamDots } from './SteamDots'
 import styles from './DeleteAccountDialog.module.css'
 
 interface Props {
@@ -50,6 +51,7 @@ export function DeleteAccountDialog({ hasPartner, isPending, error, onConfirm, o
           </button>
           <button type="submit" className="danger" disabled={!password || isPending}>
             Delete my account
+            {isPending && <SteamDots />}
           </button>
         </div>
       </form>

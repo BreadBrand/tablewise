@@ -5,6 +5,7 @@ import * as api from '../lib/api'
 import { ApiError } from '../lib/api'
 import { useAuth } from '../lib/AuthContext'
 import { DeleteAccountDialog } from '../components/DeleteAccountDialog'
+import { SteamDots } from '../components/SteamDots'
 import styles from './SettingsPage.module.css'
 
 export function SettingsPage() {
@@ -136,7 +137,7 @@ export function SettingsPage() {
               onChange={(e) => setInviteEmail(e.target.value)}
             />
             <button type="submit" disabled={sendInviteMutation.isPending}>
-              Send invite
+              {sendInviteMutation.isPending ? <>Sending<SteamDots /></> : 'Send invite'}
             </button>
           </form>
         )}

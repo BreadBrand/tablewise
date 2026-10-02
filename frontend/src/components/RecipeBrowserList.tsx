@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import * as api from '../lib/api'
+import { RecipeListSkeleton } from './Skeleton'
 import styles from './RecipeBrowserList.module.css'
 
 const MEAL_TYPES = ['breakfast', 'lunch', 'dinner', 'snack']
@@ -50,7 +51,7 @@ export function RecipeBrowserList({
       </div>
 
       {error && <p className="error-text">{error}</p>}
-      {isLoading && <p>Loading…</p>}
+      {isLoading && <RecipeListSkeleton />}
       {!isLoading && recipes.length === 0 && <p>No recipes found.</p>}
 
       <ul className={styles.list}>

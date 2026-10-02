@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import * as api from '../lib/api'
+import { FlameLoader } from './FlameLoader'
 import { Modal } from './Modal'
 import { RecipeForm } from './RecipeForm'
 import styles from './RecipePicker.module.css'
@@ -95,7 +96,7 @@ export function RecipePicker({ selectedRecipeId = null, onSelect }: Props) {
         </select>
       </div>
 
-      {isLoading && <p>Loading…</p>}
+      {isLoading && <FlameLoader />}
       <ul className={styles.list}>
         {recipes.map((recipe) => {
           const isSelected = selectedRecipeId === recipe.id
