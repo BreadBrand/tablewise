@@ -256,6 +256,12 @@ A response without an `autoMerges` field is treated as an empty list, so the web
 
 Applies to: the grocery list page.
 
+### A regenerate reflects edits made to a recipe after it was planned
+
+Generation joins the recipes' ingredient lines live and does not snapshot them when a recipe is assigned to a slot. Editing a recipe that is already on a week's plan therefore shows up on the next generate or regenerate, just as a change to a slot's servings does.
+
+Applies to: grocery list generation.
+
 ## Live sync
 
 ### Publishing a live event never fails the change that caused it
