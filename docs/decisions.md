@@ -52,6 +52,14 @@ The access token is never put in localStorage. What survives a page reload is th
 
 Applies to: the signed-in session in the browser.
 
+### Opening the app without a connection keeps a signed-in person signed in
+
+The boot refresh can fail for two different reasons: the server says the session is invalid (a 401 or 403), or the server could not be reached or answered with an error status. Only the first means the person is signed out. Treating both as signed out sent someone who opened the app in a dead zone to the login screen, with a perfectly good session.
+
+The refresh cookie is httpOnly, so the page cannot tell whether one exists. The browser therefore keeps a plain flag in localStorage, set on a successful refresh, login or signup and cleared on logout, on deleting the account and when the server rejects the session. It holds no token or identity, so it does not weaken the rule above that the access token stays in memory. When the boot refresh fails for any reason other than a rejection and the flag is set, the person stays signed in and their pages show their own errors until the connection returns, at which point the next request refreshes the token as usual. Without the flag, a failed refresh means signed out, as it always did, so a first-time visitor on a bad connection is not shown pages they have no session for. If localStorage is unavailable the flag reads as unset and the behaviour is the old one.
+
+Applies to: the boot refresh in the auth provider.
+
 ### Deleting an account treats a missing account as done
 
 Deleting an account ends every session for it on the server, so unlike logging out there is nothing to tell the server afterwards. A rejected call (a wrong password) propagates and leaves the session untouched. A 404 means a first attempt already deleted the account and only its response was lost, so the retry counts as success.
