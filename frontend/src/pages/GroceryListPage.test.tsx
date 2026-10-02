@@ -1,6 +1,7 @@
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GroceryListPage } from './GroceryListPage'
 import styles from './GroceryListPage.module.css'
@@ -332,6 +333,45 @@ describe('GroceryListPage', () => {
 
     expect(mockedDeleteList).toHaveBeenCalledWith('l1')
     expect(await screen.findByText('planner page')).toBeInTheDocument()
+  })
+
+  // The app keeps fetched data fresh for 30s (see lib/queryClient.ts). Without
+  // clearing the cache on delete, going straight back to the page shows the
+  // deleted list from cache: no 404, so nothing regenerates, and every action
+  // hits a list id that no longer exists.
+  it('does not show the deleted list again when the user comes straight back', async () => {
+    mockedGet.mockResolvedValueOnce(list())
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: 30_000 }, mutations: { retry: false } },
+    })
+    const user = userEvent.setup()
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={['/grocery-list/p1']}>
+          <Routes>
+            <Route path="/grocery-list/:planId" element={<GroceryListPage />} />
+            <Route path="/planner" element={<Link to="/grocery-list/p1">back to the grocery list</Link>} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    await screen.findByText('2 cups flour')
+    await user.click(screen.getByText('Delete list'))
+    await user.click(dialogButton('Delete list'))
+    mockedGet.mockRejectedValue(new ApiError(404, 'not_found', 'not found'))
+    mockedGenerate.mockResolvedValue(list({ id: 'l2', items: [] }))
+    await screen.findByText('back to the grocery list')
+    // Deleting must not refetch (or regenerate) the list it just removed.
+    expect(mockedGet).toHaveBeenCalledTimes(1)
+    expect(mockedGenerate).not.toHaveBeenCalled()
+    await user.click(screen.getByText('back to the grocery list'))
+
+    expect(screen.queryByText('2 cups flour')).not.toBeInTheDocument()
+    await waitFor(() => expect(mockedGenerate).toHaveBeenCalledWith('p1'))
+    expect(mockedGet).toHaveBeenCalledTimes(2)
+    // Only the new list's ambiguities are fetched, never the deleted one's again.
+    await waitFor(() => expect(mockedListAmbiguities.mock.calls.map(([id]) => id)).toEqual(['l1', 'l2']))
   })
 
   it('warns that items added by hand are deleted with the list', async () => {

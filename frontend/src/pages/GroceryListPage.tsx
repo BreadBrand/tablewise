@@ -30,10 +30,14 @@ export function GroceryListPage() {
   // refetch or cache invalidation of this query an inert re-read, never an
   // implicit POST; see groceryRefresh.ts, which reads the same endpoint
   // directly for exactly that reason.
+  // Set once the user deletes the list. Switches the list read off so that
+  // clearing its cache entry (below) cannot trigger a refetch of the list we
+  // just deleted while this page is still on screen.
+  const [listDeleted, setListDeleted] = useState(false)
   const { data: list, error: loadError } = useQuery({
     queryKey: ['groceryList', planId],
     queryFn: () => api.getGroceryList(planId!),
-    enabled: Boolean(planId),
+    enabled: Boolean(planId) && !listDeleted,
     retry: false,
     // Live sync's catch-up (stream reopen / page visible) owns these two
     // triggers. Left on, they would refetch and could regenerate a list
@@ -227,7 +231,17 @@ export function GroceryListPage() {
       // since loadOrGenerateGroceryList would otherwise immediately
       // regenerate a fresh one on the next render (the 404-then-generate
       // path in this same file), defeating the point of deleting it.
+      setListDeleted(true)
       navigate('/planner')
+      // Drop everything cached for the deleted list. Left in place it stays
+      // "fresh" (see lib/queryClient.ts), so going straight back to this page
+      // would show the deleted list with no 404 to trigger a regenerate, and
+      // every action on it would hit an id that no longer exists.
+      queryClient.removeQueries({ queryKey: ['groceryList', planId] })
+      if (list) {
+        queryClient.removeQueries({ queryKey: ['ambiguities', list.id] })
+        queryClient.removeQueries({ queryKey: ['unitConflicts', list.id] })
+      }
     },
     onError: () => setError('Could not delete the grocery list. Try again.'),
   })
