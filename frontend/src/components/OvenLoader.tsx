@@ -1,11 +1,16 @@
-import { useId } from 'react'
+import { useId, useState, type CSSProperties } from 'react'
 import styles from './OvenLoader.module.css'
 
 export function OvenLoader({ belowHeader = false }: { belowHeader?: boolean }) {
   const gradientId = useId()
+  const [bootElapsed] = useState(() => `${Math.round(performance.now())}ms`)
 
   return (
-    <div className={`${styles.root} ${belowHeader ? styles.belowHeader : ''}`} role="status">
+    <div
+      className={`${styles.root} ${belowHeader ? styles.belowHeader : ''}`}
+      role="status"
+      style={{ '--boot-elapsed': bootElapsed } as CSSProperties}
+    >
       <span className="sr-only">Loading…</span>
       <div className={styles.visual} aria-hidden="true">
         <svg className={styles.oven} viewBox="0 0 160 190" focusable="false">
