@@ -1,6 +1,5 @@
 import { Navigate } from 'react-router-dom'
 import { useAuth } from '../lib/AuthContext'
-import { MIN_LOADER_MS, useMinimumLoading } from '../lib/useMinimumLoading'
 import { OvenLoader } from './OvenLoader'
 import { LandingPage } from '../pages/LandingPage'
 
@@ -10,9 +9,8 @@ import { LandingPage } from '../pages/LandingPage'
 // hit any other authenticated route.
 export function HomeRoute() {
   const { isAuthenticated, isLoading } = useAuth()
-  const showLoader = useMinimumLoading(isLoading, MIN_LOADER_MS)
 
-  if (showLoader) return <OvenLoader />
+  if (isLoading) return <OvenLoader />
   if (isAuthenticated) return <Navigate to="/recipes" replace />
 
   return <LandingPage />
