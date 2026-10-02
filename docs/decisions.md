@@ -84,6 +84,18 @@ The backend fetches the page itself, extracts the recipe and creates it (201) wi
 
 Applies to: importing a recipe from a URL.
 
+### The recipe form runs on a page and in a modal, and imports only when creating
+
+The form was extracted from its page so the planner's "add recipe" flow can run it in a modal, and neither caller navigates on its own: both just get the saved recipe back. Import from a URL exists only when creating, because an import creates the recipe directly, so there is no "import into an existing recipe" case. The form fills itself from the loaded recipe exactly once per recipe id and not on every change to the query result, because a refetch that finds the recipe genuinely changed remotely (a household member edited it) would otherwise overwrite what the person is typing. It is keyed by recipe id and not "once ever", so moving the same instance from one recipe to another still loads the new one.
+
+Applies to: creating and editing recipes.
+
+### Ingredient suggestions need an explicit confirmation
+
+Typing an ingredient name searches existing ingredients after a short debounce, and offers a choice to use a match or keep typing. It is not a silent autocomplete. Confirming locks in the ingredient id (the server reuses that row), and editing the name afterwards un-confirms it because the typed text no longer matches what was confirmed. A line can also arrive already carrying an id when the edit form loads a saved recipe; the id is kept so saving does not re-resolve the line by its text, and the "using existing ingredient" note appears only for a link made in this session. The search is keyed by the debounced name, so a slower response to an abandoned search lands in a cache entry the current render never reads and cannot override what is showing, and suggestions are cleared outright once a line is locked or dismissed.
+
+Applies to: entering ingredients in the recipe form.
+
 ## Planner
 
 ### Household members share one plan per week
@@ -109,6 +121,30 @@ Applies to: resetting a week in the planner.
 A week is a calendar concept: day 0 is Sunday, matching the backend's day of week, and it must not drift with the viewer's timezone. Every date helper therefore works on UTC calendar fields and never on local time.
 
 Applies to: the planner and its day labels.
+
+### Dragging has a keyboard path, and cell drags carry their own type
+
+Native drag and drop has no keyboard equivalent, so recipe cards can also be selected by click or Enter, and a slot cell's Add button then assigns the selected recipe without a mouse. The Add button renders only once a recipe is selected: a disabled but visible button was never reachable by Tab anyway, and hiding it stops every empty cell from showing a "not-allowed" cursor to a mouse user who has selected nothing. The drag payload is just the recipe id as plain text, enough for a same-origin same-page drag. Dragging an already-placed slot uses a different drag type from a fresh assignment, so a cell can tell "move me here" from "assign a new recipe here" without inspecting drag state. A cell can hold any number of recipes because plan slots are not unique per day and meal, which is what lets a day's snack cell hold several without special-casing "snack".
+
+Applies to: the planner grid and the recipe picker.
+
+### On a phone the planner is stacked days with sheets
+
+The desktop table does not fit a phone, so the week becomes seven stacked day sections. Tapping "+ Add" on a slot opens a bottom sheet scoped to exactly that slot with a search and pick list, and tapping a recipe assigns it and closes the sheet, with no drag and no separate "select a recipe first" step. Moving a placed recipe works the same way: its Move button opens a sheet showing the whole week as a day-by-meal grid to tap a destination in, with short day labels because the full name does not fit a row on a phone (the label is also what a screen reader reads). Each cell shows how many recipes are already there, and the recipe's own cell is disabled because moving it there is a no-op. The phone's sheet can put the recipe well out of view, so a move is confirmed with a toast, but only once the server has accepted it.
+
+Applies to: the mobile planner.
+
+### Leftovers can only come from other recipes planned this week
+
+A leftovers slot lists the recipes already planned elsewhere this week, deduplicated by recipe id, as a plain tap-to-pick list with no search, since it is short by nature (this week's meals, not the library). Leftovers slots are excluded from that list, so a leftovers slot can never be the source of another. The same list is used inline on desktop and inside a bottom sheet on mobile so "assign a leftovers slot" behaves the same on both.
+
+Applies to: leftovers slots in the planner.
+
+### Servings are edited in a local buffer and committed on blur
+
+A plain input wired to server data with an API call per keystroke races: while the request and the parent's reload are in flight the displayed value does not yet reflect what was typed, so fast typing produces garbled values. Edits are buffered locally and committed, with the value re-synced from the prop, on blur.
+
+Applies to: the servings field on desktop and mobile.
 
 ## Grocery list
 
@@ -178,6 +214,36 @@ One path brings the on-screen list up to date after a remote change, a reconnect
 
 Applies to: live updates of the grocery list.
 
+### Reading a grocery list never generates one
+
+Loading the list page is a plain read. A missing list (404) triggers an explicit generate, and an existing list flagged for automatic regeneration is regenerated once, so a refetch or cache invalidation can never create a list by accident. Window-focus and reconnect refetching are therefore turned off for this query: live sync's catch-up (stream reopened, page visible) owns those triggers, and left on they could regenerate a list that was deleted while a phone was away.
+
+Applies to: the grocery list page.
+
+### An automatic regenerate fails silently, and a missing list is generated once per plan
+
+Filling in a list made while the plan was empty is a separate automatic action from the Regenerate and Update buttons, because a failure there is silent by design: the stale list stays on screen with its "plan changed" banner and no error appears (only a person-initiated regenerate reports one). A failure filling in a missing list is shown by the "not generated yet" screen and is not also reported as an error banner, which would not get cleared if a list later appeared another way, such as a live-sync update. The automatic generate runs once per plan id, so a later re-render does not retrigger it, and it fires again if the route's plan id changes.
+
+Applies to: the grocery list page.
+
+### Ambiguity and unit-conflict fetches are best-effort
+
+Fetching ambiguities and unit conflicts is independent of whether the list loaded, and a failure there must never be read as "the list does not exist". Doing so used to bounce the person back to a "not generated" screen whenever either secondary fetch failed after an otherwise successful load or resolve.
+
+Applies to: the grocery list page.
+
+### After a delete the page drops the list's cached data and stops reading it
+
+Once the list is deleted the page navigates away, since staying would let the load-or-generate path regenerate a fresh list immediately and defeat the delete. It also removes everything cached for the deleted list and switches its read off first, so clearing the cache while the page is still on screen cannot trigger a refetch of the list just deleted. Without this the cached copy stays fresh for 30 seconds, so going straight back would show the deleted list with no 404 to trigger a regenerate, and every action on it would hit an id that no longer exists.
+
+Applies to: deleting a grocery list.
+
+### The page tolerates an API that has not been deployed with automatic merging
+
+A response without an `autoMerges` field is treated as an empty list, so the web app keeps working when it is deployed before the API that sends it.
+
+Applies to: the grocery list page.
+
 ## Live sync
 
 ### Publishing a live event never fails the change that caused it
@@ -215,6 +281,12 @@ Applies to: live updates of the grocery list.
 Where there is no EventSource (jsdom, very old browsers) the hook simply does not run, and when the backend has no live sync it stops asking and does not keep retrying. Reopening the stream is also a second catch-up trigger, in case the operating system never fires a focus event when the app resumes.
 
 Applies to: the household event stream in the browser.
+
+### A deleted list leaves the cache only once no page observes it
+
+A list deleted elsewhere has a stale cached copy for everyone, so it is dropped as soon as that is safe. Removing a query that a mounted page still observes would make the page's next render recreate and refetch it through its load-or-generate function, which would regenerate the list that was just deleted. So the removal waits until after the next navigation has committed, when a page that was left has unmounted. Only the person looking at the deleted list is told about it, since on any other screen it would be noise. Whether a plan's page is open is judged when the deletion is handled and not when the event arrived, because a refresh can resolve long after the person moved on, and leaving the list makes any later deleted signal for it a no-op.
+
+Applies to: live updates when a grocery list is deleted.
 
 ## Ingredient identity
 
@@ -274,6 +346,48 @@ The new and edit recipe routes are siblings of the recipes layout route, not chi
 
 Applies to: recipe routing.
 
+### Destructive actions use an in-app confirmation that names the action
+
+The native `window.confirm` looks like the browser's and not the app's, and on a phone PWA it cannot be styled or explain what will be lost, so destructive actions use an in-app dialog. Its button names the action ("Delete list", "Clear plan"), not "OK". Escape, the backdrop and the close button all cancel, and focus starts on Cancel so a stray Enter or tap-through cannot destroy anything. The delete-account dialog says whether the shared plans, lists and recipes pass to a partner or are deleted with the account, so nobody is surprised, and it is mounted only while open so the password field starts empty every time. While a delete is in flight, closing the dialog (X, Escape, backdrop) is ignored so it cannot hide the request.
+
+Applies to: confirmations for deleting a list, clearing a plan and deleting an account.
+
+### The modal renders in a portal, and the dialog components are generic
+
+The modal and the bottom sheet (its mobile counterpart) have no planner-specific knowledge, so any "do this in a dialog" or "pick something in a sheet" flow can reuse them. A modal is rendered into the document body and not in place, because a caller with `position: sticky` on its root (the recipe picker, for its sidebar) creates a stacking context that traps a fixed descendant, and a later sibling such as the planner grid then paints over the whole modal whatever its z-index. Portaling sidesteps that whole class of bug, and a test asserts the backdrop is a direct child of the body. A narrow variant suits short prompts and the default suits forms.
+
+Applies to: dialogs and sheets.
+
+### Loaders are decorative and screen readers get a hidden status text
+
+The oven, the flames, the steam dots and the skeletons are decorative. Each loader keeps a status region with hidden "Loading…" text for assistive technology and hides the animation from it. The toast's live region is always mounted, because screen readers announce only text that changes inside a region that already existed.
+
+Applies to: loading states and toasts.
+
+### A signed-in visitor on the landing page goes straight to recipes
+
+The landing page is the public marketing page for a logged-out visitor. A returning signed-in person should not see a sales pitch every time they open the app, so they are sent to their recipes, as for any authenticated route. The landing page is also deliberately smaller than the concept mock: no "How it Works", "Pricing" or "Blog" sections, since those pages do not exist yet and nav links to nowhere would be worse than none.
+
+Applies to: the landing page.
+
+### Recipes use a master-detail layout owned by the layout route
+
+The layout route owns the search and filter state and the list query, and renders a desktop two-pane shell (persistent sidebar and detail) or a mobile shell (drawer-toggled list and full-width detail). Selecting a recipe is real navigation to its id: the layout never unmounts across that change, only the matched child does. There is no "back to recipes" link because the list stays visible (desktop) or one tap away (mobile). The empty state's copy differs by breakpoint since the mobile list is behind a drawer toggle, and it uses the same centered column as the detail pane so the pane does not snap to a narrower layout when a recipe is selected. The detail pane is reused across ids without remounting, so its delete error and pending state are reset whenever the viewed recipe changes, or they would leak from one recipe onto the next.
+
+Applies to: the recipes pages.
+
+### A refetch failure never blanks content that is already on screen
+
+A background refetch that fails keeps showing the recipe already rendered from an earlier fetch. Only a failure with no data at all (a bad id, say) shows "Recipe not found."
+
+Applies to: the recipe detail pane.
+
+### A later success clears an earlier error banner
+
+Every mutation succeeds through one place, so that is also where a previously shown error is cleared. Otherwise a stale error from one failed action lingers after a later, unrelated action succeeds.
+
+Applies to: the planner and grocery list pages.
+
 ## Testing
 
 ### The grocery generation timing test allows twice the performance target
@@ -302,7 +416,7 @@ Applies to: concurrency tests for invites and account deletion.
 
 ### Frontend tests run in jsdom with explicit setup
 
-jsdom has no `matchMedia` and no `EventSource`. The media-query hook defaults to false when `matchMedia` is missing, so desktop-oriented tests pass without mocking it, and live sync does not run. Vitest globals stay off in favor of explicit imports, so cleanup after each test is registered explicitly. Each test tree gets its own retry-free query client, so tests neither share cached data nor wait out default retries. A confirmation dialog's button is found through a helper scoped to the open dialog, because the page behind it often has a button with the same label.
+jsdom has no `matchMedia` and no `EventSource`. The media-query hook defaults to false when `matchMedia` is missing, so desktop-oriented tests pass without mocking it, and live sync does not run. Vitest globals stay off in favor of explicit imports, so cleanup after each test is registered explicitly. Each test tree gets its own retry-free query client, so tests neither share cached data nor wait out default retries. A confirmation dialog's button is found through a helper scoped to the open dialog, because the page behind it often has a button with the same label. The test provider leaves focus and reconnect refetching on and the stale time at 0, so a test that needs production behavior builds its own client with the 30 second stale time. Planner tests pin only `Date` to a known Sunday and leave real timers in place, because the default week comes from the real clock and Testing Library's async polling needs real timers; they assert against a label computed by the same helper the component uses.
 
 Applies to: every frontend test.
 
