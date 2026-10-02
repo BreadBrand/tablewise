@@ -70,11 +70,10 @@ Stripping touches nearly every file, so it must not overlap other work. At the t
 
 Comments are removed with real parsers, never regular expressions, because comment markers appear inside strings (`http://`, SQL string literals, dollar-quoted bodies).
 
-- Go: the standard `go/parser` and `go/printer` with comments dropped, preserving directive comments.
-- TypeScript and TSX: the TypeScript compiler API, removing comment ranges that are not on the directive allowlist.
-- CSS: a CSS-aware tokenizer that respects strings and `url()`.
-- SQL: a tokenizer that respects quoted strings and dollar-quoting.
-- HTML and shell: small purpose-built scripts, covering one file each.
+- Go: `go/parser` finds the comments, the edits are applied to the source text, the result goes through `gofmt`, and a `go/scanner` token comparison against the previous commit verifies that only comments changed. Directive comments are skipped.
+- TypeScript and TSX: the TypeScript compiler API finds the comments (skipping JSX text, where `//` is text), the edits are applied to the source text, and the verifier compares both the token stream and the JavaScript the compiler emits.
+- CSS: `postcss`, comparing the parsed structure before and after.
+- SQL, HTML and shell: edited by hand, one pass each (28 SQL lines, one HTML block, a few shell lines). SQL is verified by running every migration into scratch databases before and after and comparing the schema dumps.
 
 After stripping, runs of blank lines left behind are collapsed.
 
