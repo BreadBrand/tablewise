@@ -58,6 +58,12 @@ Deleting an account ends every session for it on the server, so unlike logging o
 
 Applies to: deleting an account from Settings.
 
+### Every person has a household from the start
+
+A trigger gives every new user a solo household and a membership row when the user is created, so every user has exactly one membership and resolving their household never fails for a real user. The migration that introduced households gave every user who already existed a solo household too, since the trigger only fires for future inserts.
+
+Applies to: household resolution.
+
 ## Recipes
 
 ### A URL import extracts what it can and never blocks on the rest
@@ -130,7 +136,7 @@ Applies to: the planner grid and the recipe picker.
 
 ### On a phone the planner is stacked days with sheets
 
-The desktop table does not fit a phone, so the week becomes seven stacked day sections. Tapping "+ Add" on a slot opens a bottom sheet scoped to exactly that slot with a search and pick list, and tapping a recipe assigns it and closes the sheet, with no drag and no separate "select a recipe first" step. Moving a placed recipe works the same way: its Move button opens a sheet showing the whole week as a day-by-meal grid to tap a destination in, with short day labels because the full name does not fit a row on a phone (the label is also what a screen reader reads). Each cell shows how many recipes are already there, and the recipe's own cell is disabled because moving it there is a no-op. The phone's sheet can put the recipe well out of view, so a move is confirmed with a toast, but only once the server has accepted it.
+The desktop table does not fit a phone, so the week becomes seven stacked day sections. Tapping "+ Add" on a slot opens a bottom sheet scoped to exactly that slot with a search and pick list, and tapping a recipe assigns it and closes the sheet, with no drag and no separate "select a recipe first" step. Moving a placed recipe works the same way: its Move button opens a sheet showing the whole week as a day-by-meal grid to tap a destination in, with short day labels because the full name does not fit a row on a phone (the label is also what a screen reader reads). Each cell shows how many recipes are already there, and the recipe's own cell is disabled because moving it there is a no-op. Rows are at least 2.5rem tall because the row is what is tapped, not a small icon. The phone's sheet can put the recipe well out of view, so a move is confirmed with a toast, but only once the server has accepted it.
 
 Applies to: the mobile planner.
 
@@ -145,6 +151,12 @@ Applies to: leftovers slots in the planner.
 A plain input wired to server data with an API call per keystroke races: while the request and the parent's reload are in flight the displayed value does not yet reflect what was typed, so fast typing produces garbled values. Edits are buffered locally and committed, with the value re-synced from the prop, on blur.
 
 Applies to: the servings field on desktop and mobile.
+
+### On desktop the planner pins the page to the window height
+
+On desktop the layout pins the page to the window height, so the recipe list and the week grid scroll inside their own panels and the page itself does not. The planner page is a column that fills the space the layout leaves it; its heading, toolbar and messages keep their height and the panels take the rest, in one row exactly as tall as the remaining space so both panels stop there and scroll. The recipe picker fills its grid cell and only its list scrolls. The layout and the planner switch to this arrangement at the same breakpoint (769px) and must be kept in step.
+
+Applies to: the planner on desktop.
 
 ## Grocery list
 
@@ -387,6 +399,42 @@ Applies to: the recipe detail pane.
 Every mutation succeeds through one place, so that is also where a previously shown error is cleared. Otherwise a stale error from one failed action lingers after a later, unrelated action succeeds.
 
 Applies to: the planner and grocery list pages.
+
+### The oven loader is a fixed overlay under the header, painted after the header
+
+The full-page oven is a fixed overlay over the window, so it sits in the same place wherever the router renders it (inside the app shell below the nav, or outside it on the landing page). Inside the shell the nav stays visible above it, so the page reads as loading and not blank. `index.html` paints the header and the oat background before any JavaScript runs, so there is never a blank white screen, and React replaces them on mount with the real nav in the same place; the landing page has its own header, so no app nav is painted there. The boot header and the real nav share one height value (the nav with only the brand showing is 12px padding, a 30px brand line and 12px padding). The oven itself is not painted from the HTML: it shows only while the session check runs, because painting it from the HTML flashed it on fast reloads and a fixed minimum display time was rejected to keep the site fast.
+
+Applies to: the loading state while the session is checked.
+
+### Skeletons and flames fade in after a short delay
+
+The skeletons and the flames fade in after about 150 ms, so a fast response never flashes them. A skeleton is built from placeholder blocks with the same box and column as the real content (a recipe row, the detail card) so nothing jumps when data arrives, and its shimmer is a slow oat sweep.
+
+Applies to: loading states for lists, the detail pane, pickers and the recipe form.
+
+### Reduced motion holds loaders still except a slow oven light
+
+With reduced motion requested, the steam, knobs, dots, flames and shimmer hold still, and only the oven light keeps a slow fade.
+
+Applies to: every loader.
+
+### Derived text shades keep contrast on light backgrounds
+
+The raw olive and moss swatches are for backgrounds and fills only. As text or a small icon on the light oat and surface backgrounds olive fails WCAG contrast (as low as 1.8:1), so a darker shade of the same hue and saturation is used wherever olive must read as text (4.5:1). Moss is the brand-guide value designed for contrast against dark walnut, so on light backgrounds two darker shades cover it: one for non-text controls (3:1) and one for text (4.5:1). The muted text color was darkened from `#7d6a5c`, which measured 4.04:1 on the page background, under the 4.5:1 minimum for normal text, because it is real body copy (recipe "Serves N" lines, empty states, hints) and not large text that gets the 3:1 bar. A contrast test guards these pairings.
+
+Applies to: the brand color tokens.
+
+### Scrollbars are styled once, globally
+
+The thin scrollbar is applied globally and not per scrollable element, so every scrollbar (the page, the recipe sidebar, a modal body, any future scrolling region) looks the same without redeclaring it. Firefox inherits `scrollbar-width` and color, so setting them on the root covers every descendant, while the WebKit pseudo-elements have no inheritance and are targeted at the universal selector; they only show on elements that actually scroll.
+
+Applies to: the whole app.
+
+### The landing page device gets its thickness from a back layer, and its glisten pauses
+
+The phone's thickness is a second layer with the same border radius as the phone, sharing its rotation, pushed back in depth and shifted right and down before that rotation. Because the corners match and the layer sits behind, it peeks out as a naturally curved rim; an earlier hinged side face could not follow the corner radius at all, which is what looked wrong. The light streak that sweeps across the screen runs every few seconds and then pauses, so the motion stays subtle and not continuous.
+
+Applies to: the landing page hero.
 
 ## Testing
 

@@ -15,7 +15,7 @@ Target: PostgreSQL, normalized to 3NF. Types are Postgres-flavored; adjust to ta
 | column | type | notes |
 |---|---|---|
 | id | uuid, PK | |
-| email | text, unique, not null | always lowercase (enforced by a CHECK constraint); the app trims and lowercases on signup, login and invite |
+| email | text, unique, not null | always lowercase (enforced by a CHECK constraint); the app trims and lowercases on signup, login and invite. The migration that added the constraint stops with a message naming the addresses if two existing accounts differ only by case, instead of a bare unique violation, so check production for such pairs before deploying it |
 | password_hash | text, not null | |
 | created_at | timestamptz, not null, default now() | |
 
@@ -28,7 +28,7 @@ Target: PostgreSQL, normalized to 3NF. Types are Postgres-flavored; adjust to ta
 | unit_type | text, not null | enum-like: 'volume' \| 'weight' \| 'count' |
 | conversion_to_base | numeric, not null | factor to convert 1 of this unit into the base unit for its `unit_type` |
 
-*Only units of the same `unit_type` can be merged/converted against each other. Count-type units (e.g. "clove", "piece") generally shouldn't auto-merge across different ingredient names.*
+*Only units of the same `unit_type` can be merged/converted against each other. Count-type units (e.g. "clove", "piece") generally shouldn't auto-merge across different ingredient names. "slice" is seeded as its own count unit because "piece" reads awkwardly for things counted in slices (bread, cheese, deli meat): the formatter drops "piece" but pluralizes other count units normally, so "2 slices bread" reads correctly where "2 piece bread" would not.*
 
 ### ingredient_densities
 | column | type | notes |
@@ -214,6 +214,7 @@ To keep the grocery-list generation query (see the API contract's query-strategy
 - `recipe_meal_types(recipe_id)`
 - `refresh_tokens(user_id)`
 - `grocery_list_items(grocery_list_id)`
+- `grocery_list_items(ingredient_id)`: finding every list that holds an ingredient (`WHERE ingredient_id = ANY(...)`, used when a late identity verdict is reapplied); without it that reads every row of every list, and lists are never pruned
 - `ingredient_merge_decisions(user_id)`
 
 Most of these are foreign-key columns Postgres doesn't index automatically — worth adding explicitly rather than assuming the FK constraint alone covers it.
