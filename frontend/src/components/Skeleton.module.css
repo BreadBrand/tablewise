@@ -1,6 +1,3 @@
-/* Placeholder blocks sized like the real content so nothing jumps when data
-   lands. The shimmer is a slow oat sweep; the whole skeleton fades in after
-   a short delay so a fast response never flashes it. */
 .block {
   background: linear-gradient(
     100deg,
@@ -28,7 +25,6 @@
   margin: 0;
 }
 
-/* Same box as a real row in RecipeBrowserList. */
 .row {
   display: flex;
   flex-direction: column;
@@ -47,7 +43,6 @@
   height: 0.75rem;
 }
 
-/* Same column and card as RecipeDetailPane. */
 .detail {
   max-width: 640px;
   margin: 0 auto;

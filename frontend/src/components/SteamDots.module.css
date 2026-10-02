@@ -1,6 +1,3 @@
-/* Three dots that stretch upward, thin out and dissolve like steam, then
-   re-form. Sized in em and coloured with currentColor so they sit inside a
-   button's label. */
 .dots {
   display: inline-flex;
   align-items: flex-end;

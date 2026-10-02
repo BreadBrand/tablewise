@@ -3,7 +3,6 @@
   color: var(--text);
 }
 
-/* Header */
 .header {
   display: flex;
   align-items: center;
@@ -68,7 +67,6 @@
   color: var(--accent);
 }
 
-/* Hero */
 .hero {
   max-width: 1100px;
   margin: 0 auto;
@@ -153,14 +151,6 @@
   z-index: 2;
 }
 
-/* The illusion of the device's thickness: a second layer with the *same*
-   border-radius as .phone, sharing its rotation so it stays parallel, but
-   pushed back in Z and shifted right/down in its own local space before
-   that rotation is applied. Because the rounded corners match exactly and
-   the layer sits behind .phone (lower z-index), it peeks out as a
-   naturally-curved rim rather than a flat slab breaking through the
-   bezel's curve -- the earlier hinged-side-face attempt couldn't follow
-   the corner radius at all, which is what looked wrong. */
 .phoneBack {
   position: absolute;
   top: -13px;
@@ -241,8 +231,6 @@
   height: auto;
 }
 
-/* A light streak that sweeps across the screen every few seconds, then
-   pauses -- subtle rather than continuous motion. */
 .glisten {
   position: absolute;
   top: 0;
@@ -278,7 +266,6 @@
   }
 }
 
-/* Feature triad */
 .features {
   max-width: 1100px;
   margin: 0 auto;
@@ -348,7 +335,6 @@
   margin-bottom: 0;
 }
 
-/* Recipe teaser strip */
 .teaser {
   max-width: 1100px;
   margin: 0 auto;
@@ -382,7 +368,6 @@
   font-size: 0.9rem;
 }
 
-/* Bottom CTA band -- reversed lockup per brand guide */
 .ctaBand {
   background: var(--color-walnut);
   color: var(--color-oat);
@@ -408,7 +393,6 @@
   font-size: 1.05rem;
 }
 
-/* Footer */
 .footer {
   max-width: 1100px;
   margin: 0 auto;

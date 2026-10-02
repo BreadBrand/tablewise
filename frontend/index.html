@@ -7,13 +7,6 @@
     <meta name="theme-color" content="#4E3A2E" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Tablewise</title>
-    <!-- Boot shell: the app header and the oat background paint before any
-         JavaScript runs, so there is never a blank white screen. React replaces
-         #root's contents on mount; the real nav lands in the same place. Keep
-         --nav-height and the nav styles in sync with index.css and
-         Layout.module.css (literal values here because index.css has not
-         loaded yet). The oven is not painted here: React shows it
-         (OvenLoader.tsx) while the session check runs. -->
     <style>
       :root { --nav-height: 3.375rem; }
       body { margin: 0; background: #ede3d0; }

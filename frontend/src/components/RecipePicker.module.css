@@ -5,7 +5,6 @@
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-sm);
   padding: var(--space-4);
-  /* Fills its grid cell (the planner pins the page height); only .list scrolls. */
   display: flex;
   flex-direction: column;
   min-height: 0;

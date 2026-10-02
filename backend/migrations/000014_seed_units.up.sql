@@ -1,5 +1,3 @@
--- Prior rows here were ad-hoc test inserts (duplicated, incomplete), not
--- real seed data -- replace with a canonical, deduplicated set.
 DELETE FROM units;
 
 ALTER TABLE units ADD CONSTRAINT units_name_key UNIQUE (name);

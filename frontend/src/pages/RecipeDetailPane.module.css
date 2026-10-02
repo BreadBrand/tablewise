@@ -3,9 +3,6 @@
   margin: 0 auto;
 }
 
-/* Loading/not-found states -- same column as real content (.root, above),
-   just centered text since there's nothing else on the page at that point,
-   matching RecipesEmptyState's placeholder treatment. */
 .placeholder {
   text-align: center;
 }

@@ -1,6 +1,3 @@
-/* On-page loader for pickers and the recipe form: three burner flames that
-   flicker in place, out of step with each other. Fades in after a short
-   delay so a fast response never flashes it. */
 .root {
   display: flex;
   justify-content: center;
