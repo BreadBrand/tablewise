@@ -109,6 +109,19 @@ holding place so requests don't get lost before they're picked up.
     changes when it is closed.
   They could also be combined. Either way, Save and Cancel should return to
   the recipe.
+- **Grocery list that works with no connection** — *(raised 2026-10-02)*.
+  Checking items off is now instant and a signed-in person is no longer sent
+  to the login screen when the app opens offline, but a tick made with no
+  signal still fails: the box snaps back with "Could not update that item".
+  The full fix is to queue ticks (and removals and manual adds) on the device
+  and send them when the connection returns, so the checklist is usable in a
+  dead zone. It needs durable local storage, ordered retry, and conflict
+  handling against live sync when a household member changed the same item
+  meanwhile. Pick it up if people report losing ticks in the shop; until then
+  the rollback and error are the intended behaviour. Smaller pieces that could
+  go first: a timeout on API requests (a hung request currently keeps an
+  optimistic tick on screen until the browser gives up), and a visible
+  "offline" indicator.
 
 ## Done
 
