@@ -1,6 +1,6 @@
 # Remove code comments; keep decisions in the specs
 
-Status: draft, awaiting review
+Status: approved 2026-10-02
 Date: 2026-10-02
 
 ## Problem
@@ -18,7 +18,7 @@ After this work, no tracked source file contains a comment except tool directive
 1. **Decisions live in the existing specs plus one new log.** Contract and data rules go into `docs/api-contract.md` and `docs/db-schema.md`. Everything else (UI behavior, caching, loading, live sync, UX choices) goes into a new `docs/decisions.md`, grouped by area, each entry a short decision plus its reason.
 2. **Tool directives stay.** They configure tooling and are not documentation: `eslint-disable-next-line`, `@ts-expect-error`, triple-slash references, and any build tag or `go:` directive. Free text attached to a directive (for example the reason after `@ts-expect-error --`) is removed; the reason moves to the decisions log if it is a real decision.
 3. **No new comments, including TODOs.** Follow-ups go in `docs/backlog.md`. This rule is already in the global `CLAUDE.md`.
-4. **Markdown documents are prose, not comments**, and are out of scope. Tool-generated asset metadata (for example the Inkscape header inside the SVG files) is left alone; see Open questions.
+4. **Markdown documents are prose, not comments**, and are out of scope. Tool-generated asset metadata (the Inkscape header inside the SVG files) is left alone: those are exported assets, not hand-written code.
 
 ## Scope
 
@@ -63,7 +63,6 @@ Docs come first so nothing is lost. Each step is its own pull request.
 2. **Go.** Rename or extract where triage called for it (separate commits), then strip comments mechanically (separate commit).
 3. **TypeScript and TSX**, same two-phase shape.
 4. **CSS, SQL, HTML, shell.**
-5. **Enforcement** (optional, see below).
 
 Stripping touches nearly every file, so it must not overlap other work. At the time of writing there are no open pull requests and no remote branch ahead of `main`.
 
@@ -91,26 +90,18 @@ Normal checks per pull request:
 - Frontend: `vitest run`, `tsc -b`, `oxlint` (the existing warning count must not grow) and `vite build`.
 - Migrations: confirm that editing applied migration files is safe. golang-migrate tracks versions, not file contents, but this is verified against the migration tooling in use before any SQL file is touched.
 
-## Enforcement
-
-A small check, run in CI, fails when a tracked source file contains a comment that is not on the directive allowlist. It reuses the same parsers as the stripping tools. This is optional and decided at step 5, after the cleanup shows how noisy a rule would be.
-
 ## Out of scope
 
 - Rewriting or reorganizing the markdown documents beyond adding the captured decisions.
 - Refactoring beyond what a specific comment was explaining.
 - Changing behavior of any kind.
+- Automated enforcement. No CI check or lint rule is added; new comments are caught in code review.
 
 ## Risks
 
 - **Lost context.** A reason that is not captured before deletion is gone. Mitigation: specs are written and reviewed first, and the strip commits are separate and reversible.
 - **Merge conflicts.** Mitigation: do the work while nothing else is in flight, and keep each language in one pull request.
 - **Over-eager deletion of directives.** Mitigation: the allowlist, and the token-stream verifier fails any commit that touches non-comment code.
-
-## Open questions
-
-1. Leave the Inkscape metadata comment inside the two SVG files? Default: yes, since these are exported assets and not hand-written code.
-2. Add the enforcement check in this effort, or defer it? Default: decide after step 4.
 
 ## Success criteria
 
