@@ -29,8 +29,6 @@ func userHousehold(t *testing.T, pool *pgxpool.Pool, userID uuid.UUID) uuid.UUID
 	return id
 }
 
-// insertHousehold makes a household with no members (an orphan), cleaned up
-// when the test ends.
 func insertHousehold(t *testing.T, pool *pgxpool.Pool) uuid.UUID {
 	t.Helper()
 	var id uuid.UUID
@@ -44,8 +42,6 @@ func insertHousehold(t *testing.T, pool *pgxpool.Pool) uuid.UUID {
 	return id
 }
 
-// moveToHousehold puts userID into householdID by raw SQL, the way a completed
-// invite would.
 func moveToHousehold(t *testing.T, pool *pgxpool.Pool, userID, householdID uuid.UUID) {
 	t.Helper()
 	if _, err := pool.Exec(context.Background(), `UPDATE household_members SET household_id = $1 WHERE user_id = $2`, householdID, userID); err != nil {
@@ -202,7 +198,6 @@ func TestDeleteAccount_SoloUserLosesEverythingTheyOwned(t *testing.T) {
 	insertSlot(t, pool, plan, recipe)
 	list := insertList(t, pool, plan)
 
-	// A plan in the same household created by someone who has since left.
 	_, _, formerPartner := signupTestUser(t, svc)
 	formerPlan := insertPlan(t, pool, formerPartner.User.ID, household, "2026-09-13")
 
@@ -246,9 +241,9 @@ func TestDeleteAccount_RemovesInvitesSentAndReceived(t *testing.T) {
 		household, from, to uuid.UUID
 		status              string
 	}{
-		{household, uid, invitee.User.ID, "pending"},             // sent by the user
-		{inviterHousehold, inviter.User.ID, uid, "pending"},      // received by the user
-		{household, former.User.ID, invitee.User.ID, "canceled"}, // old invite from a former member of this household
+		{household, uid, invitee.User.ID, "pending"},
+		{inviterHousehold, inviter.User.ID, uid, "pending"},
+		{household, former.User.ID, invitee.User.ID, "canceled"},
 	} {
 		if _, err := pool.Exec(context.Background(),
 			`INSERT INTO household_invites (household_id, inviting_user_id, invited_user_id, status) VALUES ($1, $2, $3, $4)`,
@@ -389,8 +384,6 @@ func TestDeleteAccount_FormerHouseholdKeepsPlansAndRecipesItStillUses(t *testing
 	_, password, res := signupTestUser(t, svc)
 	_, _, formerPartnerRes := signupTestUser(t, svc)
 	uid, formerPartner := res.User.ID, formerPartnerRes.User.ID
-	// The user left this household earlier; the former partner stayed and still
-	// plans with things the user created.
 	formerHousehold := userHousehold(t, pool, formerPartner)
 
 	recipe := insertRecipe(t, pool, &uid, "Still on the old plan")
@@ -484,8 +477,6 @@ func TestDeleteAccount_SoloUsersRecipeUsedOnlyByTheirOwnAbandonedHouseholdIsDele
 	_, password, res := signupTestUser(t, svc)
 	uid := res.User.ID
 
-	// A household the user left behind when they joined someone else's: no
-	// members, but their own plan, slot and grocery list remain in it.
 	abandoned := insertHousehold(t, pool)
 	recipe := insertRecipe(t, pool, &uid, "Planned in the abandoned household")
 	plan := insertPlan(t, pool, uid, abandoned, "2026-09-06")
@@ -519,8 +510,6 @@ func TestDeleteAccount_RecipeUsedByCurrentAndFormerHouseholdGoesToCurrentPartner
 		_, _, a := signupTestUser(t, svc)
 		_, _, b := signupTestUser(t, svc)
 		uid := res.User.ID
-		// Whichever of a and b has the lower id is the former partner, so a
-		// hand-off that picks by id order would pick the wrong household.
 		former, current := a.User.ID, b.User.ID
 		if current.String() < former.String() {
 			former, current = current, former

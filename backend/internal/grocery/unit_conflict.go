@@ -7,20 +7,11 @@ import (
 	"github.com/google/uuid"
 )
 
-// UnitConflict is the FR20 case detectAmbiguities doesn't cover: a single
-// ingredient whose plan-derived lines split across volume and weight units
-// with no density on file to merge them, so they sit on the list as two
-// separate lines with no way for the user to combine them until now. Like
-// AmbiguousPair, it's never persisted -- recomputed fresh from the list's
-// current items every time it's needed.
 type UnitConflict struct {
 	IngredientID   uuid.UUID
 	IngredientName string
 }
 
-// detectUnitConflicts finds ingredients on a list currently split across a
-// volume line and a weight line (aggregateLines' FR20 fallback), which only
-// happens when the ingredient has no row in ingredient_densities yet.
 func detectUnitConflicts(ctx context.Context, q queryer, listID uuid.UUID) ([]UnitConflict, error) {
 	rows, err := q.Query(ctx,
 		`SELECT gli.ingredient_id, i.name
@@ -50,7 +41,6 @@ func detectUnitConflicts(ctx context.Context, q queryer, listID uuid.UUID) ([]Un
 	return conflicts, rows.Err()
 }
 
-// ListUnitConflicts returns the list's currently-unresolved unit conflicts.
 func (s *Service) ListUnitConflicts(ctx context.Context, userID, listID uuid.UUID) ([]UnitConflict, error) {
 	if err := checkListOwnership(ctx, s.pool, userID, listID); err != nil {
 		return nil, err
@@ -65,21 +55,13 @@ func (s *Service) ListUnitConflicts(ctx context.Context, userID, listID uuid.UUI
 	return conflicts, nil
 }
 
-// UnitOption is one row of the units table, exposed via ListUnits so
-// frontend forms (density resolution, manual items) can offer a dropdown of
-// what the backend actually accepts instead of free text -- resolveUnitByName
-// below only matches an exact seeded name/abbreviation, so "cups" or "tbsp."
-// 400s with no indication of the expected spelling.
 type UnitOption struct {
 	ID           uuid.UUID
 	Name         string
 	Abbreviation string
-	UnitType     string // "volume" | "weight" | "count"
+	UnitType     string
 }
 
-// ListUnits returns every unit the backend knows about, for populating a
-// unit-picker dropdown. Not user-scoped -- units are shared seed data, same
-// as ingredients.
 func (s *Service) ListUnits(ctx context.Context) ([]UnitOption, error) {
 	rows, err := s.pool.Query(ctx, `SELECT id, name, abbreviation, unit_type FROM units ORDER BY unit_type, name`)
 	if err != nil {
@@ -98,10 +80,6 @@ func (s *Service) ListUnits(ctx context.Context) ([]UnitOption, error) {
 	return units, rows.Err()
 }
 
-// resolveUnitByName looks up a unit the same way AddManualItem does (FR22):
-// by name or abbreviation, case-insensitive. Kept free-text (no GET /units
-// listing endpoint exists) so the density-entry form matches the manual-
-// item form's existing UX rather than requiring a new picker data source.
 func resolveUnitByName(ctx context.Context, q queryer, name string) (id uuid.UUID, unitType string, conversionToBase float64, err error) {
 	err = q.QueryRow(ctx,
 		`SELECT id, unit_type, conversion_to_base FROM units WHERE lower(name) = lower($1) OR lower(abbreviation) = lower($1) LIMIT 1`,
@@ -110,12 +88,6 @@ func resolveUnitByName(ctx context.Context, q queryer, name string) (id uuid.UUI
 	return id, unitType, conversionToBase, err
 }
 
-// ResolveUnitConflict implements the density-entry half of the FR20 gap:
-// the user supplies a friendly density reference ("1 [referenceUnit] weighs
-// referenceGrams grams") and a unit to keep, which is stored globally in
-// ingredient_densities (shared across users, same as seeded data) so it
-// also applies automatically to future lists -- then the current list's
-// split lines for that ingredient are immediately recombined.
 func (s *Service) ResolveUnitConflict(ctx context.Context, userID, listID, ingredientID uuid.UUID, referenceUnitName string, referenceGrams float64, preferredUnitName string) error {
 	if err := checkListOwnership(ctx, s.pool, userID, listID); err != nil {
 		return err

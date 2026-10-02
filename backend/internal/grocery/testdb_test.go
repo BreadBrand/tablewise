@@ -56,8 +56,6 @@ func createTestUser(t *testing.T, pool *pgxpool.Pool) uuid.UUID {
 
 func createTestWeek(t *testing.T, pool *pgxpool.Pool, userID uuid.UUID) uuid.UUID {
 	t.Helper()
-	// A fixed date is safe: each test gets its own fresh user via
-	// createTestUser, and weekly_plans is unique per (user_id, week).
 	return createTestWeekOn(t, pool, userID, "2026-09-06")
 }
 
@@ -74,15 +72,9 @@ func createTestWeekOn(t *testing.T, pool *pgxpool.Pool, userID uuid.UUID, weekSt
 	if err != nil {
 		t.Fatalf("creating test week: %v", err)
 	}
-	// weekly_plans -> plan_slots -> grocery_lists all cascade from users on
-	// delete, and users are always cleaned up, so no explicit cleanup needed
-	// here beyond what createTestUser already registers.
 	return id
 }
 
-// ensureUnit returns the id of a units row with the given name, creating it
-// if it doesn't already exist yet (units are shared seed data, not
-// per-test fixtures).
 func ensureUnit(t *testing.T, pool *pgxpool.Pool, name, abbreviation, unitType string, conversionToBase float64) uuid.UUID {
 	t.Helper()
 
@@ -134,7 +126,6 @@ func setIngredientDensity(t *testing.T, pool *pgxpool.Pool, ingredientID uuid.UU
 	})
 }
 
-// createTestRecipe seeds a minimal owned recipe with one ingredient line.
 func createTestRecipeWithIngredient(t *testing.T, pool *pgxpool.Pool, ownerID, ingredientID, unitID uuid.UUID, quantity float64) uuid.UUID {
 	t.Helper()
 	ctx := context.Background()
@@ -150,11 +141,6 @@ func createTestRecipeWithIngredient(t *testing.T, pool *pgxpool.Pool, ownerID, i
 	}
 	t.Cleanup(func() {
 		ctx := context.Background()
-		// plan_slots.recipe_id has no ON DELETE CASCADE (deliberately --
-		// production shouldn't silently cascade-delete plan history), so
-		// clear any referencing slots first regardless of test cleanup
-		// ordering, or the recipe delete below silently no-ops on an FK
-		// violation and leaks the row (same fix as internal/plans).
 		_, _ = pool.Exec(ctx, `DELETE FROM plan_slots WHERE recipe_id = $1`, recipeID)
 		_, _ = pool.Exec(ctx, `DELETE FROM recipes WHERE id = $1`, recipeID)
 	})
@@ -207,7 +193,6 @@ func createEmptyList(t *testing.T, pool *pgxpool.Pool, planID uuid.UUID) uuid.UU
 	if err != nil {
 		t.Fatalf("creating test grocery list: %v", err)
 	}
-	// grocery_lists cascades from weekly_plans, which cascades from users.
 	return id
 }
 

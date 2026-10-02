@@ -6,11 +6,6 @@ import (
 	"testing"
 )
 
-// TestCheckPlanOwnership_HouseholdMemberCanAccessPartnersGroceryList proves
-// that a household member -- not just the plan's original creator -- can
-// access a partner's grocery list/plan via checkPlanOwnership, now that
-// weekly_plans.household_id (added in Task 7) is the basis for the
-// ownership check rather than raw user_id equality.
 func TestCheckPlanOwnership_HouseholdMemberCanAccessPartnersGroceryList(t *testing.T) {
 	pool := testPool(t)
 	userA := createTestUser(t, pool)
@@ -24,10 +19,6 @@ func TestCheckPlanOwnership_HouseholdMemberCanAccessPartnersGroceryList(t *testi
 	}
 }
 
-// TestCheckListOwnership_HouseholdMemberCanAccessPartnersList proves the
-// list-level check (used by add-manual-item, delete, approve, and the
-// ambiguity/unit-conflict endpoints) scopes to the household like the plan-
-// and item-level checks do, and still rejects someone outside it.
 func TestCheckListOwnership_HouseholdMemberCanAccessPartnersList(t *testing.T) {
 	pool := testPool(t)
 	userA := createTestUser(t, pool)

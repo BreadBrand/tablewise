@@ -10,11 +10,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// A recipe line links to an ingredient (the name grocery matching uses) but shows the recipe's own
-// text. The edit form re-saves every line, so the response has to carry each line's ingredient id
-// for the form to send back; otherwise saving re-resolves the line by its text and, once ingredient
-// names are cleaned up, creates a new ingredient from that text and undoes the cleanup.
-
 func seedIngredient(t *testing.T, pool *pgxpool.Pool, name string) uuid.UUID {
 	t.Helper()
 	var id uuid.UUID
@@ -102,13 +97,11 @@ func TestUpdate_SendingBackTheReturnedLinesKeepsTheirLinks(t *testing.T) {
 	}
 	cleanupRecipe(t, pool, recipe.ID)
 
-	// Later, ingredient names are cleaned up, so the ingredient no longer matches the line's text.
 	cleaned := "garlic-clean-" + uuid.New().String()
 	if _, err := pool.Exec(context.Background(), `UPDATE ingredients SET name = $1 WHERE id = $2`, cleaned, canonicalID); err != nil {
 		t.Fatalf("renaming ingredient: %v", err)
 	}
 
-	// The edit form loads the recipe and saves it again without touching that line.
 	loaded, err := svc.Get(context.Background(), userID, recipe.ID)
 	if err != nil {
 		t.Fatalf("Get: %v", err)
@@ -138,7 +131,6 @@ func TestUpdate_SendingBackTheReturnedLinesKeepsTheirLinks(t *testing.T) {
 }
 
 func TestUpdate_WithoutTheIDTheSameSaveWouldRecreateTheNoisyIngredient(t *testing.T) {
-	// The control for the test above: this is what the old form did and why the id must round-trip.
 	pool := testPool(t)
 	svc := NewService(pool)
 	userID := createTestUser(t, pool)
@@ -160,7 +152,7 @@ func TestUpdate_WithoutTheIDTheSameSaveWouldRecreateTheNoisyIngredient(t *testin
 
 	if _, err := svc.Update(context.Background(), userID, recipe.ID, CreateInput{
 		Title: "Garlic", Instructions: []string{"Mince."}, Servings: 1, MealTypes: []string{"dinner"},
-		Ingredients: []IngredientInput{{IngredientName: typed, Quantity: 5, Unit: "gram"}}, // no id
+		Ingredients: []IngredientInput{{IngredientName: typed, Quantity: 5, Unit: "gram"}},
 	}); err != nil {
 		t.Fatalf("Update: %v", err)
 	}

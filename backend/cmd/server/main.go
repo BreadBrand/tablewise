@@ -100,7 +100,6 @@ func main() {
 
 	router := httpapi.NewRouter(cfg.JWTSigningSecret, cfg.FrontendOrigin, authHandler, recipesHandler, plansHandler, groceryHandler, householdHandler, eventsHandler, judgeHandler)
 
-	// No WriteTimeout: the SSE stream is a response that stays open for minutes.
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
 		Handler:           router,
@@ -122,7 +121,6 @@ func main() {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil {
-		// Open SSE streams never finish on their own, so a timeout here is expected.
 		if !errors.Is(err, context.DeadlineExceeded) {
 			log.Printf("shutdown: %v", err)
 		}

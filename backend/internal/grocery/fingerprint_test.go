@@ -42,8 +42,6 @@ func TestPlanFingerprint_IgnoresLineOrder(t *testing.T) {
 }
 
 func TestPlanFingerprint_OrdersByFullTupleNotJustName(t *testing.T) {
-	// Same ingredient, same name, two different units: only the full tuple
-	// distinguishes them, and their relative order must not matter.
 	cup := fpLine()
 	gram := fpLine()
 	gram.UnitID, gram.UnitName, gram.UnitType, gram.ConversionToBase, gram.Quantity = fpGram, "gram", "weight", 1, 250

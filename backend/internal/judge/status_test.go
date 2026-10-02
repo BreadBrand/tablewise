@@ -22,11 +22,6 @@ func TestStatusTracker_Disabled(t *testing.T) {
 
 func TestStatusTracker_UnauthorizedPausesForAnHourThenRecovers(t *testing.T) {
 	tr := NewStatusTracker(true, 10)
-	// Anchored to the real clock (rather than a fixed calendar date) because
-	// Status() checks health against time.Now(); a hardcoded past "now" would
-	// make the Healthy assertion below pass or fail depending on how much
-	// real time has elapsed since this test was written, rather than on the
-	// pause logic under test.
 	now := time.Now().UTC()
 	tr.ReportUnauthorized(now)
 

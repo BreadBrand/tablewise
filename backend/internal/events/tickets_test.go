@@ -50,7 +50,7 @@ func TestTicketStore_IssueSweepsExpiredTickets(t *testing.T) {
 	now := time.Now()
 	store.now = func() time.Time { return now }
 
-	_, _ = store.Issue(uuid.New()) // never redeemed
+	_, _ = store.Issue(uuid.New())
 	now = now.Add(time.Minute)
 	_, _ = store.Issue(uuid.New())
 

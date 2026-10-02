@@ -5,23 +5,19 @@ import (
 	"time"
 )
 
-// Status is what GET /api/v1/judge/status reports.
 type Status struct {
 	Enabled bool   `json:"enabled"`
 	Healthy bool   `json:"healthy"`
 	Message string `json:"message"`
 }
 
-// StatusTracker is the pipeline's shared, thread-safe view of whether the
-// judge can currently make calls: on, off (disabled), paused after a 401,
-// or capped for the day.
 type StatusTracker struct {
 	mu          sync.Mutex
 	enabled     bool
 	dailyLimit  int
 	pausedUntil time.Time
 	message     string
-	callDay     time.Time // UTC midnight of the day callCount counts
+	callDay     time.Time
 	callCount   int
 }
 
@@ -36,9 +32,6 @@ func (t *StatusTracker) Status() Status {
 	return Status{Enabled: t.enabled, Healthy: healthy, Message: t.message}
 }
 
-// TryReserveCall reports whether a call may be made right now, and if so,
-// counts it against the day's cap. now is a parameter (rather than
-// time.Now()) so tests can drive the UTC-midnight reset deterministically.
 func (t *StatusTracker) TryReserveCall(now time.Time) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()

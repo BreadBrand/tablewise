@@ -1,6 +1,3 @@
-// Package recipes implements recipe CRUD (FR6-FR8, FR11): the starter +
-// user-owned recipe library, meal-type tagging, and ingredient-line entry
-// with reuse-or-create semantics (FR7a).
 package recipes
 
 import (
@@ -18,15 +15,10 @@ import (
 )
 
 var (
-	// ErrValidation wraps a specific, user-facing validation message —
-	// callers should render err.Error() rather than a generic string.
 	ErrValidation = errors.New("validation failed")
 	ErrNotFound   = errors.New("recipe not found")
 	ErrForbidden  = errors.New("not permitted to modify this recipe")
-	// ErrInUse means the recipe couldn't be deleted because a plan_slots
-	// row still references it (FK RESTRICT) -- the caller must remove it
-	// from any weekly plan first.
-	ErrInUse = errors.New("recipe is used in a weekly plan")
+	ErrInUse      = errors.New("recipe is used in a weekly plan")
 )
 
 var validMealTypes = map[string]bool{
@@ -42,18 +34,15 @@ type Recipe struct {
 	Instructions          []string
 	InstructionsNotNeeded bool
 	Servings              int
-	SourceType      string
-	SourceURL       *string
-	AttributionName *string
-	AttributionURL  *string
-	MealTypes       []string
-	Ingredients     []RecipeIngredient
+	SourceType            string
+	SourceURL             *string
+	AttributionName       *string
+	AttributionURL        *string
+	MealTypes             []string
+	Ingredients           []RecipeIngredient
 }
 
 type RecipeIngredient struct {
-	// IngredientID is the ingredient this line links to (the name grocery matching uses).
-	// IngredientName is the recipe's own text for the line, which can differ from it. The edit
-	// form sends the id back so saving does not re-resolve the line by its text.
 	IngredientID   uuid.UUID
 	IngredientName string
 	Quantity       float64
@@ -72,10 +61,10 @@ type CreateInput struct {
 	Instructions          []string
 	InstructionsNotNeeded bool
 	Servings              int
-	MealTypes       []string
-	Ingredients     []IngredientInput
-	AttributionName *string
-	AttributionURL  *string
+	MealTypes             []string
+	Ingredients           []IngredientInput
+	AttributionName       *string
+	AttributionURL        *string
 }
 
 type Service struct {
@@ -87,23 +76,15 @@ func NewService(pool *pgxpool.Pool) *Service {
 	return &Service{pool: pool}
 }
 
-// IdentityQueue receives newly-created ingredient ids after a recipe save
-// commits, for the background judge pipeline (*judge.Pipeline satisfies
-// this structurally; recipes never imports judge).
 type IdentityQueue interface {
 	Enqueue(ingredientIDs []uuid.UUID)
 }
 
-// WithIdentityQueue attaches an IdentityQueue and returns the service for
-// chaining. Optional: a nil queue makes enqueueing a no-op.
 func (s *Service) WithIdentityQueue(q IdentityQueue) *Service {
 	s.identityQueue = q
 	return s
 }
 
-// enqueueIdentity hands newly-created ingredients to the background judge
-// pipeline, if one is configured. Called only after a commit succeeds, so
-// the pipeline never sees an ingredient from a save that rolled back.
 func (s *Service) enqueueIdentity(ingredientIDs []uuid.UUID) {
 	if s.identityQueue == nil || len(ingredientIDs) == 0 {
 		return
@@ -115,8 +96,6 @@ func validationErrorf(format string, args ...interface{}) error {
 	return fmt.Errorf("%w: %s", ErrValidation, fmt.Sprintf(format, args...))
 }
 
-// nonBlankSteps filters out empty/whitespace-only instruction steps, so a
-// list of blank strings is treated the same as no instructions at all.
 func nonBlankSteps(steps []string) []string {
 	result := make([]string, 0, len(steps))
 	for _, s := range steps {
@@ -166,19 +145,10 @@ func (s *Service) Create(ctx context.Context, ownerUserID uuid.UUID, input Creat
 	return s.create(ctx, &ownerUserID, "manual", nil, input)
 }
 
-// CreateImported creates a recipe from a successfully parsed URL import
-// (FR9). It's owned by ownerUserID like a manually-created recipe -- so
-// FR8's existing edit/delete flow is how the user fixes any parsing
-// quirks -- but tagged source_type 'imported' with sourceURL recorded, so
-// the recipe detail view can show where it came from.
 func (s *Service) CreateImported(ctx context.Context, ownerUserID uuid.UUID, sourceURL string, input CreateInput) (Recipe, error) {
 	return s.create(ctx, &ownerUserID, "imported", &sourceURL, input)
 }
 
-// CreateStarter creates an ownerless, shared recipe (owner_user_id NULL,
-// source_type 'starter') visible to every user — used for seeding the
-// starter recipe set (FR6), never reachable through the authenticated
-// recipe-creation endpoints.
 func (s *Service) CreateStarter(ctx context.Context, input CreateInput) (Recipe, error) {
 	return s.create(ctx, nil, "starter", nil, input)
 }
@@ -228,18 +198,11 @@ func (s *Service) create(ctx context.Context, ownerUserID *uuid.UUID, sourceType
 	return recipe, nil
 }
 
-// ListFilter narrows List's results. Both fields are optional; the zero
-// value (empty strings) applies no filtering.
 type ListFilter struct {
 	MealType string
 	Search   string
 }
 
-// List returns recipes visible to userID: their own plus the shared starter
-// set, optionally filtered to a single meal type and/or a case-insensitive
-// title substring. Ingredients are fetched in one follow-up query keyed on
-// the resulting recipe ids rather than per recipe, avoiding an N+1 pattern
-// for a library of any size.
 func (s *Service) List(ctx context.Context, userID uuid.UUID, filter ListFilter) ([]Recipe, error) {
 	rows, err := s.pool.Query(ctx,
 		`SELECT r.id, r.title, r.instructions, r.instructions_not_needed, r.servings, r.source_type, r.source_url,
@@ -288,8 +251,6 @@ func (s *Service) List(ctx context.Context, userID uuid.UUID, filter ListFilter)
 	return recipeList, nil
 }
 
-// Get returns a single recipe visible to userID (their own, or a starter
-// recipe), or ErrNotFound if it doesn't exist or isn't visible to them.
 func (s *Service) Get(ctx context.Context, userID, recipeID uuid.UUID) (Recipe, error) {
 	var r Recipe
 	err := s.pool.QueryRow(ctx,
@@ -321,10 +282,6 @@ func (s *Service) Get(ctx context.Context, userID, recipeID uuid.UUID) (Recipe, 
 	return r, nil
 }
 
-// Update replaces title/instructions/servings/meal-types/ingredients for a
-// recipe owned by userID. Starter recipes (owner_user_id NULL) and other
-// users' recipes both come back as ErrForbidden, matching the contract's
-// "starter recipes are read-only" rule.
 func (s *Service) Update(ctx context.Context, userID, recipeID uuid.UUID, input CreateInput) (Recipe, error) {
 	if err := validateRecipeInput(input.Title, input.Instructions, input.InstructionsNotNeeded, input.Servings, input.MealTypes, input.Ingredients); err != nil {
 		return Recipe{}, err
@@ -381,8 +338,6 @@ func (s *Service) Update(ctx context.Context, userID, recipeID uuid.UUID, input 
 	return recipe, nil
 }
 
-// Delete removes a recipe owned by userID; recipe_meal_types and
-// recipe_ingredients rows cascade via their FK constraints.
 func (s *Service) Delete(ctx context.Context, userID, recipeID uuid.UUID) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -440,11 +395,6 @@ type IngredientMatch struct {
 	Name string
 }
 
-// SearchIngredients backs FR7a's "did you mean X?" suggestion: a
-// case-insensitive substring match against existing ingredient names, so a
-// user typing "flour" is offered "all-purpose flour" etc. to reuse rather
-// than creating a near-duplicate. An empty query returns no results rather
-// than the entire ingredients table.
 func (s *Service) SearchIngredients(ctx context.Context, query string) ([]IngredientMatch, error) {
 	if query == "" {
 		return []IngredientMatch{}, nil
@@ -530,8 +480,6 @@ func insertIngredientLines(ctx context.Context, tx pgx.Tx, recipeID uuid.UUID, l
 		if err != nil {
 			return nil, nil, err
 		}
-		// A brand-new ingredient is compared with the rest of the catalogue by the rules, in the same
-		// transaction: a "same" verdict for every ingredient that differs only in preparation.
 		if created {
 			if _, err := identity.RecordRulesVerdicts(ctx, tx, ingredientID, canonicalName); err != nil {
 				return nil, nil, err
@@ -539,10 +487,6 @@ func insertIngredientLines(ctx context.Context, tx pgx.Tx, recipeID uuid.UUID, l
 			newlyCreated = append(newlyCreated, ingredientID)
 		}
 
-		// The line shows what the recipe says, verbatim; the ingredient row
-		// (canonicalName) is only what grocery matching uses. A line linked to an
-		// existing ingredient with no typed text falls back to that ingredient's
-		// name, so the stored text is never empty.
 		lineText := line.IngredientName
 		if lineText == "" {
 			lineText = canonicalName
@@ -573,11 +517,6 @@ func insertIngredientLines(ctx context.Context, tx pgx.Tx, recipeID uuid.UUID, l
 	return result, newlyCreated, nil
 }
 
-// resolveIngredient implements FR7a: a confirmed ingredientId reuses that
-// row; otherwise the ingredient is upserted by name, so the unique
-// constraint on ingredients.name naturally reuses an existing row with a
-// matching name instead of erroring. created reports whether this call
-// inserted the row (an upsert onto an existing name does not count).
 func resolveIngredient(ctx context.Context, tx pgx.Tx, line IngredientInput) (id uuid.UUID, name string, created bool, err error) {
 	if line.IngredientID != nil {
 		err := tx.QueryRow(ctx, `SELECT name FROM ingredients WHERE id = $1`, *line.IngredientID).Scan(&name)
@@ -602,19 +541,6 @@ func resolveIngredient(ctx context.Context, tx pgx.Tx, line IngredientInput) (id
 	return id, line.IngredientName, created, nil
 }
 
-// resolveUnit looks up a unit by name/abbreviation (case-insensitive), and
-// auto-creates one if nothing matches -- cooking vocabulary is open-ended
-// (slice, clove, can, stick, sprig, ...), so requiring every term to be
-// pre-seeded meant recipe entry would keep 400ing on the next uncommon word
-// (see BUG-5, docs/bugs.md). Same reasoning as resolveIngredient below
-// auto-creating an unrecognized ingredient name instead of erroring.
-//
-// A brand-new unit defaults to unit_type 'count' / conversion_to_base 1 --
-// there's no way to infer a real conversion factor from just a name, and
-// count units never participate in cross-type (volume/weight) merging
-// anyway. If it later needs to merge across unit types, a density can be
-// set the normal way via the grocery list's unit-conflict resolution once
-// it actually appears mixed with another unit type.
 func resolveUnit(ctx context.Context, tx pgx.Tx, unit string) (uuid.UUID, string, error) {
 	var id uuid.UUID
 	var name string

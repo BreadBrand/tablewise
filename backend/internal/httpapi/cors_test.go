@@ -32,16 +32,9 @@ func TestWithCORS_PreflightRequestGetsAllowHeaders(t *testing.T) {
 	if got := rec.Header().Get("Access-Control-Allow-Methods"); got == "" {
 		t.Error("Access-Control-Allow-Methods is empty")
 	} else if !strings.Contains(got, "PATCH") {
-		// PATCH is grocery-list-items' checkbox-toggle route
-		// (SetItemChecked) -- omitting it here silently breaks that
-		// endpoint in every browser, since curl/server-to-server callers
-		// don't enforce CORS and won't catch the regression.
 		t.Errorf("Access-Control-Allow-Methods = %q, want it to include PATCH", got)
 	}
 	if got := rec.Header().Get("Access-Control-Allow-Headers"); !strings.Contains(got, "X-Client-Id") {
-		// The frontend sends X-Client-Id on every request (live-sync origin
-		// tagging); without it the preflight fails and every call breaks in a
-		// cross-origin (dev) setup.
 		t.Errorf("Access-Control-Allow-Headers = %q, want it to include X-Client-Id", got)
 	}
 	if nextCalled {

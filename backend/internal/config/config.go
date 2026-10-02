@@ -1,4 +1,3 @@
-// Package config loads runtime configuration from environment variables.
 package config
 
 import (
@@ -9,18 +8,13 @@ import (
 )
 
 type Config struct {
-	Port             string
-	DatabaseURL      string
-	JWTSigningSecret []byte
-	AccessTokenTTL   time.Duration
-	RefreshTokenTTL  time.Duration
-	FrontendOrigin   string
-	// Environment is "development" or "production". Controls whether
-	// cookies are marked Secure — a Secure cookie is dropped by browsers
-	// over plain http://localhost in local dev.
-	Environment string
-	// AnthropicAPIKey turns the judge on; JudgeEnabled=false is a kill switch
-	// that wins over a present key. See docs/superpowers/specs/2026-09-21-ingredient-identity-judge-design.md.
+	Port                string
+	DatabaseURL         string
+	JWTSigningSecret    []byte
+	AccessTokenTTL      time.Duration
+	RefreshTokenTTL     time.Duration
+	FrontendOrigin      string
+	Environment         string
 	AnthropicAPIKey     string
 	JudgeEnabled        bool
 	JudgeModel          string

@@ -71,10 +71,6 @@ type weeklyPlanSummaryResponse struct {
 	WeekStartDate string `json:"weekStartDate"`
 }
 
-// Plans serves both GET /plans?weekStart=YYYY-MM-DD (a single week, created
-// if it doesn't exist yet) and GET /plans with no query param (a summary
-// list of every week the user has) -- per the API contract, these share one
-// path and are disambiguated only by whether weekStart is present.
 func (h *Handler) Plans(w http.ResponseWriter, r *http.Request) {
 	userID, ok := auth.RequireUserID(w, r)
 	if !ok {
@@ -300,4 +296,3 @@ func writePlanError(w http.ResponseWriter, r *http.Request, err error) {
 		auth.WriteInternalError(w, r, err)
 	}
 }
-

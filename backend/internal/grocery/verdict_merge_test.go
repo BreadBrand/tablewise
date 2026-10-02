@@ -29,7 +29,6 @@ func newVerdictFixture(t *testing.T) verdictFixture {
 	}
 }
 
-// planned creates an ingredient and puts a recipe needing qty cups of it on the plan.
 func (f verdictFixture) planned(t *testing.T, name string, qty float64) uuid.UUID {
 	t.Helper()
 	ingredientID := createTestIngredient(t, f.pool, name+"-"+f.suffix)
@@ -145,7 +144,6 @@ func TestGenerate_MergesAConnectedGroupAsAWhole(t *testing.T) {
 	a := f.planned(t, "garlic cloves", 1)
 	b := f.planned(t, "garlic cloves, minced", 1)
 	c := f.planned(t, "garlic cloves, roasted", 1)
-	// Only a chain: a~b and b~c. The group is still one purchase.
 	f.verdict(t, a, b, "same", "rules")
 	f.verdict(t, b, c, "same", "rules")
 
@@ -182,7 +180,7 @@ func TestGenerate_LeavesAGroupAloneWhenItContainsADifferentVerdict(t *testing.T)
 	c := f.planned(t, "yellow onion", 1)
 	f.verdict(t, a, b, "same", "rules")
 	f.verdict(t, a, c, "same", "rules")
-	f.verdict(t, b, c, "different", "llm") // b and c must stay apart, so the group cannot merge as a whole
+	f.verdict(t, b, c, "different", "llm")
 
 	list := f.generate(t)
 	if len(list.Items) != 3 || len(list.AutoMerges) != 0 {
@@ -230,7 +228,6 @@ func TestGenerate_RebuildsTheAutoMergeRecordEveryTime(t *testing.T) {
 
 func TestApprove_IsNotBlockedByAutomaticMerges(t *testing.T) {
 	f := newVerdictFixture(t)
-	// Names similar enough that they would raise a prompt if they were not merged.
 	a := f.planned(t, "eggs", 1)
 	b := f.planned(t, "large eggs", 1)
 	f.verdict(t, a, b, "same", "rules")

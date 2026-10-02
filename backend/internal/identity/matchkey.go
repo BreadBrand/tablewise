@@ -1,5 +1,3 @@
-// Package identity decides when two ingredient names are the same grocery purchase.
-// MatchKey is the deterministic, offline half; verdicts are stored by store.go.
 package identity
 
 import (
@@ -18,8 +16,6 @@ func setOf(words ...string) map[string]bool {
 	return m
 }
 
-// Ordinary cooking preparation words. Chosen from general cooking vocabulary, not from any
-// one household's recipes.
 var prepWords = setOf(
 	"chopped", "minced", "diced", "sliced", "grated", "shredded", "melted", "softened", "divided",
 	"cubed", "crushed", "peeled", "sifted", "beaten", "halved", "quartered", "roasted", "toasted",
@@ -28,7 +24,6 @@ var prepWords = setOf(
 	"finely", "coarsely", "roughly", "thinly", "thickly", "freshly", "lightly", "well",
 )
 
-// Words that carry no identity: "plus more for serving", "as needed", "cut into pieces".
 var fillerWords = setOf(
 	"and", "or", "for", "serving", "to", "taste", "plus", "more", "about", "as", "needed", "if",
 	"desired", "at", "room", "temperature", "the", "a", "of", "into", "in", "cut", "optional",
@@ -41,7 +36,6 @@ func tokens(s string) []string {
 	})
 }
 
-// isFiller reports whether a word is prep, filler, or a measurement ("1/4-inch", "6-oz").
 func isFiller(tok string) bool {
 	if prepWords[tok] || fillerWords[tok] {
 		return true
@@ -80,14 +74,6 @@ func singularWord(word string) string {
 	return word
 }
 
-// MatchKey reduces an ingredient name to what grocery matching should compare: lower-case,
-// parentheses removed, a trailing prep clause cut, the last word made singular. Two names with
-// the same key are the same purchase.
-//
-// The clause after the first comma is cut only when every word in it is prep or filler. A comma
-// that is part of the name ("boneless, skinless chicken breasts") is therefore left alone and
-// is left for the judge to see. A name containing " or " keeps it, so an alternative ("butter or
-// oil") equals only itself and is never merged with a single ingredient.
 func MatchKey(name string) string {
 	s := strings.ToLower(parentheticals.ReplaceAllString(name, " "))
 	s = strings.Join(strings.Fields(s), " ")

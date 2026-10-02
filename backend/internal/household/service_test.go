@@ -197,10 +197,6 @@ func TestAccept_OnlyTheInvitedUserCanAccept(t *testing.T) {
 	}
 }
 
-// TestAccept_ConcurrentAcceptOfSameInviteOnlyOneWins races two Accept calls
-// for the same pending invite. Exactly one may succeed; the loser is refused
-// with ErrNotFound (it blocked on the invite row until the winner committed,
-// then found no pending invite).
 func TestAccept_ConcurrentAcceptOfSameInviteOnlyOneWins(t *testing.T) {
 	pool := testPool(t)
 	svc := NewService(pool)
@@ -229,10 +225,6 @@ func TestAccept_ConcurrentAcceptOfSameInviteOnlyOneWins(t *testing.T) {
 	}
 }
 
-// TestAccept_TwoDifferentInviteesRacingIntoOneSeatOnlyOneWins covers the
-// capacity check: the household has one seat left and two invitees accept at
-// the same moment. Without a lock both pass the size check and the household
-// ends up with three members.
 func TestAccept_TwoDifferentInviteesRacingIntoOneSeatOnlyOneWins(t *testing.T) {
 	pool := testPool(t)
 	svc := NewService(pool)
@@ -285,8 +277,6 @@ func TestAccept_FailsOnceTheInviterHasLeftTheHousehold(t *testing.T) {
 	}
 	bBefore, _ := svc.HouseholdIDForUser(context.Background(), b)
 
-	// Move the inviter by raw SQL: bypassing the service means only Accept's
-	// own validation stands between b and a household a is no longer in.
 	var elsewhere uuid.UUID
 	if err := pool.QueryRow(context.Background(), `INSERT INTO households DEFAULT VALUES RETURNING id`).Scan(&elsewhere); err != nil {
 		t.Fatalf("creating household: %v", err)
@@ -337,7 +327,7 @@ func TestAccept_CancelsInvitesTheAccepterSentFromTheirOldHousehold(t *testing.T)
 	b, bEmail := createTestUser(t, pool)
 	c, _ := createTestUser(t, pool)
 
-	fromA, err := svc.Invite(context.Background(), a, bEmail) // a invites b from a's solo household
+	fromA, err := svc.Invite(context.Background(), a, bEmail)
 	if err != nil {
 		t.Fatalf("Invite b: %v", err)
 	}
@@ -345,7 +335,7 @@ func TestAccept_CancelsInvitesTheAccepterSentFromTheirOldHousehold(t *testing.T)
 	if err != nil {
 		t.Fatalf("Invite a: %v", err)
 	}
-	if _, err := svc.Accept(context.Background(), a, fromC.ID); err != nil { // a joins c's household
+	if _, err := svc.Accept(context.Background(), a, fromC.ID); err != nil {
 		t.Fatalf("Accept: %v", err)
 	}
 
@@ -385,7 +375,6 @@ func TestAccept_FailsWhenTheInviteeNowSharesAHouseholdWithSomeoneElse(t *testing
 
 type acceptCall struct{ user, invite uuid.UUID }
 
-// raceAccepts runs every call at once and returns their errors in order.
 func raceAccepts(t *testing.T, svc *Service, calls []acceptCall) []error {
 	t.Helper()
 	var wg sync.WaitGroup
@@ -468,9 +457,6 @@ func TestDecline_MarksInviteDeclinedWithoutMergingHouseholds(t *testing.T) {
 		t.Error("households merged after decline, want unchanged")
 	}
 
-	// The two households differed before Decline ran, so the check above
-	// can't tell a working Decline from a no-op. The invite leaving the
-	// pending lists and becoming unacceptable can.
 	sent, received, err := svc.ListInvites(context.Background(), b)
 	if err != nil {
 		t.Fatalf("ListInvites: %v", err)
@@ -533,11 +519,6 @@ func TestInvite_MatchesTheEmailRegardlessOfCase(t *testing.T) {
 	}
 }
 
-// waitForBlocked polls until a backend other than excluded is blocked behind
-// any of blockers (pg_blocking_pids), and returns its pid. Counting only
-// backends blocked behind this test's own transactions keeps the ordering
-// independent of unrelated lock waiters in the shared database (other
-// packages, other tests), which a plain wait_event_type = 'Lock' count is not.
 func waitForBlocked(t *testing.T, pool *pgxpool.Pool, blockers []int32, excluded int32) int32 {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
@@ -560,18 +541,6 @@ func waitForBlocked(t *testing.T, pool *pgxpool.Pool, blockers []int32, excluded
 	return 0
 }
 
-// Deleting an account while the partner leaves must end in one of two
-// consistent states, and this test forces each one. The test holds the
-// partner's membership row lock, starts operation A, waits until it is blocked
-// behind the test's lock, starts operation B, waits until a second backend is
-// blocked behind the test's lock or A, then releases the lock.
-// Postgres grants a row lock to waiters in queue order, so A runs first.
-//
-//	delete-first: the delete hands the shared plans and recipes to the partner,
-//	  then Leave moves the partner to a fresh household; the shared household
-//	  stays behind with no members (Leave's contract: the leaver starts fresh).
-//	leave-first: the partner leaves, the delete sees the user alone and removes
-//	  the shared household with everything in it.
 func TestDeleteAccount_RacingAPartnerLeavingStaysConsistent(t *testing.T) {
 	const password = "correct-horse-battery-staple"
 	for _, deleteFirst := range []bool{true, false} {
@@ -601,7 +570,6 @@ func raceRound(t *testing.T, deleteFirst bool, password string) {
 				t.Logf("cleanup leaked rows (%s): %v", q, err)
 			}
 		}
-		// Households the partner ended up in (Leave creates one).
 		for _, u := range users {
 			var h uuid.UUID
 			if err := pool.QueryRow(ctx, `SELECT household_id FROM household_members WHERE user_id = $1`, u).Scan(&h); err == nil {
@@ -658,15 +626,11 @@ func raceRound(t *testing.T, deleteFirst bool, password string) {
 		t.Fatalf("seeding recipe: %v", err)
 	}
 
-	// Hold the partner's membership row so both operations queue behind it.
 	lockTx, err := pool.Begin(ctx)
 	if err != nil {
 		t.Fatalf("begin: %v", err)
 	}
 	var wg sync.WaitGroup
-	// Registered after the row cleanup above, so it runs first (LIFO): on every
-	// exit path, including a fatal in a wait loop, release the lock and wait for
-	// the goroutines before any cleanup DELETE runs.
 	t.Cleanup(func() {
 		_ = lockTx.Rollback(ctx)
 		wg.Wait()
@@ -688,8 +652,6 @@ func raceRound(t *testing.T, deleteFirst bool, password string) {
 	var firstErr, secondErr error
 	wg.Add(1)
 	go func() { defer wg.Done(); firstErr = first() }()
-	// A is the only operation started, so the only backend blocked behind the
-	// holder is A's. B then queues behind the holder (or A's locks).
 	aPid := waitForBlocked(t, pool, []int32{holderPid}, 0)
 	wg.Add(1)
 	go func() { defer wg.Done(); secondErr = second() }()

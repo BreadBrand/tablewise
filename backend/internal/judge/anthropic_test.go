@@ -19,10 +19,6 @@ func newTestJudge(t *testing.T, handler http.HandlerFunc) *AnthropicJudge {
 	t.Cleanup(srv.Close)
 	j := NewAnthropicJudge("test-key", "test-model")
 	j.baseURL = srv.URL
-	// Keep the suite fast: exercise the retry-delay code path (see
-	// TestAnthropicJudge_JudgePairs_RetriesOnceOn5xxThenGivesUp and
-	// TestAnthropicJudge_JudgePairs_WaitsBeforeRetrying) without a real
-	// second of sleep.
 	j.retryDelay = 20 * time.Millisecond
 	return j
 }
@@ -135,8 +131,6 @@ func TestAnthropicJudge_JudgePairs_RequestsEnoughHeadroomForAFullBatch(t *testin
 	if _, err := j.JudgePairs(context.Background(), []Pair{{ID: 1, A: "a", B: "b"}}); err != nil {
 		t.Fatalf("JudgePairs: %v", err)
 	}
-	// 4096 is tight once Sonnet 5's adaptive thinking is accounted for on a
-	// full 40-pair batch -- want real headroom, not just "more than before".
 	if gotMaxTokens < 16000 {
 		t.Errorf("max_tokens = %d, want at least 16000", gotMaxTokens)
 	}

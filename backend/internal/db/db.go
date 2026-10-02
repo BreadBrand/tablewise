@@ -1,4 +1,3 @@
-// Package db manages the shared Postgres connection pool.
 package db
 
 import (

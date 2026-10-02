@@ -41,19 +41,12 @@ func scanItem(row pgx.Row) (Item, error) {
 	return item, err
 }
 
-// SetItemChecked implements FR21 -- checked state is just a column, so
-// "persists across page reloads" falls out of it being stored server-side.
-// Toggling either direction also clears quantity_updated_since_checked: the
-// user has now seen the item's current quantity, whether they're
-// acknowledging a drift (checking again) or resetting it (unchecking).
 func (s *Service) SetItemChecked(ctx context.Context, userID, itemID uuid.UUID, isChecked bool) (Item, error) {
 	listID, err := checkItemOwnership(ctx, s.pool, userID, itemID)
 	if err != nil {
 		return Item{}, err
 	}
 
-	// UPDATE ... RETURNING can't reach the joined ingredients/units names
-	// directly, so update first and re-fetch the fully-joined row.
 	if _, err := s.pool.Exec(ctx,
 		`UPDATE grocery_list_items SET is_checked = $1, quantity_updated_since_checked = false WHERE id = $2`,
 		isChecked, itemID,
@@ -76,7 +69,6 @@ func (s *Service) getItem(ctx context.Context, itemID uuid.UUID) (Item, error) {
 	return scanItem(row)
 }
 
-// AddManualItem implements FR22: an item not derived from any recipe.
 func (s *Service) AddManualItem(ctx context.Context, userID, listID uuid.UUID, customName string, quantity float64, unit string) (Item, error) {
 	if err := checkListOwnership(ctx, s.pool, userID, listID); err != nil {
 		return Item{}, err
@@ -119,8 +111,6 @@ func (s *Service) AddManualItem(ctx context.Context, userID, listID uuid.UUID, c
 	return s.getItem(ctx, itemID)
 }
 
-// RemoveItem deletes a grocery-list item -- used for both removing a
-// manually-added item (FR22) and, generally, any item the user wants gone.
 func (s *Service) RemoveItem(ctx context.Context, userID, itemID uuid.UUID) error {
 	listID, err := checkItemOwnership(ctx, s.pool, userID, itemID)
 	if err != nil {

@@ -90,7 +90,6 @@ func TestResolveUnitConflict_StoresDensityAndRecombinesTargetingPreferredUnit(t 
 		t.Fatalf("Generate returned error: %v", err)
 	}
 
-	// "1 cup weighs 240 grams" -> density = 240 / 236.588 g/mL
 	if err := svc.ResolveUnitConflict(context.Background(), userID, list.ID, milk, "cup", 240, "kilogram"); err != nil {
 		t.Fatalf("ResolveUnitConflict returned error: %v", err)
 	}
@@ -193,11 +192,6 @@ func TestResolveUnitConflict_RejectsNonVolumeReferenceUnit(t *testing.T) {
 	}
 }
 
-// ListUnits backs the unit-picker dropdowns (density-resolution form,
-// manual-item form) so users choose from what the backend actually accepts
-// instead of guessing free-text spelling (BUG-1, docs/bugs.md) -- e.g.
-// "cups" 400s today because resolveUnitByName only matches the exact seeded
-// singular name/abbreviation.
 func TestListUnits_ReturnsSeededUnits(t *testing.T) {
 	pool := testPool(t)
 	svc := NewService(pool)

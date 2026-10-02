@@ -268,16 +268,6 @@ func (h *Handler) SearchIngredients(w http.ResponseWriter, r *http.Request) {
 	auth.WriteJSON(w, http.StatusOK, responses)
 }
 
-// fetchFailedMessage and noRecipeFoundMessage are FR10's two user-facing
-// import-failure messages. They're deliberately different: fetchFailedMessage
-// covers every fetch-level failure (network error, timeout, blocked scheme,
-// blocked private IP, oversized response) with one generic message that
-// doesn't distinguish *why* the fetch failed -- if a blocked-private-IP
-// response looked different from a plain timeout, that difference would let
-// a caller probe the server's internal network by comparing responses (an
-// SSRF oracle). noRecipeFoundMessage is safe to be specific, since it
-// reveals nothing about network topology -- only that the page loaded but
-// had no schema.org Recipe on it.
 const (
 	fetchFailedMessage   = "We couldn't reach that page — it might be down, or the URL might not be right. Try again, or enter the recipe manually."
 	noRecipeFoundMessage = "That page doesn't publish its recipe in a format we can read automatically. You'll need to enter it manually."
@@ -287,9 +277,6 @@ type importRequest struct {
 	URL string `json:"url"`
 }
 
-// Import implements FR9/FR10: fetch a user-submitted URL, extract a
-// schema.org Recipe from its JSON-LD if present, and create it as a recipe
-// owned by the caller (source_type 'imported').
 func (h *Handler) Import(w http.ResponseWriter, r *http.Request) {
 	userID, ok := auth.RequireUserID(w, r)
 	if !ok {
@@ -339,4 +326,3 @@ func writeRecipeError(w http.ResponseWriter, r *http.Request, err error) {
 		auth.WriteInternalError(w, r, err)
 	}
 }
-

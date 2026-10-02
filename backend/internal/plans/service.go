@@ -1,6 +1,3 @@
-// Package plans implements the weekly planner (FR12-FR17): one weekly_plans
-// row per household per week, holding day/meal-type plan_slots that each
-// point at a recipe. Household members share the same plan row.
 package plans
 
 import (
@@ -15,7 +12,6 @@ import (
 )
 
 var (
-	// ErrValidation wraps a specific, user-facing validation message.
 	ErrValidation = errors.New("validation failed")
 	ErrNotFound   = errors.New("plan not found")
 	ErrForbidden  = errors.New("not permitted to modify this plan")
@@ -75,10 +71,6 @@ func validationErrorf(format string, args ...interface{}) error {
 	return fmt.Errorf("%w: %s", ErrValidation, fmt.Sprintf(format, args...))
 }
 
-// householdIDForUser resolves the household a user belongs to. Every user
-// has exactly one household (solo by default, shared once they accept an
-// invite -- see the household package), so this is what every
-// weekly_plans lookup/write resolves through instead of the raw userID.
 func householdIDForUser(ctx context.Context, q interface {
 	QueryRow(ctx context.Context, sql string, args ...interface{}) pgx.Row
 }, userID uuid.UUID) (uuid.UUID, error) {
@@ -87,10 +79,6 @@ func householdIDForUser(ctx context.Context, q interface {
 	return householdID, err
 }
 
-// GetOrCreateWeek returns the household's plan for the given week, creating
-// an empty one if it doesn't exist yet (FR12, FR17). Household members
-// share one weekly_plans row per week, so whichever member calls this
-// first creates it and every other member sees the same plan.
 func (s *Service) GetOrCreateWeek(ctx context.Context, userID uuid.UUID, weekStart time.Time) (WeeklyPlan, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -127,8 +115,6 @@ func (s *Service) GetOrCreateWeek(ctx context.Context, userID uuid.UUID, weekSta
 	return plan, nil
 }
 
-// ListWeeks returns a summary of every week the user's household has a plan
-// for, newest first (FR17).
 func (s *Service) ListWeeks(ctx context.Context, userID uuid.UUID) ([]WeeklyPlanSummary, error) {
 	householdID, err := householdIDForUser(ctx, s.pool, userID)
 	if err != nil {
@@ -155,9 +141,6 @@ func (s *Service) ListWeeks(ctx context.Context, userID uuid.UUID) ([]WeeklyPlan
 	return weeks, rows.Err()
 }
 
-// AddSlot assigns a recipe to a day/meal-type slot on the user's plan
-// (FR13). Multiple slots with the same day+mealType are allowed -- that's
-// what lets a day's snack slot hold more than one assignment (FR14).
 func (s *Service) AddSlot(ctx context.Context, userID, planID uuid.UUID, input AddSlotInput) (PlanSlot, error) {
 	if input.DayOfWeek < 0 || input.DayOfWeek > 6 {
 		return PlanSlot{}, validationErrorf("dayOfWeek must be between 0 and 6")
@@ -218,7 +201,6 @@ func (s *Service) AddSlot(ctx context.Context, userID, planID uuid.UUID, input A
 	return slot, nil
 }
 
-// UpdateSlotServings adjusts a slot's servings multiplier (FR15).
 func (s *Service) UpdateSlotServings(ctx context.Context, userID, planID, slotID uuid.UUID, multiplier float64) (PlanSlot, error) {
 	if multiplier <= 0 {
 		return PlanSlot{}, validationErrorf("servingsMultiplier must be greater than zero")
@@ -261,14 +243,6 @@ func (s *Service) UpdateSlotServings(ctx context.Context, userID, planID, slotID
 	return slot, nil
 }
 
-// MoveSlot relocates an existing slot to a different day/meal-type/position
-// -- dragging a placed recipe from one grid cell to another, rather than
-// removing it and re-dragging a fresh assignment from the recipe picker.
-// Deliberately separate from UpdateSlotServings (FR15's contract) rather
-// than folding day/mealType into that same call: they're different user
-// actions (adjusting a serving size vs. relocating the assignment), and
-// keeping them apart means neither caller has to pass fields it isn't
-// changing.
 func (s *Service) MoveSlot(ctx context.Context, userID, planID, slotID uuid.UUID, dayOfWeek int, mealType string, slotOrder int) (PlanSlot, error) {
 	if dayOfWeek < 0 || dayOfWeek > 6 {
 		return PlanSlot{}, validationErrorf("dayOfWeek must be between 0 and 6")
@@ -314,7 +288,6 @@ func (s *Service) MoveSlot(ctx context.Context, userID, planID, slotID uuid.UUID
 	return slot, nil
 }
 
-// RemoveSlot deletes a slot from the user's plan (FR16).
 func (s *Service) RemoveSlot(ctx context.Context, userID, planID, slotID uuid.UUID) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -333,12 +306,6 @@ func (s *Service) RemoveSlot(ctx context.Context, userID, planID, slotID uuid.UU
 	return tx.Commit(ctx)
 }
 
-// ResetWeek clears every slot from a plan (the "start over" escape hatch)
-// without deleting the weekly_plans row itself, so its id/week_start_date
-// stay stable for anything already referencing it (e.g. a grocery list --
-// the next Generate for this plan sees no slots and clears/detaches its
-// lines via the existing regenerate-diff rules, so nothing special is
-// needed here for that).
 func (s *Service) ResetWeek(ctx context.Context, userID, planID uuid.UUID) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {

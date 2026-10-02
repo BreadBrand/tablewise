@@ -71,14 +71,12 @@ func TestHub_LatestTypeWinsWithinAPlan(t *testing.T) {
 	defer sub.Close()
 	plan := uuid.New()
 
-	// changed then deleted collapses to deleted...
 	hub.Publish(household, Event{Type: TypeGroceryListChanged, PlanID: plan, Origin: "x"})
 	hub.Publish(household, Event{Type: TypeGroceryListDeleted, PlanID: plan, Origin: "x"})
 	if got := sub.Drain(); len(got) != 1 || got[0].Type != TypeGroceryListDeleted {
 		t.Fatalf("Drain() = %+v, want a single deleted event", got)
 	}
 
-	// ...and delete then regenerate collapses to changed.
 	hub.Publish(household, Event{Type: TypeGroceryListDeleted, PlanID: plan, Origin: "x"})
 	hub.Publish(household, Event{Type: TypeGroceryListChanged, PlanID: plan, Origin: "x"})
 	if got := sub.Drain(); len(got) != 1 || got[0].Type != TypeGroceryListChanged {
@@ -93,9 +91,6 @@ func TestHub_ConflictingOriginsCollapseToEmpty(t *testing.T) {
 	defer sub.Close()
 	plan := uuid.New()
 
-	// Two different tabs changed the same list before the reader woke up. If
-	// the last origin won, the last writer's tab would ignore the batch and
-	// miss the other tab's change.
 	hub.Publish(household, Event{Type: TypeGroceryListChanged, PlanID: plan, Origin: "tab-1"})
 	hub.Publish(household, Event{Type: TypeGroceryListChanged, PlanID: plan, Origin: "tab-2"})
 
@@ -111,7 +106,7 @@ func TestHub_CloseStopsDeliveryAndUnregisters(t *testing.T) {
 	sub := hub.Subscribe(uuid.New(), household)
 
 	sub.Close()
-	sub.Close() // idempotent
+	sub.Close()
 
 	select {
 	case <-sub.Done():

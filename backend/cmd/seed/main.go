@@ -1,7 +1,3 @@
-// Command seed loads the starter recipe set (docs/starter-recipes-seed.json)
-// into the database as ownerless, shared recipes (source_type = 'starter').
-// Safe to re-run: a recipe already present (matched by title among existing
-// starter recipes) is skipped rather than duplicated.
 package main
 
 import (
@@ -127,10 +123,6 @@ func main() {
 	}
 }
 
-// seedDensities loads backend/seeds/ingredient_densities.csv into
-// ingredient_densities, matching by exact ingredient name. An ingredient
-// that doesn't exist yet (e.g. no recipe has referenced it) is skipped, not
-// created -- ingredient_densities.ingredient_id can't point at nothing.
 func seedDensities(ctx context.Context, pool *pgxpool.Pool, path string) (created, skipped, failed int) {
 	f, err := os.Open(path)
 	if err != nil {

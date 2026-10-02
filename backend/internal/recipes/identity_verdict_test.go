@@ -28,8 +28,6 @@ func ingredientIDByName(t *testing.T, pool *pgxpool.Pool, name string) uuid.UUID
 	return id
 }
 
-// cleanupIngredientsLike removes the ingredients a test created (their verdicts go with them by
-// cascade). Registered before the recipes, it runs after their cleanup, which is what allows the delete.
 func cleanupIngredientsLike(t *testing.T, pool *pgxpool.Pool, pattern string) {
 	t.Helper()
 	t.Cleanup(func() {
@@ -93,7 +91,6 @@ func TestCreate_ReusingAnExistingIngredientWritesNoVerdicts(t *testing.T) {
 		t.Fatalf("clearing verdicts: %v", err)
 	}
 
-	// Reusing the ingredient by id (a confirmed suggestion) creates nothing, so nothing is recorded.
 	createWithIngredient(t, pool, svc, userID, IngredientInput{IngredientID: &id, IngredientName: name, Quantity: 2, Unit: "gram"})
 
 	var after int
@@ -112,7 +109,6 @@ func TestCreate_SavingAgainWithTheSameNameWritesNoDuplicateVerdicts(t *testing.T
 	cleanupIngredientsLike(t, pool, "vrd-%"+u+"%")
 	createWithIngredient(t, pool, svc, userID, IngredientInput{IngredientName: "vrd-twice-" + u + " cloves, minced", Quantity: 1, Unit: "gram"})
 	createWithIngredient(t, pool, svc, userID, IngredientInput{IngredientName: "vrd-twice-" + u + " cloves, roasted", Quantity: 1, Unit: "gram"})
-	// The same name again upserts the existing row, so the ingredient is not newly created.
 	createWithIngredient(t, pool, svc, userID, IngredientInput{IngredientName: "vrd-twice-" + u + " cloves, roasted", Quantity: 2, Unit: "gram"})
 
 	var rows int

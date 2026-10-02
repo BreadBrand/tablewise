@@ -12,10 +12,6 @@ import (
 	"github.com/google/uuid"
 )
 
-// similarityThreshold is the pg_trgm cutoff for two ingredient names being
-// flagged as possibly-the-same. Chosen to catch "olive oil" vs. "extra
-// virgin olive oil" (the contract's own example) without being so loose it
-// flags unrelated ingredients that merely share a common word.
 const similarityThreshold = 0.4
 
 type IngredientRef struct {
@@ -23,17 +19,11 @@ type IngredientRef struct {
 	Name string
 }
 
-// AmbiguousPair is never persisted -- ambiguous_pairs isn't a table. It's
-// recomputed by detectAmbiguities every time it's needed, so ID is a
-// synthetic, deterministic value derived from the two ingredient ids
-// (already sorted low/high) rather than a stored row's primary key.
 type AmbiguousPair struct {
 	ID          string
 	IngredientA IngredientRef
 	IngredientB IngredientRef
-	// Hint is the judge's own reason when the pair has a stored "unsure"
-	// verdict, shown under the prompt; nil when there is no verdict.
-	Hint *string
+	Hint        *string
 }
 
 func sortIDs(a, b uuid.UUID) (lo, hi uuid.UUID) {
@@ -88,10 +78,6 @@ func checkListOwnership(ctx context.Context, q queryer, userID, listID uuid.UUID
 	return nil
 }
 
-// detectAmbiguities scans a list's distinct plan-derived ingredients for
-// name-similar pairs with no stored merge decision yet for this user. Run
-// fresh on every call (at generate time, and whenever the ambiguities
-// endpoint is hit) rather than cached, since there's no table to cache it in.
 func detectAmbiguities(ctx context.Context, q queryer, userID, listID uuid.UUID) ([]AmbiguousPair, error) {
 	rows, err := q.Query(ctx,
 		`SELECT a.ingredient_id, ai.name, b.ingredient_id, bi.name, v.reason
@@ -130,12 +116,6 @@ func detectAmbiguities(ctx context.Context, q queryer, userID, listID uuid.UUID)
 	return pairs, rows.Err()
 }
 
-// applyExistingMergeDecisions implements the "runs on every generate, not
-// just the first" half of FR20c: any pair the user has already decided to
-// merge gets recombined automatically whenever both ingredients land on a
-// list, without re-checking the similarity threshold -- the stored decision
-// is the authority once it exists, not the discovery heuristic that found
-// the pair in the first place.
 func applyExistingMergeDecisions(ctx context.Context, tx queryer, userID, listID uuid.UUID) error {
 	rows, err := tx.Query(ctx,
 		`SELECT d.ingredient_a_id, d.ingredient_b_id, d.keep_ingredient_id
@@ -161,8 +141,6 @@ func applyExistingMergeDecisions(ctx context.Context, tx queryer, userID, listID
 			rows.Close()
 			return err
 		}
-		// Decisions saved before keep_ingredient_id existed have no stored
-		// choice -- fall back to the lower id, matching the old behavior.
 		if keep == nil {
 			keep = &a
 		}
@@ -181,11 +159,6 @@ func applyExistingMergeDecisions(ctx context.Context, tx queryer, userID, listID
 	return nil
 }
 
-// revertApprovalIfNewAmbiguity reverts an already-approved list back to
-// unresolved if a regenerate introduces either kind of fresh, unresolved
-// conflict -- a name-ambiguous pair (FR20a) or a unit conflict (FR20's
-// other gap) -- keeping this in sync with what Approve itself requires be
-// clear before a list can move to 'approved' in the first place.
 func revertApprovalIfNewAmbiguity(ctx context.Context, tx queryer, userID, listID uuid.UUID) error {
 	var status string
 	if err := tx.QueryRow(ctx, `SELECT status FROM grocery_lists WHERE id = $1`, listID).Scan(&status); err != nil {
@@ -211,7 +184,6 @@ func revertApprovalIfNewAmbiguity(ctx context.Context, tx queryer, userID, listI
 	return err
 }
 
-// ListAmbiguities returns the list's currently-unresolved ambiguous pairs.
 func (s *Service) ListAmbiguities(ctx context.Context, userID, listID uuid.UUID) ([]AmbiguousPair, error) {
 	if err := checkListOwnership(ctx, s.pool, userID, listID); err != nil {
 		return nil, err
@@ -226,10 +198,6 @@ func (s *Service) ListAmbiguities(ctx context.Context, userID, listID uuid.UUID)
 	return pairs, nil
 }
 
-// ResolveAmbiguity implements FR20b/FR20c: records the user's merge/separate
-// decision for an ingredient pair (remembered for all future lists), and if
-// "merge", immediately recombines the two ingredients' current line items
-// under the user-chosen keepIngredientID (which must be one of the pair).
 func (s *Service) ResolveAmbiguity(ctx context.Context, userID, listID uuid.UUID, pairIDStr, decision string, keepIngredientID *uuid.UUID) error {
 	if err := checkListOwnership(ctx, s.pool, userID, listID); err != nil {
 		return err
@@ -280,12 +248,6 @@ func (s *Service) ResolveAmbiguity(ctx context.Context, userID, listID uuid.UUID
 	return nil
 }
 
-// mergeItemsForIngredients recombines the current line items of one or more
-// ingredient identities (an ambiguous pair, or a single ingredient split by
-// an FR20 unit conflict) under a single, user-chosen identity
-// (keepIngredientID, which must be one of ingredientIDs), reusing
-// aggregateLines' unit-merge logic so the result respects the same
-// density/unit-compatibility rules as a fresh generate.
 func mergeItemsForIngredients(ctx context.Context, tx queryer, listID uuid.UUID, ingredientIDs []uuid.UUID, keepIngredientID uuid.UUID) error {
 	rows, err := tx.Query(ctx,
 		`SELECT gli.id, gli.quantity, gli.unit_id, u.name, u.unit_type, u.conversion_to_base, gli.is_checked
@@ -325,8 +287,6 @@ func mergeItemsForIngredients(ctx context.Context, tx queryer, listID uuid.UUID,
 	rows.Close()
 
 	if len(toDelete) < 2 {
-		// Not all of the ingredients are actually on this list (e.g. only
-		// one appears in the current plan) -- nothing to combine.
 		return nil
 	}
 
@@ -382,8 +342,6 @@ func mergeItemsForIngredients(ctx context.Context, tx queryer, listID uuid.UUID,
 	return nil
 }
 
-// Approve implements FR20d: a list can only move to 'approved' once every
-// flagged ambiguous pair has been explicitly resolved.
 func (s *Service) Approve(ctx context.Context, userID, listID uuid.UUID) (List, error) {
 	if err := checkListOwnership(ctx, s.pool, userID, listID); err != nil {
 		return List{}, err

@@ -6,9 +6,6 @@ import (
 	"regexp"
 )
 
-// PromptVersion changes whenever promptPreamble's wording changes in a way
-// that could change the model's answers -- a backfill re-judges any stored
-// llm verdict with an older version.
 const PromptVersion = 1
 
 const promptPreamble = `You help decide whether two ingredient lines from recipes should become ONE line on a shared grocery list.
@@ -43,10 +40,6 @@ type wirePair struct {
 	B  string `json:"b"`
 }
 
-// buildMessage shuffles pair order and, within each pair, which name is "a"
-// and which is "b" (the experiment's blind setup), and renders the full
-// prompt. shuffled carries the same IDs as pairs (unordered), so the caller
-// can validate a reply's ids against exactly what was asked.
 func buildMessage(pairs []Pair, rng *rand.Rand) (message string, shuffled []Pair) {
 	shuffled = make([]Pair, len(pairs))
 	copy(shuffled, pairs)
@@ -78,15 +71,8 @@ type wireVerdict struct {
 
 var validVerdicts = map[string]bool{"same": true, "different": true, "unsure": true}
 
-// jsonArrayPattern finds the first top-level JSON array in a reply, since a
-// model sometimes wraps the array in a sentence despite instructions not to.
 var jsonArrayPattern = regexp.MustCompile(`(?s)\[.*\]`)
 
-// parseReply extracts whatever verdicts in raw are well-formed and asked
-// for. Anything else -- malformed JSON, an unrecognized verdict value, an id
-// that was not among pairIDs, a missing field, or a repeated id -- is simply
-// left out: that pair gets no verdict, which falls back to asking a person.
-// This never returns an error; a completely unusable reply just yields nil.
 func parseReply(raw string, pairIDs map[int]bool) []Verdict {
 	match := jsonArrayPattern.FindString(raw)
 	if match == "" {
