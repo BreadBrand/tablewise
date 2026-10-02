@@ -46,6 +46,18 @@ The Vite dev server and the Go API run on different ports, which a browser treat
 
 Applies to: running the frontend against a local API.
 
+### The access token lives in memory only
+
+The access token is never put in localStorage. What survives a page reload is the httpOnly refresh cookie, and on load the app restores the in-memory token by calling refresh. Refresh returns only a new access token and not the person's profile, so after a reload the person is known to be signed in but their email is not known; it is present only after signing up or logging in in that tab.
+
+Applies to: the signed-in session in the browser.
+
+### Deleting an account treats a missing account as done
+
+Deleting an account ends every session for it on the server, so unlike logging out there is nothing to tell the server afterwards. A rejected call (a wrong password) propagates and leaves the session untouched. A 404 means a first attempt already deleted the account and only its response was lost, so the retry counts as success.
+
+Applies to: deleting an account from Settings.
+
 ## Recipes
 
 ### A URL import extracts what it can and never blocks on the rest
@@ -66,6 +78,12 @@ The list fetches its ingredients with a single query keyed on the returned recip
 
 Applies to: listing recipes.
 
+### A URL import saves the recipe straight away
+
+The backend fetches the page itself, extracts the recipe and creates it (201) with no separate review step. The returned recipe is already saved and, like any owned recipe, can be fixed through the normal edit flow. A 422 carries one of two fixed messages the backend chooses (the page could not be fetched, or no recipe was found on it), so it is safe to show to the person as it is.
+
+Applies to: importing a recipe from a URL.
+
 ## Planner
 
 ### Household members share one plan per week
@@ -85,6 +103,12 @@ Applies to: the planner grid.
 The "start over" action deletes every slot but keeps the plan row, so its id and week stay stable for anything that references it. A grocery list is the main case, and its next regenerate sees an empty plan and clears or detaches its lines under the normal regenerate rules, so nothing special is needed for it.
 
 Applies to: resetting a week in the planner.
+
+### Weeks are calendar dates in UTC, not moments in time
+
+A week is a calendar concept: day 0 is Sunday, matching the backend's day of week, and it must not drift with the viewer's timezone. Every date helper therefore works on UTC calendar fields and never on local time.
+
+Applies to: the planner and its day labels.
 
 ## Grocery list
 
@@ -148,6 +172,12 @@ Unit fields (the density form and the manual-item form) are dropdowns fed by the
 
 Applies to: the unit picker and density resolution forms.
 
+### A remote refresh treats a missing list as deleted, and the newest response wins
+
+One path brings the on-screen list up to date after a remote change, a reconnect or the app returning to the foreground. It is a plain read: generating a missing or stale list is the page's separate, explicit job and is never folded into a read. Here a 404 therefore means "deleted" and not "not generated yet", since treating it as the latter would resurrect a list someone just deleted. When a newer refresh starts while an older one is in flight, the older response is discarded so it can never overwrite a newer one.
+
+Applies to: live updates of the grocery list.
+
 ## Live sync
 
 ### Publishing a live event never fails the change that caused it
@@ -167,6 +197,24 @@ Applies to: the household event stream and server shutdown.
 The origin middleware and the panic-recovery middleware pass the response writer through untouched, because wrapping it would hide its flusher and streaming handlers further down could no longer flush events to the client. Recovery turns a handler panic into a logged 500 JSON response, since otherwise the server drops the connection with no body and the client sees a network failure.
 
 Applies to: the request middleware chain.
+
+### The browser's own EventSource reconnect is not used
+
+EventSource retries the same URL, whose single-use ticket is already spent, gets a 401 and gives up. So every error closes the stream and reopens it with a fresh ticket, with exponential backoff from 1 second to a 30 second cap and jitter between half and full. The hook owns the ticket, the stream, reconnecting, the watchdog and dispatch, and knows nothing about the grocery list itself.
+
+Applies to: the household event stream in the browser.
+
+### A tab ignores the echo of its own edits
+
+Each browser tab sends a client id with every request, and the server echoes it on the events a request causes. A tab skips an event carrying its own id because its own mutation already refetched. The id uses `crypto.randomUUID` when available and falls back to a generated one, because that function needs a secure context (https or localhost) and plain-http LAN development would otherwise break every request.
+
+Applies to: live updates of the grocery list.
+
+### Live sync is an enhancement and fails quietly
+
+Where there is no EventSource (jsdom, very old browsers) the hook simply does not run, and when the backend has no live sync it stops asking and does not keep retrying. Reopening the stream is also a second catch-up trigger, in case the operating system never fires a focus event when the app resumes.
+
+Applies to: the household event stream in the browser.
 
 ## Ingredient identity
 
@@ -202,6 +250,30 @@ Applies to: the identity backfill command.
 
 ## UI and loading
 
+### Fetched data stays fresh for 30 seconds
+
+Queries use a 30 second stale time instead of React Query's default of zero, which would refetch on every remount or window focus. Mutations still invalidate exactly the queries they change, and invalidation forces a refetch whatever the stale time, so freshness after a write does not depend on the timer; the timer only avoids redundant refetches of data nobody touched (recipes, units) after an incidental remount. A query can override it for its own reason, as the grocery list page does by turning off window-focus and reconnect refetching.
+
+Applies to: every page that reads from the API.
+
+### Ingredient lines are formatted for reading, not stored that way
+
+Grocery merge math (density conversion, base-unit sums) produces float noise such as 430.19399999999996, so quantities are rounded for display only and the stored or summed value is untouched. The count units "piece" and "each" are dropped from the line ("6 large eggs", not "6 piece large eggs"). Units are pluralized with a small suffix rule and not by adding an s, because unit names are not all plain words: one that already ends in s ("tbls", "cloves", "lbs") is left alone, one ending in x, z, ch or sh gets "es", and the rest get "s", only at the end of a multi-word name. The cost is that "glass" stays "glass".
+
+Applies to: recipe and grocery list ingredient lines.
+
+### The landing page sits outside the app shell
+
+The landing page has its own header and footer, so it sits outside the app shell with its dark navigation and authenticated links, which would make no sense for a logged-out visitor. The same holds while the session check runs: the shell's header is painted only on app routes, not on the landing page.
+
+Applies to: the landing page and its loading state.
+
+### Recipe form routes are siblings of the recipes layout
+
+The new and edit recipe routes are siblings of the recipes layout route, not children of it, so a path like `/recipes/new` is never treated as an id match inside the recipe list layout and detail pane. A route-shape test reproduces the real nesting without the auth and layout chrome, which would otherwise need a live refresh call just to render.
+
+Applies to: recipe routing.
+
 ## Testing
 
 ### The grocery generation timing test allows twice the performance target
@@ -227,3 +299,15 @@ Applies to: recipe import tests.
 A race test holds a row lock, starts the first operation, waits until the database reports a backend blocked behind that lock (`pg_blocking_pids`), starts the second, waits for a second blocked backend, then releases the lock. Postgres grants a row lock to waiters in queue order, so the order is forced and not left to timing. Counting only backends blocked behind the test's own transactions keeps the result independent of unrelated lock waiters from other tests and packages in the shared database. The release is registered as cleanup after the row cleanup, so it runs first (last-in first-out) on every exit path, including a fatal in a wait loop, before any delete runs.
 
 Applies to: concurrency tests for invites and account deletion.
+
+### Frontend tests run in jsdom with explicit setup
+
+jsdom has no `matchMedia` and no `EventSource`. The media-query hook defaults to false when `matchMedia` is missing, so desktop-oriented tests pass without mocking it, and live sync does not run. Vitest globals stay off in favor of explicit imports, so cleanup after each test is registered explicitly. Each test tree gets its own retry-free query client, so tests neither share cached data nor wait out default retries. A confirmation dialog's button is found through a helper scoped to the open dialog, because the page behind it often has a button with the same label.
+
+Applies to: every frontend test.
+
+### Brand palette contrast is asserted by a test
+
+Real foreground and background pairings from the stylesheets are checked against the WCAG 2.1 AA ratios (4.5 for normal text) with the actual formula, so a palette change that quietly drops a pairing below AA fails `npm test` instead of relying on someone eyeballing it. The palette and its accessibility rationale are in `docs/brand/brand-guide.md`.
+
+Applies to: the brand colors.
