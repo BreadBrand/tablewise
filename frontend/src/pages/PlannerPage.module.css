@@ -48,8 +48,6 @@
 .layout {
   display: grid;
   grid-template-columns: minmax(0, 280px) minmax(0, 1fr);
-  /* One row exactly as tall as the space left on the page, so both panels stop
-     there and scroll inside instead of growing the page. */
   grid-template-rows: minmax(0, 1fr);
   gap: var(--space-4);
   align-items: stretch;
@@ -100,9 +98,6 @@
   padding: 0;
 }
 
-/* Desktop: a column that fills the space Layout leaves it (Layout pins the page
-   to the window height at the same breakpoint, see Layout.module.css). The
-   heading, toolbar and messages keep their height; the panels take the rest. */
 @media (min-width: 769px) {
   .page {
     flex: 1 1 auto;

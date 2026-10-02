@@ -1,7 +1,3 @@
-/* Full-page loader: shown while the app checks the session. A fixed overlay
-   over the window (below the nav when asked), so it sits in the same place no
-   matter where the router renders it (inside the app shell below the nav, or
-   outside it on the landing page). */
 .root {
   position: fixed;
   inset: 0;
@@ -12,8 +8,6 @@
   background: var(--bg);
 }
 
-/* Inside the app shell the nav stays visible above the oven, so the page
-   reads as loading rather than blank. */
 .belowHeader {
   top: var(--nav-height);
 }
@@ -118,8 +112,6 @@
   }
 }
 
-/* Reduced motion: hold the steam and knobs still, leaving only a slow
-   breathing oven light. */
 @media (prefers-reduced-motion: reduce) {
   .wisp,
   .knob {

@@ -1,5 +1,3 @@
-/* Mirrors RecipeDetailPane.module.css's .root exactly -- same content
-   column width/position in both states, see RecipesEmptyState.tsx. */
 .root {
   max-width: 640px;
   margin: 0 auto;

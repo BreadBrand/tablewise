@@ -1,6 +1,5 @@
 @import '@fontsource-variable/nunito';
 
-/* Brand palette (docs/brand/brand-guide.md) */
 :root {
   --color-oat: #ede3d0;
   --color-oat-light: #f7f2e8;
@@ -8,20 +7,8 @@
   --color-walnut-light: #6b5343;
   --color-rust: #b5502d;
   --color-rust-dark: #99401f;
-  /* --color-olive is the raw swatch -- use it for backgrounds/fills only.
-     As text or a small icon on our light oat/surface backgrounds it fails
-     WCAG contrast (as low as 1.8:1), so --color-olive-text is a darker
-     derived shade for anywhere olive needs to read as text (4.5:1). Same
-     hue/saturation family, just darker -- same pattern as the moss shades
-     below. */
   --color-olive: #d9a441;
   --color-olive-text: #815d1a;
-  /* --color-moss is the brand-guide value: designed for contrast against
-     the dark walnut background (decorative accents there only). It fails
-     WCAG contrast on our light oat/surface backgrounds, so two darker
-     derived shades cover moss's role wherever it sits on a light
-     background: -ui for non-text controls (3:1), -text for actual text
-     (4.5:1). Same hue/saturation family, just darker. */
   --color-moss: #8a9b6e;
   --color-moss-ui: #728259;
   --color-moss-text: #5d6a49;
@@ -29,12 +16,6 @@
   --bg: var(--color-oat);
   --surface: #fffdf9;
   --text: var(--color-walnut);
-  /* Darkened from the original #7d6a5c, which measured 4.04:1 on --bg --
-     under the 4.5:1 WCAG AA minimum for normal text (this token is used as
-     real body copy -- recipe "Serves N" meta lines, empty states, hints --
-     not decorative/large text, so it doesn't get the relaxed 3:1 bar). Same
-     hue/saturation family, just darker, matching the olive/moss pattern
-     above. See src/lib/contrast.test.ts. */
   --text-muted: #6a5a4e;
   --accent: var(--color-rust);
   --accent-hover: var(--color-rust-dark);
@@ -56,9 +37,6 @@
   --space-6: 1.5rem;
   --space-8: 2rem;
 
-  /* Height of the app nav while it shows only the brand (logged out / still
-     loading): 12px padding + 30px brand line + 12px padding. The oven loader
-     sits below it, and index.html's boot header uses the same value. */
   --nav-height: 3.375rem;
 
   --font-sans: 'Nunito Variable', 'Nunito', system-ui, sans-serif;
@@ -81,13 +59,6 @@
   box-sizing: border-box;
 }
 
-/* Applied globally (rather than per scrollable element) so every scrollbar
-   in the app -- the page itself, the recipe sidebar, a modal body, any
-   future overflow-y:auto region -- looks the same without each one having
-   to redeclare it. scrollbar-width/-color are inherited in Firefox, so
-   setting them here covers every descendant; ::-webkit-scrollbar has no
-   inheritance model, so it's targeted at the universal selector instead --
-   it only has a visible effect on elements that actually scroll. */
 html {
   scrollbar-width: thin;
   scrollbar-color: var(--color-walnut-light) transparent;
@@ -174,7 +145,6 @@ ul {
   padding: 0;
 }
 
-/* Buttons */
 button,
 .btn {
   font-family: var(--font-sans);
@@ -240,7 +210,6 @@ button.danger:hover:not(:disabled),
   color: var(--accent-contrast);
 }
 
-/* Form controls */
 input,
 select,
 textarea {
@@ -281,7 +250,6 @@ label {
   color: var(--text-muted);
 }
 
-/* Shared layout helpers */
 .card {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -302,7 +270,6 @@ label {
   font-weight: 600;
 }
 
-/* Text for assistive tech only (loaders keep a "Loading…" label this way). */
 .sr-only {
   position: absolute;
   width: 1px;

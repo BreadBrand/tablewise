@@ -29,7 +29,6 @@
 
 .cell {
   width: 100%;
-  /* A comfortable touch target: the row is what is tapped, not a small icon. */
   min-height: 2.5rem;
   padding: 0;
   background: var(--color-oat-light);
