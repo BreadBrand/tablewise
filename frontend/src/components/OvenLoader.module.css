@@ -1,5 +1,5 @@
 .root {
-  --oven-delay: 250ms;
+  --oven-delay: 200ms;
   position: fixed;
   inset: 0;
   z-index: 100;

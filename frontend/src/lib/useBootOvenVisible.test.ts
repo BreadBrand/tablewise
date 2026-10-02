@@ -34,25 +34,25 @@ describe('useBootOvenVisible', () => {
       initialProps: { loading: true },
     })
 
-    advanceTo(200)
+    advanceTo(150)
     rerender({ loading: false })
 
     expect(result.current).toBe(false)
   })
 
-  it('holds the oven until 750ms when the load ends after it appeared', () => {
+  it('holds the oven until 700ms when the load ends after it appeared', () => {
     const { result, rerender } = renderHook(({ loading }) => useBootOvenVisible(loading), {
       initialProps: { loading: true },
     })
 
-    advanceTo(260)
+    advanceTo(210)
     rerender({ loading: false })
     expect(result.current).toBe(true)
 
-    advanceTo(749)
+    advanceTo(699)
     expect(result.current).toBe(true)
 
-    advanceTo(750)
+    advanceTo(700)
     expect(result.current).toBe(false)
   })
 
