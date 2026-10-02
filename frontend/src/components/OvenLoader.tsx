@@ -1,14 +1,15 @@
 import { useId } from 'react'
 import styles from './OvenLoader.module.css'
 
-// Full-page loading indicator: a front-view cabinet oven with a breathing
+// Full-page loading indicator (belowHeader: leave the app nav showing above
+// it): a front-view cabinet oven with a breathing
 // window light, rising steam and ticking knobs. The "Loading…" text is for
 // screen readers; the sighted caption is decorative.
-export function OvenLoader() {
+export function OvenLoader({ belowHeader = false }: { belowHeader?: boolean }) {
   const gradientId = useId()
 
   return (
-    <div className={styles.root} role="status">
+    <div className={`${styles.root} ${belowHeader ? styles.belowHeader : ''}`} role="status">
       <span className="sr-only">Loading…</span>
       <div className={styles.visual} aria-hidden="true">
         <svg className={styles.oven} viewBox="0 0 160 190" focusable="false">

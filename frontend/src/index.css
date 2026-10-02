@@ -56,6 +56,11 @@
   --space-6: 1.5rem;
   --space-8: 2rem;
 
+  /* Height of the app nav while it shows only the brand (logged out / still
+     loading): 12px padding + 30px brand line + 12px padding. The oven loader
+     sits below it, and index.html's boot header uses the same value. */
+  --nav-height: 3.375rem;
+
   --font-sans: 'Nunito Variable', 'Nunito', system-ui, sans-serif;
 
   color-scheme: light;

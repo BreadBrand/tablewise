@@ -13,8 +13,14 @@
          OvenLoader.module.css (literal values here because index.css has not
          loaded yet). -->
     <style>
+      :root { --nav-height: 3.375rem; }
       body { margin: 0; background: #ede3d0; }
-      .boot { position: fixed; inset: 0; display: grid; place-items: center; align-content: center; font-family: system-ui, sans-serif; }
+      .boot-nav { display: flex; align-items: center; gap: 0.5rem; height: var(--nav-height); box-sizing: border-box; padding: 0 1rem; background: #4e3a2e; box-shadow: 0 1px 2px rgba(78, 58, 46, 0.08); color: #ede3d0; font-family: 'Nunito Variable', Nunito, system-ui, sans-serif; font-weight: 800; font-size: 1.25rem; line-height: 1.5; letter-spacing: -0.01em; }
+      .boot-nav img { width: 28px; height: auto; }
+      @media (min-width: 640px) { .boot-nav { padding: 0 1.5rem; } }
+      /* The landing page ("/") has its own header, so no app nav there. */
+      .boot-no-nav .boot-nav { display: none; }
+      .boot { position: fixed; inset: var(--nav-height) 0 0 0; display: grid; place-items: center; align-content: center; font-family: system-ui, sans-serif; }
       .boot-oven { width: 11rem; height: auto; overflow: visible; }
       .boot-caption { margin: 0; font-size: 1rem; line-height: 1.5; font-weight: 700; color: #6a5a4e; }
       .boot-visual { display: grid; justify-items: center; gap: 0.5rem; }
@@ -35,6 +41,7 @@
         100% { opacity: 0; transform: translateY(-26px) scaleY(1.15) skewX(8deg); }
       }
       @keyframes boot-tick { 0%, 40% { transform: rotate(-30deg); } 55%, 90% { transform: rotate(40deg); } 100% { transform: rotate(-30deg); } }
+      .boot-no-nav .boot { inset: 0; }
       @media (prefers-reduced-motion: reduce) {
         .boot-wisp, .boot-knob { animation: none; }
         .boot-wisp { opacity: 0.5; }
@@ -43,7 +50,11 @@
     </style>
   </head>
   <body>
+    <script>
+      if (location.pathname === '/') document.documentElement.classList.add('boot-no-nav')
+    </script>
     <div id="root">
+      <div class="boot-nav" aria-hidden="true"><img src="/logo-1.svg" alt="" />Tablewise</div>
       <div class="boot" role="status">
         <span class="boot-sr">Loading…</span>
         <div class="boot-visual" aria-hidden="true">
