@@ -1,6 +1,3 @@
-// Package identitytest provides a real-database test fixture for packages
-// that need to exercise identity's tables from their own tests (e.g.
-// internal/judge), without identity's production package importing "testing".
 package identitytest
 
 import (
@@ -14,17 +11,9 @@ import (
 	"github.com/joho/godotenv"
 )
 
-// TxForTest gives the caller a transaction rolled back at test cleanup, so
-// nothing it writes persists in the dev database.
 func TxForTest(t *testing.T) pgx.Tx {
 	t.Helper()
 	if os.Getenv("DATABASE_URL") == "" {
-		// This path is relative to the calling test binary's working
-		// directory, which `go test` sets to the package under test (e.g.
-		// backend/internal/judge) -- not to this file's own directory. Every
-		// current caller of TxForTest lives at backend/internal/<pkg>, the
-		// same depth as backend/internal/identity, so the same "../../../.env"
-		// identity's own testdb_test.go uses reaches the repo root here too.
 		_ = godotenv.Load("../../../.env")
 	}
 	url := os.Getenv("DATABASE_URL")
@@ -46,7 +35,6 @@ func TxForTest(t *testing.T) pgx.Tx {
 	return tx
 }
 
-// NewIngredient inserts a bare ingredient row for a test fixture.
 func NewIngredient(t *testing.T, tx pgx.Tx, name string) uuid.UUID {
 	t.Helper()
 	var id uuid.UUID

@@ -88,7 +88,7 @@ func TestCreate_WithNoIdentityQueueConfiguredStillWorks(t *testing.T) {
 	ensureUnit(t, pool, "gram", "g", "weight", 1)
 	u := uuid.New().String()
 	cleanupIngredientsLike(t, pool, "iq3-%"+u+"%")
-	svc := NewService(pool) // no WithIdentityQueue
+	svc := NewService(pool)
 
 	recipe, err := svc.Create(context.Background(), userID, CreateInput{
 		Title: "Queue test 3", InstructionsNotNeeded: true, Servings: 1, MealTypes: []string{"dinner"},

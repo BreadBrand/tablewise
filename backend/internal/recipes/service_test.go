@@ -181,9 +181,6 @@ func TestCreate_InvalidMealTypeReturnsValidationError(t *testing.T) {
 	}
 }
 
-// "slice" reads naturally for things counted that way (bread, cheese) --
-// unlike "piece" it isn't dropped by formatIngredientLine, so it pluralizes
-// normally ("2 slices bread").
 func TestCreate_AcceptsSliceUnit(t *testing.T) {
 	pool := testPool(t)
 	svc := NewService(pool)
@@ -207,18 +204,11 @@ func TestCreate_AcceptsSliceUnit(t *testing.T) {
 	}
 }
 
-// Cooking vocabulary is open-ended -- rather than 400ing on every term that
-// was never pre-seeded (the old behavior this test used to assert), an
-// unrecognized unit auto-creates as a new count-type unit, the same way an
-// unrecognized ingredient name already auto-creates a new ingredients row.
 func TestCreate_UnknownUnitAutoCreatesCountUnit(t *testing.T) {
 	pool := testPool(t)
 	svc := NewService(pool)
 	userID := createTestUser(t, pool)
 	unitName := "smidgen-" + uuid.New().String()
-	// Registered before cleanupRecipe so it runs after (t.Cleanup is LIFO)
-	// -- recipe_ingredients.unit_id has no ON DELETE CASCADE, so the unit
-	// row can't be removed while the recipe still references it.
 	cleanupUnit(t, pool, unitName)
 
 	recipe, err := svc.Create(context.Background(), userID, CreateInput{
@@ -248,9 +238,6 @@ func TestCreate_UnknownUnitAutoCreatesCountUnit(t *testing.T) {
 	}
 }
 
-// Two requests racing to auto-create the same brand-new unit name must
-// resolve to one row, not error or duplicate -- ON CONFLICT DO UPDATE
-// mirrors resolveIngredient's existing dedup-on-insert pattern.
 func TestCreate_ReusesAutoCreatedUnitOnSecondUse(t *testing.T) {
 	pool := testPool(t)
 	svc := NewService(pool)

@@ -23,7 +23,6 @@ type verdictEdge struct {
 	source string
 }
 
-// listIngredients returns the ingredient of every plan-derived (non-manual) item on the list.
 func listIngredients(ctx context.Context, tx queryer, listID uuid.UUID) (map[uuid.UUID]string, error) {
 	rows, err := tx.Query(ctx,
 		`SELECT DISTINCT gli.ingredient_id, i.name
@@ -47,7 +46,6 @@ func listIngredients(ctx context.Context, tx queryer, listID uuid.UUID) (map[uui
 	return names, rows.Err()
 }
 
-// loadVerdicts returns the "same" edges and the pairs that must stay apart, among the given ingredients.
 func loadVerdicts(ctx context.Context, tx queryer, ids []uuid.UUID) (same []verdictEdge, apart map[idPair]bool, err error) {
 	apart = map[idPair]bool{}
 	rows, err := tx.Query(ctx,
@@ -75,8 +73,6 @@ func loadVerdicts(ctx context.Context, tx queryer, ids []uuid.UUID) (same []verd
 	return same, apart, rows.Err()
 }
 
-// loadPersonSeparates returns the pairs this person has said to keep separate, and also adds them
-// to apart, since a group containing one cannot be merged as a whole.
 func loadPersonSeparates(ctx context.Context, tx queryer, userID uuid.UUID, ids []uuid.UUID, apart map[idPair]bool) (map[idPair]bool, error) {
 	separates := map[idPair]bool{}
 	rows, err := tx.Query(ctx,
@@ -99,8 +95,6 @@ func loadPersonSeparates(ctx context.Context, tx queryer, userID uuid.UUID, ids 
 	return separates, rows.Err()
 }
 
-// shorterName reports whether ingredient a's name should win over b's: fewer words, then fewer
-// characters, then the lower id, so the choice is stable.
 func shorterName(names map[uuid.UUID]string, a, b uuid.UUID) bool {
 	wa, wb := len(strings.Fields(names[a])), len(strings.Fields(names[b]))
 	if wa != wb {
@@ -112,10 +106,6 @@ func shorterName(names map[uuid.UUID]string, a, b uuid.UUID) bool {
 	return bytes.Compare(a[:], b[:]) < 0
 }
 
-// applyVerdictMerges combines the ingredients on the list that stored "same" verdicts connect, as
-// whole groups, and records what it combined. It runs after a person's own merge decisions have been
-// applied. A person's "keep separate" beats a verdict, and a group that contains a pair that must stay
-// apart (a person's keep-separate or a "different" verdict) is left alone for a person to decide.
 func applyVerdictMerges(ctx context.Context, tx queryer, userID, listID uuid.UUID) error {
 	if _, err := tx.Exec(ctx, `DELETE FROM grocery_list_auto_merges WHERE grocery_list_id = $1`, listID); err != nil {
 		return err
@@ -140,7 +130,6 @@ func applyVerdictMerges(ctx context.Context, tx queryer, userID, listID uuid.UUI
 		return err
 	}
 
-	// Union-find over the "same" edges a person has not vetoed.
 	parent := map[uuid.UUID]uuid.UUID{}
 	var find func(uuid.UUID) uuid.UUID
 	find = func(x uuid.UUID) uuid.UUID {
@@ -231,10 +220,6 @@ func applyVerdictMerges(ctx context.Context, tx queryer, userID, listID uuid.UUI
 	return nil
 }
 
-// UndoAutoMerge splits an automatic merge. It records "keep separate" for the folded and kept
-// ingredients for every current member of the caller's household (a person's decisions are stored
-// per user, so recording it only for the caller would let a partner's next regeneration merge the
-// pair again), then regenerates the list. It does not cover a member who joins later.
 func (s *Service) UndoAutoMerge(ctx context.Context, userID, listID, foldedIngredientID uuid.UUID) (List, error) {
 	if err := checkListOwnership(ctx, s.pool, userID, listID); err != nil {
 		return List{}, err

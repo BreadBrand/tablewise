@@ -77,7 +77,6 @@ func newStreamFixture(t *testing.T, cfg Config) *streamFixture {
 	return &streamFixture{srv: srv, hub: hub, tickets: tickets, userID: userID, householdID: householdID}
 }
 
-// connect opens a stream with a fresh ticket and returns a reader over it.
 func (f *streamFixture) connect(t *testing.T) *bufio.Reader {
 	t.Helper()
 	ticket, err := f.tickets.Issue(f.userID)
@@ -91,7 +90,6 @@ func (f *streamFixture) connect(t *testing.T) *bufio.Reader {
 		cancel()
 		t.Fatalf("opening stream: %v", err)
 	}
-	// Registered after srv.Close, so it runs first and unblocks the handler.
 	t.Cleanup(func() { cancel(); resp.Body.Close() })
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d, want 200", resp.StatusCode)
@@ -167,9 +165,9 @@ func TestStream_DeliversEventsPublishedToTheUsersHousehold(t *testing.T) {
 func TestStream_DoesNotDeliverOtherHouseholdsEvents(t *testing.T) {
 	f := newStreamFixture(t, quietConfig())
 	r := f.connect(t)
-	readEvent(t, r) // initial ping
+	readEvent(t, r)
 
-	f.hub.Publish(uuid.New(), Event{Type: TypeGroceryListChanged, PlanID: uuid.New()}) // someone else's household
+	f.hub.Publish(uuid.New(), Event{Type: TypeGroceryListChanged, PlanID: uuid.New()})
 	mine := uuid.New()
 	f.hub.Publish(f.householdID, Event{Type: TypeGroceryListChanged, PlanID: mine})
 
@@ -185,7 +183,7 @@ func TestStream_SendsHeartbeats(t *testing.T) {
 	f := newStreamFixture(t, cfg)
 	r := f.connect(t)
 
-	for i := 0; i < 3; i++ { // the initial ping plus two interval pings
+	for i := 0; i < 3; i++ {
 		if ev := readEvent(t, r); ev.name != "ping" {
 			t.Fatalf("event %d = %q, want ping", i, ev.name)
 		}
@@ -215,7 +213,7 @@ func TestStream_ClosesAtMaxLifetime(t *testing.T) {
 func TestStream_ClosesWhenTheUserIsDisconnected(t *testing.T) {
 	f := newStreamFixture(t, quietConfig())
 	r := f.connect(t)
-	readEvent(t, r) // initial ping
+	readEvent(t, r)
 
 	f.hub.DisconnectUser(f.userID)
 	awaitEOF(t, r)

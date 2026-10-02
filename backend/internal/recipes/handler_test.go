@@ -16,8 +16,6 @@ import (
 
 var testJWTSecret = []byte("test-secret")
 
-// errorResponse decodes the {"error": {"code", "message"}} shape auth.WriteError
-// writes -- a local copy for test assertions, not a reuse of any production type.
 type errorResponse struct {
 	Error struct {
 		Code    string `json:"code"`
@@ -33,10 +31,6 @@ func newTestHandler(t *testing.T) (*Handler, *Service, uuid.UUID) {
 	return NewHandler(svc), svc, userID
 }
 
-// withUser signs a real access token for userID and runs the request through
-// the same auth.RequireAuth middleware production traffic goes through, so
-// handler tests exercise the actual context-population path rather than a
-// test-only shortcut.
 func withUser(req *http.Request, userID uuid.UUID) *http.Request {
 	token, err := auth.GenerateAccessToken(testJWTSecret, userID, 15*time.Minute)
 	if err != nil {
@@ -150,8 +144,6 @@ func TestListHandler_FiltersByMealTypeQueryParam(t *testing.T) {
 		t.Fatalf("decoding response: %v", err)
 	}
 
-	// The shared dev/test DB also has real starter recipes tagged
-	// breakfast, so assert membership rather than an exact count.
 	var foundBreakfast, foundDinner bool
 	for _, r := range resp {
 		if r.ID == breakfast.ID.String() {
@@ -328,9 +320,6 @@ func TestDeleteHandler_NonOwnerReturns403(t *testing.T) {
 	}
 }
 
-// newTestImportHandler builds a Handler whose importer allows loopback
-// targets, so tests can point it at an httptest.Server. Production wiring
-// (NewHandler) always uses the real, SSRF-guarded importer -- never this.
 func newTestImportHandler(t *testing.T) (*Handler, uuid.UUID) {
 	pool := testPool(t)
 	svc := NewService(pool)
@@ -406,9 +395,6 @@ func TestImportHandler_NoRecipeFoundReturns422(t *testing.T) {
 func TestImportHandler_FetchFailureReturns422WithGenericMessage(t *testing.T) {
 	handler, userID := newTestImportHandler(t)
 
-	// A production (non-test) handler always blocks loopback -- this
-	// exercises that same fetch-failure path via a bad port on a real host
-	// instead, so the test doesn't depend on the loopback override.
 	body, _ := json.Marshal(map[string]interface{}{"url": "http://127.0.0.1:1"})
 	req := withUser(httptest.NewRequest(http.MethodPost, "/api/v1/recipes/import", bytes.NewReader(body)), userID)
 	rec := httptest.NewRecorder()

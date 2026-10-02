@@ -66,8 +66,6 @@ func TestAddManualItem_CreatesUncheckedManualItem(t *testing.T) {
 	userID := createTestUser(t, pool)
 	planID := createTestWeek(t, pool, userID)
 	ensureUnit(t, pool, "cup", "c", "volume", 236.588)
-	// Generate an empty-but-existing list first (AddManualItem needs a
-	// grocery_lists row to attach to).
 	if _, err := svc.Generate(context.Background(), userID, planID); err != nil {
 		t.Fatalf("Generate returned error: %v", err)
 	}

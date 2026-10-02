@@ -8,10 +8,6 @@ import (
 	"tablewise/backend/internal/auth"
 )
 
-// withRecover turns a handler panic into a logged 500 JSON response. Without
-// it net/http drops the connection with no body, which the client sees as a
-// network failure. It deliberately does not wrap the ResponseWriter, so SSE
-// streaming keeps its http.Flusher.
 func withRecover(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() {

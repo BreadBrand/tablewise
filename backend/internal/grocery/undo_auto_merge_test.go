@@ -28,7 +28,6 @@ func TestUndoAutoMerge_SplitsTheListAndSticksForEveryHouseholdMember(t *testing.
 		t.Errorf("items = %v, AutoMerges = %+v, want the two lines back and nothing combined", names(undone.Items), undone.AutoMerges)
 	}
 
-	// It sticks: regenerating as either member keeps the lines apart.
 	for _, who := range []uuid.UUID{f.userID, partner} {
 		list, err := f.svc.Generate(context.Background(), who, f.planID)
 		if err != nil {

@@ -56,9 +56,6 @@ func TestGenerate_AppliesServingsMultiplier(t *testing.T) {
 	}
 }
 
-// A density with no preferred_unit_id (the seed script never sets one, see
-// backend/cmd/seed/main.go) must default to the volume base unit, not
-// weight -- a home cook's usual units are cups/tbsp, not grams.
 func TestGenerate_CrossTypeMergesViaDensity_DefaultsToVolume(t *testing.T) {
 	pool := testPool(t)
 	svc := NewService(pool)
@@ -116,10 +113,6 @@ func TestGenerate_NoDensityKeepsSeparateLines(t *testing.T) {
 	}
 }
 
-// Integration coverage for the count-unit-separation fix (BUG-5 follow-up,
-// docs/bugs.md): the unit-level fix is in aggregate_test.go, but the actual
-// risk was applyDiff colliding two different count-unit lines onto the
-// same persisted row across a regenerate -- this exercises that full path.
 func TestGenerate_DifferentCountUnitsPersistAsSeparateItemsAcrossRegenerate(t *testing.T) {
 	pool := testPool(t)
 	svc := NewService(pool)
@@ -142,9 +135,6 @@ func TestGenerate_DifferentCountUnitsPersistAsSeparateItemsAcrossRegenerate(t *t
 		t.Fatalf("Items = %+v, want 2 separate lines (slice and piece aren't interconvertible)", list.Items)
 	}
 
-	// Check one of them off, then regenerate -- the pre-fix bug collapsed
-	// both lines under one lineKey, so a regenerate could silently
-	// overwrite the checked-off row's quantity/unit with the other line's.
 	checked, err := svc.SetItemChecked(context.Background(), userID, list.Items[0].ID, true)
 	if err != nil {
 		t.Fatalf("SetItemChecked returned error: %v", err)
@@ -252,8 +242,6 @@ func TestDeleteList_RemovesListAndItsItems(t *testing.T) {
 		t.Errorf("leftover grocery_list_items = %d, want 0 (should cascade)", itemCount)
 	}
 
-	// A later Generate for the same plan must succeed, not collide with a
-	// leftover row -- this is the "start over" use case DeleteList exists for.
 	if _, err := svc.Generate(context.Background(), userID, planID); err != nil {
 		t.Errorf("Generate after delete returned error: %v, want a fresh list to be created", err)
 	}
@@ -286,14 +274,6 @@ func TestDeleteList_NotFoundForUnknownList(t *testing.T) {
 	}
 }
 
-// --- Regenerate diff rules ---
-
-// Regression coverage for an already-planned week reflecting an edit made
-// to the *recipe itself* afterward (as opposed to a plan_slots-level change
-// like servings_multiplier, which the other Regenerate_* tests exercise).
-// Generate's fetchRawLines joins recipe_ingredients live rather than
-// snapshotting it at assign-time, so editing a recipe already on this
-// week's plan should show up on the next Generate/regenerate call.
 func TestRegenerate_ReflectsRecipeIngredientQuantityEditedAfterPlanning(t *testing.T) {
 	pool := testPool(t)
 	svc := NewService(pool)
@@ -312,9 +292,6 @@ func TestRegenerate_ReflectsRecipeIngredientQuantityEditedAfterPlanning(t *testi
 		t.Fatalf("initial Quantity = %v, want 1", list.Items[0].Quantity)
 	}
 
-	// Simulate editing the recipe (not the plan slot) the way
-	// recipes.Service.Update does: delete and re-insert its ingredient
-	// lines with the new quantity.
 	if _, err := pool.Exec(context.Background(), `DELETE FROM recipe_ingredients WHERE recipe_id = $1`, recipe); err != nil {
 		t.Fatalf("clearing recipe ingredients: %v", err)
 	}
@@ -359,7 +336,6 @@ func TestRegenerate_UpdatesQuantityInPlaceAndKeepsCheckedState(t *testing.T) {
 		t.Fatalf("SetItemChecked returned error: %v", err)
 	}
 
-	// Bump the servings multiplier so the required quantity changes.
 	_, err = pool.Exec(context.Background(), `UPDATE plan_slots SET servings_multiplier = 3 WHERE id = $1`, slotID)
 	if err != nil {
 		t.Fatalf("bumping servings multiplier: %v", err)
@@ -591,9 +567,7 @@ func TestGenerate_LeftoverSlotDoesNotDoubleCountAlongsideNormalSlotForSameRecipe
 	ingredientID := createTestIngredient(t, pool, "flour-"+uuid.New().String())
 	recipe := createTestRecipeWithIngredient(t, pool, userID, ingredientID, cupID, 2)
 
-	// Normal slot: Monday dinner, contributes 2 cups.
 	addPlanSlot(t, pool, planID, recipe, 1, "dinner", 1)
-	// Leftover slot for the same recipe: Thursday dinner, must contribute nothing.
 	leftoverSlotID := addPlanSlot(t, pool, planID, recipe, 4, "dinner", 1)
 	if _, err := pool.Exec(context.Background(), `UPDATE plan_slots SET is_leftover = true WHERE id = $1`, leftoverSlotID); err != nil {
 		t.Fatalf("marking slot as leftover: %v", err)
@@ -612,9 +586,6 @@ func TestGenerate_LeftoverSlotDoesNotDoubleCountAlongsideNormalSlotForSameRecipe
 	}
 }
 
-// Regenerating rewrites only the lines whose quantity or unit changed. The
-// row's xmin is the transaction that last wrote it, so an untouched line keeps
-// its xmin and a changed one gets a new one.
 func TestGenerate_RegenerateOnlyWritesLinesThatChanged(t *testing.T) {
 	pool := testPool(t)
 	svc := NewService(pool)

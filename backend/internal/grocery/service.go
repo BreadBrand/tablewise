@@ -31,29 +31,22 @@ type Item struct {
 	QuantityUpdatedSinceChecked bool
 }
 
-// AutoMerge records that two ingredients on a list were combined because a stored verdict says
-// they are one purchase, so the page can say so after the merged line is gone.
 type AutoMerge struct {
 	FoldedIngredientID uuid.UUID
 	FoldedName         string
 	KeptName           string
-	Source             string // "rules" or "llm"
+	Source             string
 }
 
 type List struct {
-	ID          uuid.UUID
-	GeneratedAt time.Time
-	Status      string
-	ApprovedAt  *time.Time
-	Items       []Item
-	// Stale reports that the plan needs something different from what the list
-	// was last generated for. AutoRegenerate additionally says regenerating
-	// cannot undo anything the user did (see applyStaleness). Both are only
-	// filled in by GetForPlan; a list just returned by Generate is fresh.
+	ID             uuid.UUID
+	GeneratedAt    time.Time
+	Status         string
+	ApprovedAt     *time.Time
+	Items          []Item
 	Stale          bool
 	AutoRegenerate bool
-	// AutoMerges lists what the last generation combined automatically (see verdicts.go).
-	AutoMerges []AutoMerge
+	AutoMerges     []AutoMerge
 }
 
 type Service struct {
@@ -61,20 +54,15 @@ type Service struct {
 	notifier Notifier
 }
 
-// Notifier receives a household-scoped event after a grocery mutation has
-// committed. It is optional: a nil notifier makes every publish a no-op.
 type Notifier interface {
 	Publish(householdID uuid.UUID, ev events.Event)
 }
 
-// WithNotifier attaches a Notifier and returns the service for chaining.
 func (s *Service) WithNotifier(n Notifier) *Service {
 	s.notifier = n
 	return s
 }
 
-// listTarget resolves a list to the plan and household an event about it
-// should be addressed to.
 func listTarget(ctx context.Context, q queryer, listID uuid.UUID) (planID, householdID uuid.UUID, err error) {
 	err = q.QueryRow(ctx,
 		`SELECT wp.id, wp.household_id FROM grocery_lists gl
@@ -85,10 +73,6 @@ func listTarget(ctx context.Context, q queryer, listID uuid.UUID) (planID, house
 	return planID, householdID, err
 }
 
-// notify publishes best-effort: the mutation has already committed, so a
-// failure here (or a caller that already gave up) must never fail the request.
-// The context is detached from cancellation but keeps its values, so the
-// origin tag survives.
 func (s *Service) notify(ctx context.Context, eventType string, planID, householdID uuid.UUID) {
 	if s.notifier == nil {
 		return
@@ -136,8 +120,6 @@ func checkPlanOwnership(ctx context.Context, q queryer, userID, planID uuid.UUID
 	return nil
 }
 
-// queryer is the subset of pgxpool.Pool / pgx.Tx used by helpers shared
-// between top-level Service methods and code running inside a transaction.
 type queryer interface {
 	QueryRow(ctx context.Context, sql string, args ...interface{}) pgx.Row
 	Query(ctx context.Context, sql string, args ...interface{}) (pgx.Rows, error)
@@ -163,8 +145,6 @@ func getBaseUnits(ctx context.Context, q queryer) (map[string]unitRef, error) {
 	return result, rows.Err()
 }
 
-// GetForPlan returns the already-generated grocery list for a plan, or
-// ErrNotFound if POST .../grocery-list hasn't been called yet.
 func (s *Service) GetForPlan(ctx context.Context, userID, planID uuid.UUID) (List, error) {
 	if err := checkPlanOwnership(ctx, s.pool, userID, planID); err != nil {
 		return List{}, err
@@ -189,17 +169,10 @@ func (s *Service) GetForPlan(ctx context.Context, userID, planID uuid.UUID) (Lis
 	return list, nil
 }
 
-// DeleteList removes a plan's grocery list entirely (grocery_list_items
-// cascades via its FK). weekly_plan_id is UNIQUE on grocery_lists, so a
-// later Generate for the same plan starts fresh rather than colliding with
-// a leftover row -- this is the "start over" escape hatch when a list has
-// drifted too far from what the user actually wants (wrong items checked,
-// stale manual additions, etc.) to fix by editing it in place.
 func (s *Service) DeleteList(ctx context.Context, userID, listID uuid.UUID) error {
 	if err := checkListOwnership(ctx, s.pool, userID, listID); err != nil {
 		return err
 	}
-	// Resolve where the event goes before the row it is resolved from is gone.
 	var planID, householdID uuid.UUID
 	var targetErr error
 	if s.notifier != nil {

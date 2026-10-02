@@ -185,4 +185,3 @@ func writeHouseholdError(w http.ResponseWriter, r *http.Request, err error) {
 		auth.WriteInternalError(w, r, err)
 	}
 }
-

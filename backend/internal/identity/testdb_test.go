@@ -11,8 +11,6 @@ import (
 	"github.com/joho/godotenv"
 )
 
-// txForTest gives every test its own transaction, rolled back at the end, so nothing is left
-// in the dev database (which also holds real data).
 func txForTest(t *testing.T) pgx.Tx {
 	t.Helper()
 	if os.Getenv("DATABASE_URL") == "" {

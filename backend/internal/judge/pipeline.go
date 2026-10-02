@@ -12,21 +12,10 @@ import (
 	"tablewise/backend/internal/identity"
 )
 
-// ListReapplier is satisfied by *grocery.Service. judge never imports
-// grocery (that would be a needless coupling for a background worker); the
-// interface is defined on the consuming side, matched structurally.
 type ListReapplier interface {
 	ReapplyVerdictsForIngredients(ctx context.Context, ingredientIDs []uuid.UUID) error
 }
 
-// Pipeline is the in-process, one-worker queue described in the spec's
-// "Producing verdicts (background)": a small buffered channel, no
-// persistence -- if the process restarts mid-job, the pair simply falls
-// back to asking a person. There is no automatic re-queue when a list is
-// built; an operator re-runs the `-backfill-identity` command to judge any
-// pairs a dropped job, a restart, a 401 pause or a daily cap left unjudged
-// (grocery.ReapplyVerdictsForIngredients only pushes an already-stored
-// verdict onto a list; it never causes one to be produced).
 type Pipeline struct {
 	db        identity.DB
 	judge     Judge
@@ -43,9 +32,6 @@ func NewPipeline(db identity.DB, j Judge, tracker *StatusTracker, model string, 
 	}
 }
 
-// Enqueue is non-blocking: a full queue drops the batch and logs it rather
-// than stalling the recipe-save request path that calls it. In practice the
-// queue only fills under a very large batch import with no worker running.
 func (p *Pipeline) Enqueue(ingredientIDs []uuid.UUID) {
 	if len(ingredientIDs) == 0 {
 		return
@@ -57,9 +43,6 @@ func (p *Pipeline) Enqueue(ingredientIDs []uuid.UUID) {
 	}
 }
 
-// Start launches the single worker goroutine and returns immediately. The
-// worker exits when ctx is cancelled; the returned channel is closed once it
-// has, so callers can wait for in-flight work to finish.
 func (p *Pipeline) Start(ctx context.Context) <-chan struct{} {
 	done := make(chan struct{})
 	go func() {
@@ -80,9 +63,6 @@ func (p *Pipeline) Start(ctx context.Context) <-chan struct{} {
 	return done
 }
 
-// ingredientName looks up a single ingredient's current name. identity.DB
-// only exposes Query/Exec (both pgx.Tx and *pgxpool.Pool satisfy it), so a
-// single-row lookup goes through Query rather than QueryRow.
 func ingredientName(ctx context.Context, db identity.DB, ingredientID uuid.UUID) (string, error) {
 	rows, err := db.Query(ctx, `SELECT name FROM ingredients WHERE id = $1`, ingredientID)
 	if err != nil {
@@ -102,9 +82,6 @@ func ingredientName(ctx context.Context, db identity.DB, ingredientID uuid.UUID)
 	return name, rows.Err()
 }
 
-// judgeOne is the per-ingredient unit of work: find unjudged similar
-// candidates, ask the judge (respecting the daily cap), store what comes
-// back, and reapply to any list already holding the pair.
 func (p *Pipeline) judgeOne(ctx context.Context, ingredientID uuid.UUID) error {
 	name, err := ingredientName(ctx, p.db, ingredientID)
 	if err != nil {
@@ -120,7 +97,7 @@ func (p *Pipeline) judgeOne(ctx context.Context, ingredientID uuid.UUID) error {
 	}
 	if !p.tracker.TryReserveCall(time.Now()) {
 		log.Printf("judge: daily call cap reached, skipping %q", name)
-		return nil // paused or capped for the day; the pair stays unjudged, a person is asked
+		return nil
 	}
 
 	pairs := make([]Pair, len(candidates))

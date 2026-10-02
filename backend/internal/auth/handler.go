@@ -16,10 +16,6 @@ type Handler struct {
 
 type HandlerOption func(*Handler)
 
-// WithSecureCookies controls the refresh cookie's Secure flag. Defaults to
-// true (production-safe); pass false only for local dev over plain
-// http://localhost, where a Secure cookie is silently dropped by some
-// browsers.
 func WithSecureCookies(secure bool) HandlerOption {
 	return func(h *Handler) { h.secureCookies = secure }
 }
@@ -192,9 +188,6 @@ type deleteAccountBody struct {
 	Password string `json:"password"`
 }
 
-// DeleteAccount permanently deletes the caller's account. A wrong password is
-// 403, not 401: the frontend treats every 401 as an expired session and would
-// refresh and retry instead of showing the error.
 func (h *Handler) DeleteAccount(w http.ResponseWriter, r *http.Request) {
 	userID, ok := RequireUserID(w, r)
 	if !ok {

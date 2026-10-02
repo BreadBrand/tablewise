@@ -6,12 +6,8 @@ import (
 	"github.com/google/uuid"
 )
 
-// judgeSimilarityThreshold matches grocery's similarityThreshold: the same
-// pg_trgm cutoff used to flag a pair as possibly-the-same for a person.
 const judgeSimilarityThreshold = 0.4
 
-// maxCandidatesPerIngredient caps one judge call's pair count (spec: "at
-// most 40 per call"), ordered by closest match first.
 const maxCandidatesPerIngredient = 40
 
 type CandidatePair struct {
@@ -19,9 +15,6 @@ type CandidatePair struct {
 	OtherName string
 }
 
-// CandidatesForJudge returns existing ingredients similar enough to
-// ingredientName to be worth a judge call, excluding any that already have
-// a stored verdict with ingredientID (from rules or an earlier judge run).
 func CandidatesForJudge(ctx context.Context, db DB, ingredientID uuid.UUID, ingredientName string) ([]CandidatePair, error) {
 	rows, err := db.Query(ctx,
 		`SELECT i.id, i.name
@@ -53,16 +46,12 @@ func CandidatesForJudge(ctx context.Context, db DB, ingredientID uuid.UUID, ingr
 
 type JudgedVerdict struct {
 	AID, BID      uuid.UUID
-	Verdict       string // "same", "different", or "unsure"
+	Verdict       string
 	Reason        string
 	Model         string
 	PromptVersion int
 }
 
-// RecordJudgeVerdicts writes each verdict with source 'llm'. A pair whose
-// stored row is source 'rules' is left alone (rules are deterministic and
-// win); an existing 'llm' row is replaced, which is how re-judging with a
-// newer prompt version or model works. Returns how many rows it wrote.
 func RecordJudgeVerdicts(ctx context.Context, db DB, verdicts []JudgedVerdict) (int64, error) {
 	var written int64
 	for _, v := range verdicts {

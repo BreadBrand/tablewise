@@ -12,9 +12,6 @@ type contextKey int
 
 const userIDContextKey contextKey = iota
 
-// RequireAuth returns middleware that rejects requests without a valid
-// Authorization: Bearer <access token> header, and otherwise makes the
-// caller's user id available via UserIDFromContext.
 func RequireAuth(jwtSecret []byte) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

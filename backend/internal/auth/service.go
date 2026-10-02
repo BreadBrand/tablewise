@@ -24,13 +24,8 @@ var (
 
 const minPasswordLength = 8
 
-// maxPasswordBytes is bcrypt's input limit; it rejects anything longer rather
-// than truncating, so a longer password has to be refused up front.
 const maxPasswordBytes = 72
 
-// emailPattern is a deliberately permissive sanity check, not full RFC 5322
-// validation — the only thing that actually proves an address works is
-// sending mail to it.
 var emailPattern = regexp.MustCompile(`^[^\s@]+@[^\s@]+\.[^\s@]+$`)
 
 type User struct {
@@ -63,10 +58,6 @@ func NewService(pool *pgxpool.Pool, jwtSecret []byte, accessTokenTTL, refreshTok
 	}
 }
 
-// NormalizeEmail is the one canonical form of an address: trimmed and
-// lowercased. Everything that stores or looks up users.email goes through it
-// (the database also enforces lowercase), so the same mailbox can't become two
-// accounts.
 func NormalizeEmail(email string) string {
 	return strings.ToLower(strings.TrimSpace(email))
 }
@@ -126,9 +117,6 @@ func (s *Service) Login(ctx context.Context, email, password, userAgent string) 
 	return s.issueTokens(ctx, user, userAgent)
 }
 
-// RefreshAccessToken exchanges a valid, unexpired, unrevoked refresh token
-// for a new access token. The refresh token itself is left as-is — the
-// client keeps using it until it expires or the user logs out.
 func (s *Service) RefreshAccessToken(ctx context.Context, refreshToken string) (string, error) {
 	userID, err := s.userIDForActiveRefreshToken(ctx, refreshToken)
 	if err != nil {
@@ -154,9 +142,6 @@ func (s *Service) userIDForActiveRefreshToken(ctx context.Context, refreshToken 
 	return userID, nil
 }
 
-// Logout revokes the one refresh_tokens row matching refreshToken. An
-// unrecognized token is a no-op — a stale or already-cleared cookie should
-// still let the client complete a logout.
 func (s *Service) Logout(ctx context.Context, refreshToken string) error {
 	_, err := s.pool.Exec(ctx,
 		`UPDATE refresh_tokens SET revoked_at = now()
@@ -166,8 +151,6 @@ func (s *Service) Logout(ctx context.Context, refreshToken string) error {
 	return err
 }
 
-// LogoutAll revokes every refresh_tokens row belonging to the user
-// identified by refreshToken, ending every session for that account.
 func (s *Service) LogoutAll(ctx context.Context, refreshToken string) error {
 	userID, err := s.userIDForActiveRefreshToken(ctx, refreshToken)
 	if err != nil {
@@ -182,9 +165,6 @@ func (s *Service) LogoutAll(ctx context.Context, refreshToken string) error {
 	return err
 }
 
-// issueTokens creates a new refresh_tokens row for user and pairs it with a
-// freshly signed access token. Shared by Signup and Login since both end a
-// successful auth flow the same way.
 func (s *Service) issueTokens(ctx context.Context, user User, userAgent string) (AuthResult, error) {
 	refreshToken, refreshHash, err := GenerateRefreshToken()
 	if err != nil {

@@ -18,14 +18,14 @@ func TestIsPubliclyRoutable(t *testing.T) {
 		{"public IPv4", "93.184.216.34", true},
 		{"loopback IPv4", "127.0.0.1", false},
 		{"loopback IPv6", "::1", false},
-		{"link-local IPv4", "169.254.169.254", false}, // cloud metadata endpoint
+		{"link-local IPv4", "169.254.169.254", false},
 		{"private class A", "10.0.0.5", false},
 		{"private class B", "172.16.0.5", false},
 		{"private class C", "192.168.1.5", false},
 		{"unspecified", "0.0.0.0", false},
 		{"this-network 0.0.0.0/8", "0.1.2.3", false},
 		{"carrier-grade NAT low edge", "100.64.0.0", false},
-		{"carrier-grade NAT", "100.100.100.200", false}, // Alibaba Cloud metadata lives here
+		{"carrier-grade NAT", "100.100.100.200", false},
 		{"carrier-grade NAT high edge", "100.127.255.255", false},
 		{"just below carrier-grade NAT", "100.63.255.255", true},
 		{"just above carrier-grade NAT", "100.128.0.0", true},
@@ -226,10 +226,6 @@ func TestExtractJSONLDRecipe_NoJSONLDAtAll(t *testing.T) {
 	}
 }
 
-// TestFetchAndParseRecipe_Integration exercises the real fetch path against a
-// local httptest server. Loopback is blocked by isPubliclyRoutable in
-// production, so this test injects an allow-loopback override that only
-// exists for tests -- see newImporterForTest.
 func TestFetchAndParseRecipe_Integration(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`<html><head><script type="application/ld+json">
@@ -287,7 +283,7 @@ func TestFetchAndParseRecipe_BlocksPrivateIPInProduction(t *testing.T) {
 	}))
 	defer server.Close()
 
-	imp := newImporter() // production importer, no loopback override
+	imp := newImporter()
 	_, err := imp.fetchAndParseRecipe(t.Context(), server.URL)
 	if !errors.Is(err, ErrFetchFailed) {
 		t.Fatalf("error = %v, want ErrFetchFailed", err)

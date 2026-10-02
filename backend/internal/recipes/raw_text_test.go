@@ -7,11 +7,6 @@ import (
 	"github.com/google/uuid"
 )
 
-// A recipe line shows exactly what the recipe says (recipe_ingredients.raw_text),
-// independent of ingredients.name, which is the name grocery matching uses. Today
-// the two are always equal; these tests pin the seam so a later normalization of
-// ingredients.name cannot change what a recipe displays.
-
 func TestCreate_StoresTheTypedTextAsTheRecipeLine(t *testing.T) {
 	pool := testPool(t)
 	svc := NewService(pool)
@@ -89,7 +84,6 @@ func TestCreate_ALinkedIngredientKeepsItsCanonicalNameSeparateFromTheTypedText(t
 		t.Errorf("Get line = %q, want %q", got, typed)
 	}
 
-	// The link and the canonical name are untouched, and no ingredient was made for the typed text.
 	var linkedID uuid.UUID
 	var name string
 	if err := pool.QueryRow(context.Background(),
@@ -154,7 +148,6 @@ func TestGet_KeepsShowingTheRecipesOwnTextAfterTheIngredientIsRenamed(t *testing
 	}
 	cleanupRecipe(t, pool, recipe.ID)
 
-	// A later normalization pass (or a rename) changes the matching name.
 	renamed := "garlic-" + uuid.New().String()
 	if _, err := pool.Exec(context.Background(),
 		`UPDATE ingredients SET name = $1 WHERE id = (SELECT ingredient_id FROM recipe_ingredients WHERE recipe_id = $2)`, renamed, recipe.ID,

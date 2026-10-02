@@ -9,13 +9,11 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-// DB is what the store needs; both pgx.Tx and *pgxpool.Pool satisfy it.
 type DB interface {
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
 	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
 }
 
-// OrderedPair orders two ids the way the verdict and decision tables require (a < b).
 func OrderedPair(a, b uuid.UUID) (lo, hi uuid.UUID) {
 	if bytes.Compare(a[:], b[:]) > 0 {
 		return b, a
@@ -28,7 +26,6 @@ type namedIngredient struct {
 	name string
 }
 
-// loadIngredients reads the whole catalogue first, so no rows are open when the inserts run.
 func loadIngredients(ctx context.Context, db DB) ([]namedIngredient, error) {
 	rows, err := db.Query(ctx, `SELECT id, name FROM ingredients`)
 	if err != nil {
@@ -46,8 +43,6 @@ func loadIngredients(ctx context.Context, db DB) ([]namedIngredient, error) {
 	return all, rows.Err()
 }
 
-// recordSame stores a rules verdict of "same" and returns 1 if it wrote or replaced a row. A rules
-// row is left alone; a row from any other source is replaced, since rules are deterministic.
 func recordSame(ctx context.Context, db DB, a, b uuid.UUID) (int64, error) {
 	lo, hi := OrderedPair(a, b)
 	tag, err := db.Exec(ctx,
@@ -64,8 +59,6 @@ func recordSame(ctx context.Context, db DB, a, b uuid.UUID) (int64, error) {
 	return tag.RowsAffected(), nil
 }
 
-// RecordRulesVerdicts compares a newly created ingredient with every other ingredient and stores a
-// "same" verdict for each one whose MatchKey is equal. It returns how many rows it wrote.
 func RecordRulesVerdicts(ctx context.Context, db DB, newID uuid.UUID, newName string) (int64, error) {
 	key := MatchKey(newName)
 	if key == "" {
@@ -89,15 +82,12 @@ func RecordRulesVerdicts(ctx context.Context, db DB, newID uuid.UUID, newName st
 	return written, nil
 }
 
-// BackfillResult reports what BackfillRules did.
 type BackfillResult struct {
-	Ingredients int   // ingredients looked at
-	Groups      int   // groups of two or more ingredients sharing a key
-	Verdicts    int64 // verdict rows written or replaced
+	Ingredients int
+	Groups      int
+	Verdicts    int64
 }
 
-// BackfillRules writes a "same" verdict for every pair of existing ingredients that share a key.
-// It is safe to run repeatedly: a second run writes nothing.
 func BackfillRules(ctx context.Context, db DB) (BackfillResult, error) {
 	all, err := loadIngredients(ctx, db)
 	if err != nil {

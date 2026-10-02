@@ -7,8 +7,6 @@ import (
 	"github.com/google/uuid"
 )
 
-// Grocery matching uses the canonical ingredients.name, never a recipe's own line
-// text: a recipe that says "butter, melted" still puts "butter" on the list.
 func TestGenerate_UsesTheCanonicalIngredientNameNotTheRecipesLineText(t *testing.T) {
 	pool := testPool(t)
 	svc := NewService(pool)

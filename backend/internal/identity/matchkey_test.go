@@ -4,7 +4,6 @@ import "testing"
 
 func TestMatchKey(t *testing.T) {
 	cases := []struct{ name, want string }{
-		// Prep clauses are cut, and the last word is made singular.
 		{"garlic cloves, minced", "garlic clove"},
 		{"garlic cloves, roasted", "garlic clove"},
 		{"garlic cloves, grated or minced", "garlic clove"},
@@ -25,16 +24,12 @@ func TestMatchKey(t *testing.T) {
 		{"chicken (about 3 lb), cubed", "chicken"},
 		{"  Garlic Cloves,   Minced ", "garlic clove"},
 
-		// A comma that is part of the name is left alone: only a tail made entirely of
-		// prep or filler words is cut.
 		{"boneless, skinless chicken breasts", "boneless, skinless chicken breast"},
 		{"tomato paste, 6-oz can", "tomato paste, 6-oz can"},
 
-		// Alternatives keep their "or", so they equal only themselves.
 		{"butter or oil", "butter or oil"},
 		{"red or yellow onion, sliced", "red or yellow onion"},
 
-		// Singularizing is conservative.
 		{"tomatoes", "tomato"},
 		{"berries", "berry"},
 		{"molasses", "molasses"},
@@ -81,7 +76,7 @@ func TestMatchKey_PrepVariantsShareAKeyButDifferentIngredientsDoNot(t *testing.T
 		{"butter", "peanut butter"},
 		{"butter", "butter or oil"},
 		{"ground beef", "ground pork"},
-		{"kosher salt", "salt"}, // a variety merge: for the judge in phase 2, not for rules
+		{"kosher salt", "salt"},
 		{"red onion", "red or yellow onion"},
 	}
 	for _, pair := range different {

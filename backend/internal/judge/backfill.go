@@ -10,7 +10,6 @@ import (
 	"tablewise/backend/internal/identity"
 )
 
-// BackfillResult summarizes one BackfillJudge run.
 type BackfillResult struct {
 	PairsConsidered int
 	VerdictsWritten int64
@@ -21,11 +20,6 @@ type similarPair struct {
 	aName, bName string
 }
 
-// BackfillJudge judges every existing pair of ingredients similar enough to
-// have been flagged (similarity > 0.4) that has no verdict yet, plus every
-// stored llm verdict from an older prompt version. It respects the same
-// daily cap as the live pipeline and stops early (returning what it has so
-// far, with no error) if the cap is reached -- safe to run again later.
 func BackfillJudge(ctx context.Context, db identity.DB, j Judge, tracker *StatusTracker, model string) (BackfillResult, error) {
 	rows, err := db.Query(ctx,
 		`SELECT a.id, a.name, b.id, b.name
@@ -65,7 +59,7 @@ func BackfillJudge(ctx context.Context, db identity.DB, j Judge, tracker *Status
 
 		if !tracker.TryReserveCall(time.Now()) {
 			log.Printf("judge: daily call cap reached, stopping backfill early (%d/%d pairs considered)", start, len(pairs))
-			return result, nil // cap reached; re-run later for the rest
+			return result, nil
 		}
 
 		wire := make([]Pair, len(batch))

@@ -11,9 +11,6 @@ import (
 	"github.com/joho/godotenv"
 )
 
-// testPool returns a pool against the real dev Postgres instance. Recipe
-// CRUD is tested end-to-end against the actual schema (constraints, unique
-// ingredient names, cascade deletes) rather than mocked.
 func testPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 
@@ -57,9 +54,6 @@ func createTestUser(t *testing.T, pool *pgxpool.Pool) uuid.UUID {
 	return id
 }
 
-// ensureUnit returns the id of a units row with the given name, creating it
-// if it doesn't already exist (units are seed data shared across tests, not
-// per-test fixtures to clean up).
 func ensureUnit(t *testing.T, pool *pgxpool.Pool, name, abbreviation, unitType string, conversionToBase float64) uuid.UUID {
 	t.Helper()
 
@@ -86,11 +80,6 @@ func cleanupRecipe(t *testing.T, pool *pgxpool.Pool, recipeID uuid.UUID) {
 	})
 }
 
-// cleanupUnit removes a units row by name. Unlike ensureUnit's shared seed
-// units, a unit a test auto-creates via resolveUnit's unknown-unit fallback
-// (a random uuid-suffixed name, never reused) is a genuine per-test
-// artifact that would otherwise accumulate in the shared dev database
-// across every test run.
 func cleanupUnit(t *testing.T, pool *pgxpool.Pool, name string) {
 	t.Helper()
 	t.Cleanup(func() {
@@ -98,9 +87,6 @@ func cleanupUnit(t *testing.T, pool *pgxpool.Pool, name string) {
 	})
 }
 
-// joinHousehold merges b into a's household, the same end-state Accept
-// produces -- used directly by SQL here so recipes/plans/grocery tests
-// don't need to depend on the household package.
 func joinHousehold(t *testing.T, pool *pgxpool.Pool, a, b uuid.UUID) {
 	t.Helper()
 	var aHousehold uuid.UUID

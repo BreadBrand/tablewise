@@ -9,10 +9,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// createLoadTestRecipe seeds a recipe with several ingredient lines (unlike
-// createTestRecipeWithIngredient's single line), so
-// TestGenerate_FullWeekCompletesWithinNFR1Target can approximate a real
-// recipe's ingredient count.
 func createLoadTestRecipe(t *testing.T, pool *pgxpool.Pool, ownerID uuid.UUID, ingredientIDs []uuid.UUID, unitID uuid.UUID) uuid.UUID {
 	t.Helper()
 	ctx := context.Background()
@@ -46,12 +42,6 @@ func createLoadTestRecipe(t *testing.T, pool *pgxpool.Pool, ownerID uuid.UUID, i
 	return recipeID
 }
 
-// TestGenerate_FullWeekCompletesWithinNFR1Target verifies NFR1: grocery
-// list generation for a full week of ~15-20 recipes completes without
-// noticeable lag (target: under 1s). The threshold is generous relative to
-// the target (2s, not 1s) so a slower/loaded CI runner doesn't turn a
-// perf-margin question into test flakiness -- the elapsed time is logged
-// either way so a genuine regression toward the 1s target is still visible.
 func TestGenerate_FullWeekCompletesWithinNFR1Target(t *testing.T) {
 	pool := testPool(t)
 	svc := NewService(pool)
@@ -59,15 +49,11 @@ func TestGenerate_FullWeekCompletesWithinNFR1Target(t *testing.T) {
 	planID := createTestWeek(t, pool, userID)
 	cupID := ensureUnit(t, pool, "cup", "c", "volume", 236.588)
 
-	// 30 distinct ingredients shared across recipes -- enough overlap that
-	// aggregation actually has merging to do, not just distinct lines.
 	ingredientIDs := make([]uuid.UUID, 30)
 	for i := range ingredientIDs {
 		ingredientIDs[i] = createTestIngredient(t, pool, "load-ingredient-"+uuid.New().String())
 	}
 
-	// 18 recipes, 8 ingredients each, drawn from the shared pool of 30 --
-	// a typical week's worth per docs/mvp-requirements.md's NFR1 target.
 	const numRecipes = 18
 	const ingredientsPerRecipe = 8
 	recipeIDs := make([]uuid.UUID, numRecipes)
@@ -79,9 +65,6 @@ func TestGenerate_FullWeekCompletesWithinNFR1Target(t *testing.T) {
 		recipeIDs[i] = createLoadTestRecipe(t, pool, userID, lines, cupID)
 	}
 
-	// 7 days x 3 meals (breakfast/lunch/dinner) = 21 slots, cycling through
-	// the 18 recipes so a few repeat across the week (leftovers-style),
-	// same as a real plan would.
 	mealTypes := []string{"breakfast", "lunch", "dinner"}
 	slotIndex := 0
 	for day := 0; day < 7; day++ {

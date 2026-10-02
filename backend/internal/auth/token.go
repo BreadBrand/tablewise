@@ -16,8 +16,6 @@ var ErrAccessTokenInvalid = errors.New("access token is invalid or expired")
 
 func ParseAccessToken(secret []byte, tokenString string) (uuid.UUID, error) {
 	claims := &jwt.RegisteredClaims{}
-	// Only HS256 is ever issued, and a token must carry an expiry: jwt v5
-	// otherwise accepts a signed token with none, which would never lapse.
 	_, err := jwt.ParseWithClaims(tokenString, claims, func(token *jwt.Token) (interface{}, error) {
 		return secret, nil
 	}, jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}), jwt.WithExpirationRequired())
@@ -43,9 +41,6 @@ func GenerateAccessToken(secret []byte, userID uuid.UUID, ttl time.Duration) (st
 	return token.SignedString(secret)
 }
 
-// GenerateRefreshToken returns a random opaque token and its hash. Only the
-// hash is persisted (mirrors password_hash) so a leaked database dump can't
-// be used to forge sessions.
 func GenerateRefreshToken() (token string, hash string, err error) {
 	buf := make([]byte, 32)
 	if _, err := rand.Read(buf); err != nil {

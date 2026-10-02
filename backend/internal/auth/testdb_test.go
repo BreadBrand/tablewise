@@ -9,10 +9,6 @@ import (
 	"github.com/joho/godotenv"
 )
 
-// testPool returns a pool against the real dev Postgres instance (see
-// docker-compose.yml). Signup is tested end-to-end against the users table
-// rather than mocked, per the requirements doc's emphasis on real query
-// behavior (constraints, unique violations) over interface fakes.
 func testPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 

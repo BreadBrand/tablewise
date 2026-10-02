@@ -217,7 +217,7 @@ func TestPublish_RejectedMutationPublishesNothing(t *testing.T) {
 
 func TestPublish_NilNotifierIsANoOp(t *testing.T) {
 	pool := testPool(t)
-	svc := NewService(pool) // no notifier, like every pre-existing test
+	svc := NewService(pool)
 	userID := createTestUser(t, pool)
 	planID := createTestWeek(t, pool, userID)
 	listID := createEmptyList(t, pool, planID)

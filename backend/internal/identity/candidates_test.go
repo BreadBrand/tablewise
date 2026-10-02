@@ -13,10 +13,6 @@ func TestCandidatesForJudge_FindsSimilarUnjudgedIngredients(t *testing.T) {
 	u := uuid.New().String()
 	salt := newIngredient(t, tx, "idt-cand-"+u+" salt")
 	kosher := newIngredient(t, tx, "idt-cand-"+u+" kosher salt")
-	// Deliberately does NOT share the "idt-cand-"+u prefix with salt/kosher: a
-	// shared random-UUID prefix would itself dominate trigram similarity and
-	// make this ingredient look spuriously similar regardless of the words
-	// that actually distinguish it.
 	unrelated := newIngredient(t, tx, "idt-unrelated-"+uuid.New().String()+" flour")
 	_ = unrelated
 

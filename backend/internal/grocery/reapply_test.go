@@ -30,15 +30,6 @@ func TestReapplyVerdictsForIngredients_MergesAnAlreadyGeneratedList(t *testing.T
 	}
 }
 
-// TestReapplyVerdictsForIngredients_ASecondUnrelatedReapplyDoesNotDropAnEarlierMerge
-// is the regression test for the reapplyOne fix: reapplyOne used to only run
-// applyExistingMergeDecisions + applyVerdictMerges, skipping applyDiff.
-// applyVerdictMerges wipes and rebuilds grocery_list_auto_merges from the
-// list's *current* items every time it runs; since mergeItemsForIngredients
-// deletes a folded ingredient's item row, a second reapply (triggered by an
-// unrelated verdict on the same list) could no longer see the earlier fold's
-// target and would drop its auto-merge record -- even though the ingredient
-// was still folded in, just no longer visibly or undoably so.
 func TestReapplyVerdictsForIngredients_ASecondUnrelatedReapplyDoesNotDropAnEarlierMerge(t *testing.T) {
 	f := newVerdictFixture(t)
 	a := f.planned(t, "eggs", 1)
@@ -61,8 +52,6 @@ func TestReapplyVerdictsForIngredients_ASecondUnrelatedReapplyDoesNotDropAnEarli
 	}
 	first := list.AutoMerges[0]
 
-	// A second, unrelated verdict on the same list must not disturb the
-	// first merge's visibility or undoability.
 	f.verdict(t, c, d, "same", "llm")
 	if err := f.svc.ReapplyVerdictsForIngredients(context.Background(), []uuid.UUID{c, d}); err != nil {
 		t.Fatalf("ReapplyVerdictsForIngredients (c, d): %v", err)
@@ -98,7 +87,6 @@ func TestReapplyVerdictsForIngredients_IgnoresListsThatDoNotHaveTheIngredients(t
 	f.planned(t, "eggs", 1)
 	f.generate(t)
 
-	// Neither of these ids is on any list -- this must be a no-op, not an error.
 	if err := f.svc.ReapplyVerdictsForIngredients(context.Background(), []uuid.UUID{uuid.New(), uuid.New()}); err != nil {
 		t.Errorf("ReapplyVerdictsForIngredients with unrelated ids: %v", err)
 	}

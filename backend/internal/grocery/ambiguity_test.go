@@ -8,10 +8,6 @@ import (
 	"github.com/google/uuid"
 )
 
-// similarNamePair returns two ingredient names that share a common random
-// suffix (so trigram similarity stays high regardless of the base words,
-// keeping the test robust to threshold tuning) while remaining unique
-// across test runs.
 func similarNamePair() (a, b string) {
 	token := uuid.New().String()
 	return "olive oil " + token, "extra virgin olive oil " + token
@@ -192,8 +188,6 @@ func TestResolveAmbiguity_DecisionAppliesSilentlyOnFutureGenerate(t *testing.T) 
 		t.Fatalf("ResolveAmbiguity returned error: %v", err)
 	}
 
-	// A brand new plan/list for the same user and same two ingredients
-	// should merge them automatically, without surfacing the pair again.
 	planID2 := createTestWeekOn(t, pool, userID, "2026-09-13")
 	recipeA2 := createTestRecipeWithIngredient(t, pool, userID, ingA, cupID, 1)
 	recipeB2 := createTestRecipeWithIngredient(t, pool, userID, ingB, cupID, 1)
@@ -315,8 +309,6 @@ func TestGenerate_RevertsApprovalWhenNewAmbiguityAppears(t *testing.T) {
 		t.Fatalf("Approve returned error: %v", err)
 	}
 
-	// Adding a name-similar ingredient's recipe to the same plan should
-	// introduce a fresh, undecided ambiguous pair.
 	ingB := createTestIngredient(t, pool, nameB)
 	recipeB := createTestRecipeWithIngredient(t, pool, userID, ingB, cupID, 1)
 	addPlanSlot(t, pool, planID, recipeB, 1, "lunch", 1)
@@ -411,8 +403,6 @@ func TestGenerate_RevertsApprovalWhenNewUnitConflictAppears(t *testing.T) {
 		t.Fatalf("Approve returned error: %v", err)
 	}
 
-	// Adding a weight-unit line for the same ingredient (no density on
-	// file) should introduce a fresh unit conflict.
 	recipeB := createTestRecipeWithIngredient(t, pool, userID, milk, gramID, 50)
 	addPlanSlot(t, pool, planID, recipeB, 1, "lunch", 1)
 

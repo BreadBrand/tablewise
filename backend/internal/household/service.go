@@ -1,7 +1,3 @@
-// Package household implements household accounts (FR: household
-// members, invites): resolving a user's household for scoping, and
-// managing invites between users, including accepting, declining, and
-// leaving a household.
 package household
 
 import (
@@ -18,7 +14,6 @@ import (
 )
 
 var (
-	// ErrValidation wraps a specific, user-facing validation message.
 	ErrValidation = errors.New("validation failed")
 	ErrNotFound   = errors.New("invite not found")
 	ErrForbidden  = errors.New("not permitted to act on this invite")
@@ -47,15 +42,10 @@ type Service struct {
 	disconnector SessionDisconnector
 }
 
-// SessionDisconnector closes a user's open live-sync streams. It is called
-// when their household changes so they reconnect and resolve the new one;
-// without it they would keep receiving events for the household they left.
 type SessionDisconnector interface {
 	DisconnectUser(userID uuid.UUID)
 }
 
-// WithDisconnector attaches a SessionDisconnector and returns the service for
-// chaining. It is optional: nil makes disconnecting a no-op.
 func (s *Service) WithDisconnector(d SessionDisconnector) *Service {
 	s.disconnector = d
 	return s
@@ -75,9 +65,6 @@ func validationErrorf(format string, args ...interface{}) error {
 	return fmt.Errorf("%w: %s", ErrValidation, fmt.Sprintf(format, args...))
 }
 
-// HouseholdIDForUser resolves userID's current household. Every user has
-// exactly one household_members row (see migration 000024's trigger), so
-// this never returns ErrNotFound for a real user.
 func (s *Service) HouseholdIDForUser(ctx context.Context, userID uuid.UUID) (uuid.UUID, error) {
 	var householdID uuid.UUID
 	err := s.pool.QueryRow(ctx, `SELECT household_id FROM household_members WHERE user_id = $1`, userID).Scan(&householdID)
@@ -118,10 +105,6 @@ func householdSize(ctx context.Context, tx pgx.Tx, householdID uuid.UUID) (int, 
 	return count, err
 }
 
-// Invite creates a pending invite from invitingUserID to whoever owns
-// invitedEmail. Rejects (ErrValidation) if: no account has that email,
-// the inviting household is already full, or the target's own household
-// is already full (they'd need to leave it first — see Leave).
 func (s *Service) Invite(ctx context.Context, invitingUserID uuid.UUID, invitedEmail string) (Invite, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -188,8 +171,6 @@ func (s *Service) Invite(ctx context.Context, invitingUserID uuid.UUID, invitedE
 	return invite, nil
 }
 
-// ListInvites returns userID's pending invites, split into ones they sent
-// and ones they received.
 func (s *Service) ListInvites(ctx context.Context, userID uuid.UUID) (sent []Invite, received []Invite, err error) {
 	rows, err := s.pool.Query(ctx,
 		`SELECT hi.id, hi.household_id, hi.inviting_user_id, iu.email, hi.invited_user_id, tu.email, hi.status, hi.created_at
@@ -221,7 +202,6 @@ func (s *Service) ListInvites(ctx context.Context, userID uuid.UUID) (sent []Inv
 	return sent, received, rows.Err()
 }
 
-// Cancel lets the inviting user withdraw their own pending invite.
 func (s *Service) Cancel(ctx context.Context, userID, inviteID uuid.UUID) error {
 	return s.setStatus(ctx, userID, inviteID, "canceled", true)
 }
@@ -246,14 +226,6 @@ func (s *Service) setStatus(ctx context.Context, userID, inviteID uuid.UUID, sta
 	return err
 }
 
-// Accept moves the invited user into the inviting household. Only the
-// invited user may accept their own invite.
-//
-// The invite row, the invitee's membership row and the target household row
-// are locked (in that order) so concurrent accepts serialise: a second accept
-// of the same invite finds it no longer pending, and two different invitees
-// can't both take the last seat. Everything is then re-checked under those
-// locks, because an invite can outlive the circumstances it was sent in.
 func (s *Service) Accept(ctx context.Context, userID, inviteID uuid.UUID) (Invite, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -330,8 +302,6 @@ func (s *Service) Accept(ctx context.Context, userID, inviteID uuid.UUID) (Invit
 	return invite, nil
 }
 
-// cancelSentInvites voids userID's pending invites. They name the household
-// userID is leaving, which they can no longer speak for.
 func cancelSentInvites(ctx context.Context, tx pgx.Tx, userID uuid.UUID) error {
 	_, err := tx.Exec(ctx,
 		`UPDATE household_invites SET status = 'canceled', responded_at = now()
@@ -340,14 +310,10 @@ func cancelSentInvites(ctx context.Context, tx pgx.Tx, userID uuid.UUID) error {
 	return err
 }
 
-// Decline lets the invited user reject a pending invite.
 func (s *Service) Decline(ctx context.Context, userID, inviteID uuid.UUID) error {
 	return s.setStatus(ctx, userID, inviteID, "declined", false)
 }
 
-// Leave removes userID from their current household and gives them a
-// brand-new, empty solo household -- the remaining household member(s)
-// keep the shared plans/grocery lists/recipes.
 func (s *Service) Leave(ctx context.Context, userID uuid.UUID) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {

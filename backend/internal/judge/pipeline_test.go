@@ -13,7 +13,6 @@ import (
 	"tablewise/backend/internal/identity/identitytest"
 )
 
-// fakeJudge lets tests script verdicts without a network call.
 type fakeJudge struct {
 	reply  func(pairs []Pair) []Verdict
 	mu     sync.Mutex
@@ -204,7 +203,7 @@ func TestPipeline_JudgeOne_NoCandidatesMakesNoCall(t *testing.T) {
 func TestPipeline_JudgeOne_RespectsTheDailyCap(t *testing.T) {
 	db, saltID, _ := newPipelineFixture(t)
 	fj := &fakeJudge{reply: func(pairs []Pair) []Verdict { return nil }}
-	tracker := NewStatusTracker(true, 0) // cap already exhausted
+	tracker := NewStatusTracker(true, 0)
 	p := NewPipeline(db, fj, tracker, "test-model", &fakeReapplier{})
 
 	if err := p.judgeOne(context.Background(), saltID); err != nil {
@@ -223,8 +222,6 @@ func TestPipeline_Enqueue_ProcessesThroughTheWorker(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := p.Start(ctx)
-	// The worker shares the test's transaction, so it must have stopped before
-	// cleanup rolls that transaction back.
 	t.Cleanup(func() { cancel(); <-done })
 	p.Enqueue([]uuid.UUID{saltID})
 

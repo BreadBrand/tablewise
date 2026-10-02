@@ -54,9 +54,6 @@ func createTestUser(t *testing.T, pool *pgxpool.Pool) uuid.UUID {
 	return id
 }
 
-// createTestRecipe seeds a minimal recipe row directly via SQL -- plan
-// tests only care about a recipe's id/title/visibility, not its
-// ingredients, so this avoids depending on the recipes package.
 func createTestRecipe(t *testing.T, pool *pgxpool.Pool, ownerUserID *uuid.UUID, sourceType, title string) uuid.UUID {
 	t.Helper()
 
@@ -73,11 +70,6 @@ func createTestRecipe(t *testing.T, pool *pgxpool.Pool, ownerUserID *uuid.UUID, 
 
 	t.Cleanup(func() {
 		ctx := context.Background()
-		// plan_slots.recipe_id has no ON DELETE CASCADE (deliberately --
-		// production shouldn't silently cascade-delete plan history), so
-		// clear any referencing slots first regardless of test cleanup
-		// ordering, or the recipe delete below silently no-ops on an FK
-		// violation and leaks the row.
 		_, _ = pool.Exec(ctx, `DELETE FROM plan_slots WHERE recipe_id = $1`, id)
 		_, _ = pool.Exec(ctx, `DELETE FROM recipes WHERE id = $1`, id)
 	})

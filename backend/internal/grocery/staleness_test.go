@@ -51,7 +51,6 @@ func (f stalenessFixture) get(t *testing.T) List {
 	return list
 }
 
-// plan adds a recipe needing `quantity` cups of `ingredient` to the plan.
 func (f stalenessFixture) plan(t *testing.T, ingredient uuid.UUID, quantity float64) (recipeID, slotID uuid.UUID) {
 	t.Helper()
 	recipeID = createTestRecipeWithIngredient(t, f.pool, f.userID, ingredient, f.cupID, quantity)
@@ -116,7 +115,7 @@ func TestGetForPlan_StaleWhenARecipeIngredientQuantityChanges(t *testing.T) {
 
 func TestGetForPlan_AutoRegenerateWhenTheListWasMadeOnAnEmptyPlan(t *testing.T) {
 	f := newStalenessFixture(t)
-	f.generate(t) // the plan has no slots yet
+	f.generate(t)
 	f.plan(t, f.flour, 2)
 
 	got := f.get(t)
@@ -144,8 +143,6 @@ func TestGetForPlan_NoAutoRegenerateWhenTheUserRemovedEveryPlanItem(t *testing.T
 	f := newStalenessFixture(t)
 	f.plan(t, f.flour, 2)
 	list := f.generate(t)
-	// The user deliberately clears the list. It now looks like a list with no
-	// plan items, but it was generated against a non-empty plan.
 	f.exec(t, `DELETE FROM grocery_list_items WHERE grocery_list_id = $1`, list.ID)
 	f.plan(t, f.egg, 1)
 
@@ -161,7 +158,7 @@ func TestGetForPlan_NoAutoRegenerateWhenTheUserRemovedEveryPlanItem(t *testing.T
 func TestGetForPlan_AdoptsTheCurrentPlanForAListWithNoStoredFingerprint(t *testing.T) {
 	f := newStalenessFixture(t)
 	f.plan(t, f.flour, 2)
-	listID := createEmptyList(t, f.pool, f.planID) // plan_hash is NULL, as for a pre-existing list
+	listID := createEmptyList(t, f.pool, f.planID)
 
 	if got := f.get(t); got.Stale || got.AutoRegenerate {
 		t.Fatalf("Stale=%v AutoRegenerate=%v, want both false on first read", got.Stale, got.AutoRegenerate)
@@ -197,7 +194,7 @@ func TestGenerate_ClearsStaleness(t *testing.T) {
 
 func TestGenerate_KeepsManualItemsWhenFillingAListMadeOnAnEmptyPlan(t *testing.T) {
 	f := newStalenessFixture(t)
-	list := f.generate(t) // empty plan
+	list := f.generate(t)
 	if _, err := f.svc.AddManualItem(context.Background(), f.userID, list.ID, "ketchup", 1, ""); err != nil {
 		t.Fatalf("AddManualItem: %v", err)
 	}

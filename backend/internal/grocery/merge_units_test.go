@@ -7,11 +7,6 @@ import (
 	"github.com/google/uuid"
 )
 
-// The reported butter case, through the real path: "butter" needs 10 tbsp
-// (volume) and "butter, melted" needs 20 g (weight), and the user has already
-// decided to merge the two. The merge recombines the lines through
-// aggregateLines, so the result must stay in tablespoons rather than turning
-// into milliliters.
 func TestGenerate_MergeDecisionCombiningTablespoonsAndGramsStaysInTablespoons(t *testing.T) {
 	pool := testPool(t)
 	ctx := context.Background()
@@ -26,7 +21,6 @@ func TestGenerate_MergeDecisionCombiningTablespoonsAndGramsStaysInTablespoons(t 
 	meltedID := createTestIngredient(t, pool, "butter, melted-"+uuid.New().String())
 	setIngredientDensity(t, pool, butterID, 0.9552)
 
-	// The table stores each pair in sorted id order.
 	lo, hi := sortIDs(butterID, meltedID)
 	if _, err := pool.Exec(ctx,
 		`INSERT INTO ingredient_merge_decisions (user_id, ingredient_a_id, ingredient_b_id, decision, keep_ingredient_id)

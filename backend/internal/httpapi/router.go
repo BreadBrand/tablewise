@@ -1,4 +1,3 @@
-// Package httpapi wires feature handlers into the top-level HTTP mux.
 package httpapi
 
 import (
