@@ -76,9 +76,9 @@ new text, as when creating.
 |---|---|---|---|---|
 | GET | /plans?weekStart=YYYY-MM-DD | — | `200` `WeeklyPlan` (creates an empty one if none exists for that week yet) | FR12, FR17 |
 | GET | /plans | — | `200` `[WeeklyPlanSummary]` — list of the user's weeks, for navigating past/future | FR17 |
-| POST | /plans/:id/slots | `{ dayOfWeek, mealType, slotOrder, recipeId, servingsMultiplier }` | `201` `PlanSlot` | FR13, FR14 |
+| POST | /plans/:id/slots | `{ dayOfWeek, mealType, slotOrder, recipeId, servingsMultiplier }`. In a list week send neither `dayOfWeek` nor `mealType` (omit them or send `null`); sending only one of the two is `400`. A grid week requires both and a list week refuses them (`400`) | `201` `PlanSlot` | FR13, FR14 |
 | PUT | /plans/:id/slots/:slotId | `{ servingsMultiplier }` | `200` `PlanSlot` | FR15 |
-| PUT | /plans/:id/slots/:slotId/move | `{ dayOfWeek, mealType, slotOrder }` | `200` `PlanSlot` — relocates an already-placed slot to a different day/meal-type/position, e.g. dragging it between grid cells, instead of removing it and re-adding a fresh assignment. Deliberately separate from the `servingsMultiplier` update above | (feature backlog, see `docs/backlog.md`) |
+| PUT | /plans/:id/slots/:slotId/move | `{ dayOfWeek, mealType, slotOrder }` | `200` `PlanSlot` — relocates an already-placed slot to a different day/meal-type/position, e.g. dragging it between grid cells, instead of removing it and re-adding a fresh assignment. Deliberately separate from the `servingsMultiplier` update above | (feature backlog, see `docs/backlog.md`) A list week has nothing to move between: `400`. |
 | DELETE | /plans/:id/slots/:slotId | — | `204` | FR16 |
 | DELETE | /plans/:id/slots | — | `204` — clears every slot from the plan without deleting the plan itself ("reset plan") | (feature backlog, see `docs/backlog.md`) |
 
@@ -87,6 +87,8 @@ new text, as when creating.
 {
   "id": "uuid",
   "weekStartDate": "2026-09-07",
+  "mode": "grid",
+  "modeLocked": false,
   "slots": [
     {
       "id": "uuid",
@@ -99,6 +101,8 @@ new text, as when creating.
   ]
 }
 ```
+
+`mode` is `"grid"` or `"list"`. `modeLocked` is true when the week has any slot or a grocery list. In a list week every slot's `dayOfWeek` and `mealType` are `null`, and slots are shown in `slotOrder`.
 
 ## Grocery List
 

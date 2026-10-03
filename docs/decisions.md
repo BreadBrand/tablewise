@@ -166,6 +166,14 @@ On desktop the layout pins the page to the window height, so the recipe list and
 
 Applies to: the planner on desktop.
 
+### Recipes in a list week have no day or meal
+
+A week planned as a list holds recipes with no day and no meal, so `plan_slots.day_of_week` and `meal_type` are nullable together: both set (a grid week) or both null (a list week). The database enforces the pairing and the server enforces which one a week accepts, because the check needs the week's mode and a column constraint cannot see another table. A list week also refuses leftover slots and moves, since both depend on a position that does not exist there. A request that gives a day without a meal, or a meal without a day, is rejected instead of guessing, because a missing day used to mean Sunday.
+
+Grocery generation and the staleness fingerprint need no change: they never read the day or the meal, so a list week produces its list exactly as a grid week does.
+
+Applies to: adding, moving and reading plan slots.
+
 ## Grocery list
 
 ### Different count units never merge, and a count unit is part of a line's identity

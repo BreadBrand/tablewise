@@ -629,3 +629,166 @@ func TestListWeeks_ReturnsOnlyCallingUsersWeeks(t *testing.T) {
 		t.Errorf("ListWeeks(A) = %v, should not include B's plan", weeks)
 	}
 }
+
+func newListPlan(t *testing.T, svc *Service, userID uuid.UUID) WeeklyPlan {
+	t.Helper()
+	plan, err := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek returned error: %v", err)
+	}
+	setPlanMode(t, svc.pool, plan.ID, ModeList)
+	return plan
+}
+
+func TestAddSlot_ListPlanStoresARecipeWithNoDayOrMeal(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	plan := newListPlan(t, svc, userID)
+	recipeID := createTestRecipe(t, pool, &userID, "manual", "Chili")
+
+	slot, err := svc.AddSlot(context.Background(), userID, plan.ID, AddSlotInput{
+		Unscheduled: true, SlotOrder: 0, RecipeID: recipeID, ServingsMultiplier: 2,
+	})
+	if err != nil {
+		t.Fatalf("AddSlot returned error: %v", err)
+	}
+	if slot.Scheduled {
+		t.Error("Scheduled = true, want false for a list-week slot")
+	}
+
+	reloaded, err := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek returned error: %v", err)
+	}
+	if len(reloaded.Slots) != 1 || reloaded.Slots[0].Scheduled || reloaded.Slots[0].Recipe.Title != "Chili" {
+		t.Errorf("Slots = %+v, want one unscheduled Chili slot", reloaded.Slots)
+	}
+}
+
+func TestAddSlot_ListPlanRejectsADayAndMeal(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	plan := newListPlan(t, svc, userID)
+	recipeID := createTestRecipe(t, pool, &userID, "manual", "Chili")
+
+	_, err := svc.AddSlot(context.Background(), userID, plan.ID, AddSlotInput{
+		DayOfWeek: 1, MealType: "dinner", RecipeID: recipeID, ServingsMultiplier: 1,
+	})
+	if !errors.Is(err, ErrValidation) {
+		t.Errorf("err = %v, want ErrValidation", err)
+	}
+}
+
+func TestAddSlot_GridPlanRejectsAnUnscheduledRecipe(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	plan, err := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek returned error: %v", err)
+	}
+	recipeID := createTestRecipe(t, pool, &userID, "manual", "Chili")
+
+	_, err = svc.AddSlot(context.Background(), userID, plan.ID, AddSlotInput{
+		Unscheduled: true, RecipeID: recipeID, ServingsMultiplier: 1,
+	})
+	if !errors.Is(err, ErrValidation) {
+		t.Errorf("err = %v, want ErrValidation", err)
+	}
+}
+
+func TestAddSlot_ListPlanRejectsLeftovers(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	plan := newListPlan(t, svc, userID)
+	recipeID := createTestRecipe(t, pool, &userID, "manual", "Chili")
+
+	_, err := svc.AddSlot(context.Background(), userID, plan.ID, AddSlotInput{
+		Unscheduled: true, IsLeftover: true, RecipeID: recipeID, ServingsMultiplier: 1,
+	})
+	if !errors.Is(err, ErrValidation) {
+		t.Errorf("err = %v, want ErrValidation", err)
+	}
+}
+
+func TestUpdateSlotServings_WorksOnAnUnscheduledSlot(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	plan := newListPlan(t, svc, userID)
+	recipeID := createTestRecipe(t, pool, &userID, "manual", "Chili")
+	slot, err := svc.AddSlot(context.Background(), userID, plan.ID, AddSlotInput{
+		Unscheduled: true, RecipeID: recipeID, ServingsMultiplier: 1,
+	})
+	if err != nil {
+		t.Fatalf("AddSlot returned error: %v", err)
+	}
+
+	updated, err := svc.UpdateSlotServings(context.Background(), userID, plan.ID, slot.ID, 3)
+	if err != nil {
+		t.Fatalf("UpdateSlotServings returned error: %v", err)
+	}
+	if updated.ServingsMultiplier != 3 || updated.Scheduled {
+		t.Errorf("updated = %+v, want multiplier 3 and unscheduled", updated)
+	}
+}
+
+func TestMoveSlot_IsRefusedOnAListPlan(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	plan := newListPlan(t, svc, userID)
+	recipeID := createTestRecipe(t, pool, &userID, "manual", "Chili")
+	slot, err := svc.AddSlot(context.Background(), userID, plan.ID, AddSlotInput{
+		Unscheduled: true, RecipeID: recipeID, ServingsMultiplier: 1,
+	})
+	if err != nil {
+		t.Fatalf("AddSlot returned error: %v", err)
+	}
+
+	_, err = svc.MoveSlot(context.Background(), userID, plan.ID, slot.ID, 1, "dinner", 0)
+	if !errors.Is(err, ErrValidation) {
+		t.Errorf("err = %v, want ErrValidation", err)
+	}
+}
+
+func TestGetOrCreateWeek_ReportsTheModeAndWhetherItIsLocked(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	plan, err := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek returned error: %v", err)
+	}
+	if plan.Mode != ModeGrid || plan.ModeLocked {
+		t.Fatalf("new plan = mode %q locked %v, want grid and unlocked", plan.Mode, plan.ModeLocked)
+	}
+
+	recipeID := createTestRecipe(t, pool, &userID, "manual", "Oatmeal")
+	if _, err := svc.AddSlot(context.Background(), userID, plan.ID, AddSlotInput{
+		DayOfWeek: 0, MealType: "breakfast", RecipeID: recipeID, ServingsMultiplier: 1,
+	}); err != nil {
+		t.Fatalf("AddSlot returned error: %v", err)
+	}
+	locked, err := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek returned error: %v", err)
+	}
+	if !locked.ModeLocked {
+		t.Error("ModeLocked = false after a recipe was added, want true")
+	}
+
+	if err := svc.ResetWeek(context.Background(), userID, plan.ID); err != nil {
+		t.Fatalf("ResetWeek returned error: %v", err)
+	}
+	reset, err := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek returned error: %v", err)
+	}
+	if reset.ModeLocked {
+		t.Error("ModeLocked = true after the plan was reset with no grocery list, want false")
+	}
+}

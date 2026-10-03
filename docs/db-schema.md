@@ -91,6 +91,7 @@ This table is what allows "2 cups flour" and "240g flour" to merge into one groc
 | id | uuid, PK | |
 | user_id | uuid, FK → users.id, not null | |
 | week_start_date | date, not null | |
+| mode | text, not null, default 'grid' | 'grid' \| 'list'. A list week's slots have no day or meal; see docs/decisions.md |
 | created_at | timestamptz, not null, default now() | |
 | | | unique (user_id, week_start_date) |
 
@@ -99,8 +100,8 @@ This table is what allows "2 cups flour" and "240g flour" to merge into one groc
 |---|---|---|
 | id | uuid, PK | |
 | weekly_plan_id | uuid, FK → weekly_plans.id, not null | |
-| day_of_week | integer, not null | 0–6 |
-| meal_type | text, not null | 'breakfast' \| 'lunch' \| 'dinner' \| 'snack' |
+| day_of_week | integer, nullable | 0–6; null only in a list week |
+| meal_type | text, nullable | 'breakfast' \| 'lunch' \| 'dinner' \| 'snack'; null exactly when day_of_week is null (check constraint plan_slots_day_and_meal_together) |
 | slot_order | integer, not null, default 0 | supports multiple snack slots per day |
 | recipe_id | uuid, FK → recipes.id, not null | no `ON DELETE CASCADE`, deliberately: deleting a recipe must not silently delete plan history, so a recipe still on a plan cannot be deleted until its slots are cleared |
 | servings_multiplier | numeric, not null, default 1 | |

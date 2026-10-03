@@ -24,6 +24,20 @@ var validMealTypes = map[string]bool{
 	"snack":     true,
 }
 
+const (
+	ModeGrid = "grid"
+	ModeList = "list"
+)
+
+const (
+	lockShare  = "FOR SHARE"
+	lockUpdate = "FOR UPDATE"
+)
+
+type rowQuerier interface {
+	QueryRow(ctx context.Context, sql string, args ...interface{}) pgx.Row
+}
+
 type SlotRecipe struct {
 	ID    uuid.UUID
 	Title string
@@ -31,6 +45,7 @@ type SlotRecipe struct {
 
 type PlanSlot struct {
 	ID                 uuid.UUID
+	Scheduled          bool
 	DayOfWeek          int
 	MealType           string
 	SlotOrder          int
@@ -39,24 +54,37 @@ type PlanSlot struct {
 	IsLeftover         bool
 }
 
+func (p *PlanSlot) setPosition(day *int, meal *string) {
+	if day == nil || meal == nil {
+		p.Scheduled = false
+		return
+	}
+	p.Scheduled = true
+	p.DayOfWeek = *day
+	p.MealType = *meal
+}
+
 type WeeklyPlan struct {
 	ID            uuid.UUID
 	WeekStartDate time.Time
+	Mode          string
+	ModeLocked    bool
 	Slots         []PlanSlot
 }
 
-type WeeklyPlanSummary struct {
-	ID            uuid.UUID
-	WeekStartDate time.Time
-}
-
 type AddSlotInput struct {
+	Unscheduled        bool
 	DayOfWeek          int
 	MealType           string
 	SlotOrder          int
 	RecipeID           uuid.UUID
 	ServingsMultiplier float64
 	IsLeftover         bool
+}
+
+type WeeklyPlanSummary struct {
+	ID            uuid.UUID
+	WeekStartDate time.Time
 }
 
 type Service struct {
@@ -79,6 +107,28 @@ func householdIDForUser(ctx context.Context, q interface {
 	return householdID, err
 }
 
+func planIsLocked(ctx context.Context, q rowQuerier, planID uuid.UUID) (bool, error) {
+	var locked bool
+	err := q.QueryRow(ctx,
+		`SELECT EXISTS (SELECT 1 FROM plan_slots WHERE weekly_plan_id = $1)
+		     OR EXISTS (SELECT 1 FROM grocery_lists WHERE weekly_plan_id = $1)`,
+		planID,
+	).Scan(&locked)
+	return locked, err
+}
+
+func lockPlanMode(ctx context.Context, tx pgx.Tx, planID uuid.UUID, lock string) (string, error) {
+	var mode string
+	err := tx.QueryRow(ctx, `SELECT mode FROM weekly_plans WHERE id = $1 `+lock, planID).Scan(&mode)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", ErrNotFound
+		}
+		return "", err
+	}
+	return mode, nil
+}
+
 func (s *Service) GetOrCreateWeek(ctx context.Context, userID uuid.UUID, weekStart time.Time) (WeeklyPlan, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -95,9 +145,14 @@ func (s *Service) GetOrCreateWeek(ctx context.Context, userID uuid.UUID, weekSta
 	err = tx.QueryRow(ctx,
 		`INSERT INTO weekly_plans (user_id, household_id, week_start_date) VALUES ($1, $2, $3)
 		 ON CONFLICT (household_id, week_start_date) DO UPDATE SET household_id = EXCLUDED.household_id
-		 RETURNING id, week_start_date`,
+		 RETURNING id, week_start_date, mode`,
 		userID, householdID, weekStart,
-	).Scan(&plan.ID, &plan.WeekStartDate)
+	).Scan(&plan.ID, &plan.WeekStartDate, &plan.Mode)
+	if err != nil {
+		return WeeklyPlan{}, err
+	}
+
+	plan.ModeLocked, err = planIsLocked(ctx, tx, plan.ID)
 	if err != nil {
 		return WeeklyPlan{}, err
 	}
@@ -142,11 +197,17 @@ func (s *Service) ListWeeks(ctx context.Context, userID uuid.UUID) ([]WeeklyPlan
 }
 
 func (s *Service) AddSlot(ctx context.Context, userID, planID uuid.UUID, input AddSlotInput) (PlanSlot, error) {
-	if input.DayOfWeek < 0 || input.DayOfWeek > 6 {
-		return PlanSlot{}, validationErrorf("dayOfWeek must be between 0 and 6")
-	}
-	if !validMealTypes[input.MealType] {
-		return PlanSlot{}, validationErrorf("invalid meal type %q", input.MealType)
+	if input.Unscheduled {
+		if input.IsLeftover {
+			return PlanSlot{}, validationErrorf("a list week has no leftover slots")
+		}
+	} else {
+		if input.DayOfWeek < 0 || input.DayOfWeek > 6 {
+			return PlanSlot{}, validationErrorf("dayOfWeek must be between 0 and 6")
+		}
+		if !validMealTypes[input.MealType] {
+			return PlanSlot{}, validationErrorf("invalid meal type %q", input.MealType)
+		}
 	}
 	if input.ServingsMultiplier <= 0 {
 		return PlanSlot{}, validationErrorf("servingsMultiplier must be greater than zero")
@@ -160,6 +221,17 @@ func (s *Service) AddSlot(ctx context.Context, userID, planID uuid.UUID, input A
 
 	if err := checkPlanOwnership(ctx, tx, userID, planID); err != nil {
 		return PlanSlot{}, err
+	}
+
+	mode, err := lockPlanMode(ctx, tx, planID, lockShare)
+	if err != nil {
+		return PlanSlot{}, err
+	}
+	if input.Unscheduled && mode != ModeList {
+		return PlanSlot{}, validationErrorf("this week is planned by day, so a recipe needs a day and a meal")
+	}
+	if !input.Unscheduled && mode != ModeGrid {
+		return PlanSlot{}, validationErrorf("this week is planned as a list, so a recipe has no day or meal")
 	}
 
 	var recipeTitle string
@@ -178,18 +250,24 @@ func (s *Service) AddSlot(ctx context.Context, userID, planID uuid.UUID, input A
 	}
 
 	slot := PlanSlot{
-		DayOfWeek:          input.DayOfWeek,
-		MealType:           input.MealType,
+		Scheduled:          !input.Unscheduled,
 		SlotOrder:          input.SlotOrder,
 		ServingsMultiplier: input.ServingsMultiplier,
 		Recipe:             SlotRecipe{ID: input.RecipeID, Title: recipeTitle},
 		IsLeftover:         input.IsLeftover,
 	}
+	var day, meal interface{}
+	if !input.Unscheduled {
+		slot.DayOfWeek = input.DayOfWeek
+		slot.MealType = input.MealType
+		day = input.DayOfWeek
+		meal = input.MealType
+	}
 	err = tx.QueryRow(ctx,
 		`INSERT INTO plan_slots (weekly_plan_id, day_of_week, meal_type, slot_order, recipe_id, servings_multiplier, is_leftover)
 		 VALUES ($1, $2, $3, $4, $5, $6, $7)
 		 RETURNING id`,
-		planID, input.DayOfWeek, input.MealType, input.SlotOrder, input.RecipeID, input.ServingsMultiplier, input.IsLeftover,
+		planID, day, meal, input.SlotOrder, input.RecipeID, input.ServingsMultiplier, input.IsLeftover,
 	).Scan(&slot.ID)
 	if err != nil {
 		return PlanSlot{}, err
@@ -218,19 +296,21 @@ func (s *Service) UpdateSlotServings(ctx context.Context, userID, planID, slotID
 
 	var slot PlanSlot
 	var recipeID uuid.UUID
+	var day *int
+	var meal *string
 	err = tx.QueryRow(ctx,
 		`UPDATE plan_slots SET servings_multiplier = $1
 		 WHERE id = $2 AND weekly_plan_id = $3
 		 RETURNING id, day_of_week, meal_type, slot_order, recipe_id, servings_multiplier, is_leftover`,
 		multiplier, slotID, planID,
-	).Scan(&slot.ID, &slot.DayOfWeek, &slot.MealType, &slot.SlotOrder, &recipeID, &slot.ServingsMultiplier, &slot.IsLeftover)
+	).Scan(&slot.ID, &day, &meal, &slot.SlotOrder, &recipeID, &slot.ServingsMultiplier, &slot.IsLeftover)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return PlanSlot{}, ErrNotFound
 		}
 		return PlanSlot{}, err
 	}
-
+	slot.setPosition(day, meal)
 	var title string
 	if err := tx.QueryRow(ctx, `SELECT title FROM recipes WHERE id = $1`, recipeID).Scan(&title); err != nil {
 		return PlanSlot{}, err
@@ -261,21 +341,31 @@ func (s *Service) MoveSlot(ctx context.Context, userID, planID, slotID uuid.UUID
 		return PlanSlot{}, err
 	}
 
+	mode, err := lockPlanMode(ctx, tx, planID, lockShare)
+	if err != nil {
+		return PlanSlot{}, err
+	}
+	if mode != ModeGrid {
+		return PlanSlot{}, validationErrorf("a list week has no days or meals to move a recipe between")
+	}
+
 	var slot PlanSlot
 	var recipeID uuid.UUID
+	var day *int
+	var meal *string
 	err = tx.QueryRow(ctx,
 		`UPDATE plan_slots SET day_of_week = $1, meal_type = $2, slot_order = $3
 		 WHERE id = $4 AND weekly_plan_id = $5
 		 RETURNING id, day_of_week, meal_type, slot_order, recipe_id, servings_multiplier, is_leftover`,
 		dayOfWeek, mealType, slotOrder, slotID, planID,
-	).Scan(&slot.ID, &slot.DayOfWeek, &slot.MealType, &slot.SlotOrder, &recipeID, &slot.ServingsMultiplier, &slot.IsLeftover)
+	).Scan(&slot.ID, &day, &meal, &slot.SlotOrder, &recipeID, &slot.ServingsMultiplier, &slot.IsLeftover)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return PlanSlot{}, ErrNotFound
 		}
 		return PlanSlot{}, err
 	}
-
+	slot.setPosition(day, meal)
 	var title string
 	if err := tx.QueryRow(ctx, `SELECT title FROM recipes WHERE id = $1`, recipeID).Scan(&title); err != nil {
 		return PlanSlot{}, err
@@ -361,9 +451,12 @@ func (s *Service) loadSlots(ctx context.Context, planID uuid.UUID) ([]PlanSlot, 
 	slots := []PlanSlot{}
 	for rows.Next() {
 		var s PlanSlot
-		if err := rows.Scan(&s.ID, &s.DayOfWeek, &s.MealType, &s.SlotOrder, &s.ServingsMultiplier, &s.IsLeftover, &s.Recipe.ID, &s.Recipe.Title); err != nil {
+		var day *int
+		var meal *string
+		if err := rows.Scan(&s.ID, &day, &meal, &s.SlotOrder, &s.ServingsMultiplier, &s.IsLeftover, &s.Recipe.ID, &s.Recipe.Title); err != nil {
 			return nil, err
 		}
+		s.setPosition(day, meal)
 		slots = append(slots, s)
 	}
 	return slots, rows.Err()

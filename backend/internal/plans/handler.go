@@ -28,8 +28,8 @@ type slotRecipeResponse struct {
 
 type slotResponse struct {
 	ID                 string             `json:"id"`
-	DayOfWeek          int                `json:"dayOfWeek"`
-	MealType           string             `json:"mealType"`
+	DayOfWeek          *int               `json:"dayOfWeek"`
+	MealType           *string            `json:"mealType"`
 	SlotOrder          int                `json:"slotOrder"`
 	Recipe             slotRecipeResponse `json:"recipe"`
 	ServingsMultiplier float64            `json:"servingsMultiplier"`
@@ -37,20 +37,26 @@ type slotResponse struct {
 }
 
 func toSlotResponse(s PlanSlot) slotResponse {
-	return slotResponse{
+	resp := slotResponse{
 		ID:                 s.ID.String(),
-		DayOfWeek:          s.DayOfWeek,
-		MealType:           s.MealType,
 		SlotOrder:          s.SlotOrder,
 		Recipe:             slotRecipeResponse{ID: s.Recipe.ID.String(), Title: s.Recipe.Title},
 		ServingsMultiplier: s.ServingsMultiplier,
 		IsLeftover:         s.IsLeftover,
 	}
+	if s.Scheduled {
+		day, meal := s.DayOfWeek, s.MealType
+		resp.DayOfWeek = &day
+		resp.MealType = &meal
+	}
+	return resp
 }
 
 type weeklyPlanResponse struct {
 	ID            string         `json:"id"`
 	WeekStartDate string         `json:"weekStartDate"`
+	Mode          string         `json:"mode"`
+	ModeLocked    bool           `json:"modeLocked"`
 	Slots         []slotResponse `json:"slots"`
 }
 
@@ -62,6 +68,8 @@ func toWeeklyPlanResponse(p WeeklyPlan) weeklyPlanResponse {
 	return weeklyPlanResponse{
 		ID:            p.ID.String(),
 		WeekStartDate: p.WeekStartDate.Format(dateLayout),
+		Mode:          p.Mode,
+		ModeLocked:    p.ModeLocked,
 		Slots:         slots,
 	}
 }
@@ -113,8 +121,8 @@ func (h *Handler) listWeeks(w http.ResponseWriter, r *http.Request, userID uuid.
 }
 
 type addSlotRequest struct {
-	DayOfWeek          int     `json:"dayOfWeek"`
-	MealType           string  `json:"mealType"`
+	DayOfWeek          *int    `json:"dayOfWeek"`
+	MealType           *string `json:"mealType"`
 	SlotOrder          int     `json:"slotOrder"`
 	RecipeID           string  `json:"recipeId"`
 	ServingsMultiplier float64 `json:"servingsMultiplier"`
@@ -149,14 +157,25 @@ func (h *Handler) AddSlot(w http.ResponseWriter, r *http.Request) {
 		multiplier = 1
 	}
 
-	slot, err := h.svc.AddSlot(r.Context(), userID, planID, AddSlotInput{
-		DayOfWeek:          req.DayOfWeek,
-		MealType:           req.MealType,
+	unscheduled := req.DayOfWeek == nil && req.MealType == nil
+	if !unscheduled && (req.DayOfWeek == nil || req.MealType == nil) {
+		auth.WriteError(w, http.StatusBadRequest, "validation_error", "dayOfWeek and mealType must be given together or both left out")
+		return
+	}
+
+	input := AddSlotInput{
+		Unscheduled:        unscheduled,
 		SlotOrder:          req.SlotOrder,
 		RecipeID:           recipeID,
 		ServingsMultiplier: multiplier,
 		IsLeftover:         req.IsLeftover,
-	})
+	}
+	if !unscheduled {
+		input.DayOfWeek = *req.DayOfWeek
+		input.MealType = *req.MealType
+	}
+
+	slot, err := h.svc.AddSlot(r.Context(), userID, planID, input)
 	if err != nil {
 		writePlanError(w, r, err)
 		return
