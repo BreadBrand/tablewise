@@ -273,6 +273,13 @@ describe('SettingsPage', () => {
     expect(screen.getByRole('radio', { name: /Grid/ })).not.toBeChecked()
   })
 
+  it('says the planning style applies only to weeks that have not been opened yet', async () => {
+    mockedGetPreferences.mockResolvedValue({ planMode: 'grid' })
+    renderPage()
+
+    expect(await screen.findByText(/applies to weeks you haven.t opened yet/i)).toBeInTheDocument()
+  })
+
   it('saves a new planning style when it is chosen', async () => {
     const user = userEvent.setup()
     mockedSetPreferences.mockResolvedValue({ planMode: 'list' })

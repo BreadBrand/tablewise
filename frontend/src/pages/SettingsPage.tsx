@@ -132,7 +132,7 @@ export function SettingsPage() {
 
       <section className={styles.card}>
         <h2>Planning style</h2>
-        <p className={styles.hint}>How a new week starts. A week with no recipes yet can still be switched.</p>
+        <p className={styles.hint}>How a new week starts. This applies to weeks you haven’t opened yet; a week you’ve already opened keeps its style until you switch it in the planner, which you can do while it has no recipes.</p>
         <div role="radiogroup" aria-label="Planning style" className={styles.styleChoices}>
           <label>
             <input

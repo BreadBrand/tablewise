@@ -188,6 +188,8 @@ Applies to: changing a week's planning mode.
 
 A week is created the first time anyone opens it, and it takes the mode from the person who opened it, read from their `preferred_plan_mode`. Changing the preference later never touches a week that exists, and a household member who opens a week the other member created gets that week's mode whatever they prefer. The preference is per person and not per household because people in one household can plan differently; the cost is that the first to open a new week decides it, which is cheap to fix because either member can change the mode while the week is empty.
 
+The setting says this in its hint, because changing it and then opening a week that already exists shows no change, which reads as the setting being disconnected.
+
 Applies to: creating a week, and the planning style setting.
 
 ### The planner shows one view at a time, chosen by a switch in the plan panel's header
