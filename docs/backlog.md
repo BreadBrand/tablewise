@@ -123,6 +123,29 @@ holding place so requests don't get lost before they're picked up.
   optimistic tick on screen until the browser gives up), and a visible
   "offline" indicator.
 
+- **Switching planner mode can race with grocery list generation** —
+  *(raised in the PR #31 review, 2026-10-03)*. Switching a week's mode with
+  "clear" holds the plan-mode lock, but generating the grocery list does not.
+  If one household member switches and clears while another taps "Generate
+  grocery list", the generate can read the old slots, the clear then deletes
+  them and the list, and the generate still inserts a list. The week ends up
+  with no recipes and a grocery list built from them, which also locks the
+  mode until someone clears it again. Fix by taking the same lock in
+  generation. Low risk: it needs two people acting within the same moment.
+- **Other devices do not see a planner mode change until they reload** —
+  *(raised in the PR #31 review, 2026-10-03)*. A mode switch publishes only the
+  grocery-list-deleted event, and live sync has no weekly-plan invalidation, so
+  a second device with the planner open keeps showing the old mode and the
+  cleared recipes. Adding a recipe from that stale view fails with a generic
+  "Could not assign that recipe." (the mode check returns `400`), and the
+  error path then reloads the plan. No data is lost. Fix by publishing a
+  plan-level event on mode change (and on other plan edits) and invalidating
+  the weekly plan on it.
+- **Planner shows a blank panel when the plan fails to load** —
+  *(raised in the PR #31 review, 2026-10-03)*. The loader now covers the wait,
+  but if loading the week's plan fails the panel is still empty: the planner
+  hook only tracks mutation errors. Show an error message with a retry.
+
 ## Done
 
 - **Leftover plan slots + Basic Sandwich starter recipe.** A weekly-plan
