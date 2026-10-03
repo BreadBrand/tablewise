@@ -23,6 +23,8 @@ vi.mock('../lib/api', async () => {
     cancelHouseholdInvite: vi.fn(),
     leaveHousehold: vi.fn(),
     getJudgeStatus: vi.fn(),
+    getPreferences: vi.fn(),
+    setPreferences: vi.fn(),
   }
 })
 
@@ -34,6 +36,8 @@ const mockedDecline = vi.mocked(api.declineHouseholdInvite)
 const mockedCancel = vi.mocked(api.cancelHouseholdInvite)
 const mockedLeave = vi.mocked(api.leaveHousehold)
 const mockedJudgeStatus = vi.mocked(api.getJudgeStatus)
+const mockedGetPreferences = vi.mocked(api.getPreferences)
+const mockedSetPreferences = vi.mocked(api.setPreferences)
 
 const mockedDeleteAccount = vi.fn()
 
@@ -70,6 +74,8 @@ describe('SettingsPage', () => {
     mockedCancel.mockReset()
     mockedLeave.mockReset()
     mockedJudgeStatus.mockReset().mockResolvedValue({ enabled: true, healthy: true, message: '' })
+    mockedGetPreferences.mockReset().mockResolvedValue({ planMode: 'grid' })
+    mockedSetPreferences.mockReset()
   })
 
   it('shows current household members', async () => {
@@ -257,5 +263,35 @@ describe('SettingsPage', () => {
     await user.click(await screen.findByRole('button', { name: /delete account/i }))
 
     expect(screen.getByText(/except anything a household you used to share with still uses/i)).toBeInTheDocument()
+  })
+
+  it('shows the saved planning style as the selected option', async () => {
+    mockedGetPreferences.mockResolvedValue({ planMode: 'list' })
+    renderPage()
+
+    expect(await screen.findByRole('radio', { name: /List/, checked: true })).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: /Grid/ })).not.toBeChecked()
+  })
+
+  it('saves a new planning style when it is chosen', async () => {
+    const user = userEvent.setup()
+    mockedSetPreferences.mockResolvedValue({ planMode: 'list' })
+    renderPage()
+
+    await user.click(await screen.findByRole('radio', { name: /List/ }))
+
+    expect(mockedSetPreferences).toHaveBeenCalledWith('list')
+    expect(await screen.findByRole('radio', { name: /List/, checked: true })).toBeInTheDocument()
+  })
+
+  it('keeps the previous choice and says so when saving fails', async () => {
+    const user = userEvent.setup()
+    mockedSetPreferences.mockRejectedValue(new ApiError(500, 'internal', 'boom'))
+    renderPage()
+
+    await user.click(await screen.findByRole('radio', { name: /List/ }))
+
+    expect(await screen.findByText('Could not save your planning style.')).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: /Grid/ })).toBeChecked()
   })
 })
