@@ -198,6 +198,12 @@ Both views share one parent layout. On a desktop the recipe list stays on the le
 
 Applies to: the planner page.
 
+### The planner's week lives in the URL
+
+The week being planned is the `week` query parameter of the planner page, not component state. Opening the grocery list for a week and coming back, reloading, and sharing the address all land on the same week, where before each of them dropped the person back on the current week. A value that is not a real calendar date is ignored and a date in the middle of a week is moved back to that week's Sunday, because a week is identified by its Sunday and the server would otherwise create a plan for a date that is not a week start. Changing weeks replaces the history entry instead of adding one, so the back button leaves the planner and does not step through every week visited. The planner's link to the grocery list carries the week, and the grocery page uses it for its way back to the planner, including after the list is deleted.
+
+Applies to: the planner page and the grocery list page's way back.
+
 ## Grocery list
 
 ### Different count units never merge, and a count unit is part of a line's identity

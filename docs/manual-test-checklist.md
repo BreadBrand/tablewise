@@ -139,6 +139,12 @@ desktop/mobile UIs that swap at 768px.
 - [ ] Two devices: add a recipe on one while the other tries to switch → the second sees the "Someone just added" message and keeps the week
 - [ ] The next week starts in the preferred style, and an existing week does not change when the preference changes
 
+## Planner week in the URL
+- [ ] Go to a week three ahead, open Grocery list, press Back to planner → the same week is shown, not the current one
+- [ ] Reload the planner on a future week → still that week
+- [ ] Edit the address to a date in the middle of a week, and to nonsense → the first shows that week's Sunday, the second the current week
+- [ ] Delete a grocery list → you return to the planner on that list's week
+
 ## Cross-cutting
 - [ ] Refresh mid-flow (mid-bottom-sheet, mid-form) → no crash, reasonable recovery
 - [ ] Browser back/forward through planner → grocery list → recipe detail → no stale state/duplicate requests

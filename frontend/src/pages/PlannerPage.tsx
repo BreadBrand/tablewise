@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as api from '../lib/api'
 import { nextListSlotOrder, planLock, plannedRecipes, recipeCount as countRecipes, slotsFor } from '../lib/planDerived'
-import { addWeeks, DAY_NAMES, todayWeekStart } from '../lib/week'
+import { addWeeks, DAY_NAMES } from '../lib/week'
+import { useWeekParam } from '../lib/useWeekParam'
 import { RecipePicker, type SelectedRecipe } from '../components/RecipePicker'
 import { PlanSlotCell } from '../components/PlanSlotCell'
 import { MobilePlannerView } from '../components/MobilePlannerView'
@@ -20,7 +21,7 @@ const LIST_HINT = 'Drag a recipe onto the list to add it, or select one and use 
 
 export function PlannerPage() {
   const isMobile = useMediaQuery('(max-width: 768px)')
-  const [weekStart, setWeekStart] = useState(todayWeekStart)
+  const [weekStart, setWeekStart] = useWeekParam()
   const [error, setError] = useState<string | null>(null)
   const [confirmingReset, setConfirmingReset] = useState(false)
   const [selectedRecipe, setSelectedRecipe] = useState<SelectedRecipe | null>(null)
@@ -257,15 +258,15 @@ export function PlannerPage() {
     <div className={styles.page}>
       <h1>Weekly Planner</h1>
       <div className={styles.toolbar}>
-        <button type="button" className="secondary" onClick={() => setWeekStart((w) => addWeeks(w, -1))}>
+        <button type="button" className="secondary" onClick={() => setWeekStart(addWeeks(weekStart, -1))}>
           &larr; Previous week
         </button>
         <strong className={styles.weekLabel}>Week of {weekStart}</strong>
-        <button type="button" className="secondary" onClick={() => setWeekStart((w) => addWeeks(w, 1))}>
+        <button type="button" className="secondary" onClick={() => setWeekStart(addWeeks(weekStart, 1))}>
           Next week &rarr;
         </button>
         {plan && (
-          <Link to={`/grocery-list/${plan.id}`} className={styles.groceryLink}>
+          <Link to={`/grocery-list/${plan.id}?week=${plan.weekStartDate}`} className={styles.groceryLink}>
             Grocery list &rarr;
           </Link>
         )}

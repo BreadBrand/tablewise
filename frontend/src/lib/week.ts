@@ -38,3 +38,17 @@ export function formatDayLabel(weekStart: string, dayOfWeek: number): string {
   date.setUTCDate(date.getUTCDate() + dayOfWeek)
   return `${DAY_NAMES[dayOfWeek]}, ${MONTH_NAMES[date.getUTCMonth()]} ${date.getUTCDate()}`
 }
+
+const WEEK_PARAM_PATTERN = /^\d{4}-\d{2}-\d{2}$/
+
+export function normalizeWeekParam(value: string | null): string | null {
+  if (!value || !WEEK_PARAM_PATTERN.test(value)) return null
+  const date = parseDate(value)
+  if (Number.isNaN(date.getTime()) || formatDate(date) !== value) return null
+  return formatDate(startOfWeek(date))
+}
+
+export function plannerHref(week: string | null): string {
+  const normalized = normalizeWeekParam(week)
+  return normalized ? `/planner?week=${normalized}` : '/planner'
+}

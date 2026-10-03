@@ -861,4 +861,46 @@ describe('PlannerPage', () => {
       expect(screen.getByText('Could not assign that recipe.')).toBeInTheDocument()
     })
   })
+
+  describe('week in the URL', () => {
+    function renderPageAt(entry: string) {
+      return render(
+        <TestQueryProvider>
+          <MemoryRouter initialEntries={[entry]}>
+            <PlannerPage />
+          </MemoryRouter>
+        </TestQueryProvider>,
+      )
+    }
+
+    function planFor(weekStartDate: string): WeeklyPlan {
+      return { id: 'p1', weekStartDate, mode: 'grid', modeLocked: false, slots: [] }
+    }
+
+    it('opens the week named in the URL', async () => {
+      mockedGetWeekPlan.mockImplementation((weekStart) => Promise.resolve(planFor(weekStart)))
+      renderPageAt('/planner?week=2026-11-08')
+
+      await waitFor(() => expect(mockedGetWeekPlan).toHaveBeenCalledWith('2026-11-08'))
+      expect(screen.getByText('Week of 2026-11-08')).toBeInTheDocument()
+    })
+
+    it('moves to the next week and keeps it in the URL', async () => {
+      mockedGetWeekPlan.mockImplementation((weekStart) => Promise.resolve(planFor(weekStart)))
+      const user = userEvent.setup()
+      renderPageAt('/planner?week=2026-11-08')
+
+      await user.click(screen.getByText(/Next week/))
+
+      await waitFor(() => expect(mockedGetWeekPlan).toHaveBeenCalledWith('2026-11-15'))
+      expect(screen.getByText('Week of 2026-11-15')).toBeInTheDocument()
+    })
+
+    it('links to the grocery list with the week, so coming back lands on the same week', async () => {
+      mockedGetWeekPlan.mockImplementation((weekStart) => Promise.resolve(planFor(weekStart)))
+      renderPageAt('/planner?week=2026-11-08')
+
+      expect(await screen.findByRole('link', { name: /Grocery list/ })).toHaveAttribute('href', '/grocery-list/p1?week=2026-11-08')
+    })
+  })
 })
