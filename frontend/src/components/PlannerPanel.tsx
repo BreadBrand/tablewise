@@ -1,9 +1,8 @@
 import type { ReactNode } from 'react'
 import type { PlanMode } from '../lib/api'
+import type { PlanLock } from '../lib/planDerived'
 import { PlanModeSwitch } from './PlanModeSwitch'
 import styles from './PlannerPanel.module.css'
-
-export type PlanLock = 'recipes' | 'groceryList' | null
 
 interface Props {
   mode: PlanMode

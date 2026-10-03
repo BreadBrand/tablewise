@@ -2,12 +2,13 @@ import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as api from '../lib/api'
+import { nextListSlotOrder, planLock, plannedRecipes, recipeCount as countRecipes, slotsFor } from '../lib/planDerived'
 import { addWeeks, DAY_NAMES, todayWeekStart } from '../lib/week'
 import { RecipePicker, type SelectedRecipe } from '../components/RecipePicker'
 import { PlanSlotCell } from '../components/PlanSlotCell'
 import { MobilePlannerView } from '../components/MobilePlannerView'
 import { PlannerListView } from '../components/PlannerListView'
-import { PlannerPanel, type PlanLock } from '../components/PlannerPanel'
+import { PlannerPanel } from '../components/PlannerPanel'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { useMediaQuery } from '../lib/useMediaQuery'
 import { liveSync } from '../lib/liveSync'
@@ -16,25 +17,6 @@ import styles from './PlannerPage.module.css'
 const MEAL_TYPES = ['breakfast', 'lunch', 'dinner', 'snack']
 
 const LIST_HINT = 'Drag a recipe onto the list to add it, or select one and use the Add button.'
-
-function slotsFor(plan: api.WeeklyPlan | null, dayOfWeek: number, mealType: string): api.PlanSlot[] {
-  if (!plan) return []
-  return plan.slots
-    .filter((s) => s.dayOfWeek === dayOfWeek && s.mealType === mealType)
-    .sort((a, b) => a.slotOrder - b.slotOrder)
-}
-
-function distinctPlannedRecipes(plan: api.WeeklyPlan | null): SelectedRecipe[] {
-  if (!plan) return []
-  const seen = new Map<string, SelectedRecipe>()
-  for (const slot of plan.slots) {
-    if (slot.isLeftover) continue
-    if (!seen.has(slot.recipe.id)) {
-      seen.set(slot.recipe.id, { id: slot.recipe.id, title: slot.recipe.title })
-    }
-  }
-  return [...seen.values()]
-}
 
 export function PlannerPage() {
   const isMobile = useMediaQuery('(max-width: 768px)')
@@ -144,7 +126,7 @@ export function PlannerPage() {
   const addToListMutation = useMutation({
     mutationFn: (recipeId: string) => {
       if (!plan) throw new Error('no plan loaded')
-      const slotOrder = plan.slots.reduce((highest, slot) => Math.max(highest, slot.slotOrder), -1) + 1
+      const slotOrder = nextListSlotOrder(plan)
       return api.addSlot(plan.id, { slotOrder, recipeId, servingsMultiplier: 1 })
     },
     onSuccess: invalidatePlan,
@@ -200,14 +182,14 @@ export function PlannerPage() {
   }
 
   const mode = plan?.mode ?? 'grid'
-  const lock: PlanLock = !plan?.modeLocked ? null : plan.slots.length > 0 ? 'recipes' : 'groceryList'
-  const recipeCount = plan ? plan.slots.filter((s) => !s.isLeftover).length : 0
+  const lock = planLock(plan)
+  const recipeCount = countRecipes(plan)
 
   function handleConfirmSwitch() {
     if (switchTarget) setModeMutation.mutate({ mode: switchTarget, clear: true })
   }
 
-  const leftoverOptions = distinctPlannedRecipes(plan)
+  const leftoverOptions = plannedRecipes(plan)
 
   const gridTable = (
     <table className={styles.table}>
