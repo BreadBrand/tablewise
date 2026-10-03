@@ -146,6 +146,30 @@ holding place so requests don't get lost before they're picked up.
   but if loading the week's plan fails the panel is still empty: the planner
   hook only tracks mutation errors. Show an error message with a retry.
 
+- **Rate limit login and signup** — *(raised in the 2026-10-03 security
+  review)*. Nothing limits how fast someone can guess passwords against an
+  email at `POST /auth/login`; bcrypt slows each guess but nothing locks or
+  throttles. The most realistic attack on a small user base, and the cheapest
+  to close: a per-email and per-IP limit with a clear `429`. Check first
+  whether Cloudflare in front of the tunnel already rate limits.
+- **Rotate refresh tokens with reuse detection** — *(raised in the 2026-10-03
+  security review)*. A refresh cookie lives 30 days, is not tied to a device
+  and is not rotated, so a copied cookie works silently until the person logs
+  out. Issue a new refresh token on every refresh and invalidate the old one;
+  if an already-used token is presented, revoke the whole chain so a thief and
+  the owner cannot both stay signed in. Needs a short grace window in which the
+  old token still works once, because a refresh response lost in a dead zone
+  would otherwise read as reuse and sign the person out (see the offline
+  grocery list item). Also decide whether changing a password should revoke
+  sessions; there is no password change today.
+- **Device-bound sessions** — *(raised in the 2026-10-03 security review, not
+  scheduled)*. Binding by IP or User-Agent was ruled out: phones change
+  networks constantly and the header is trivially copied. The real option is a
+  non-extractable key in the browser that signs each refresh (proof of
+  possession), or the browser's Device Bound Session Credentials once
+  supported by the phones and the installed PWA, which is unchecked. Only
+  worth it after rotation, if cookie theft becomes a real concern.
+
 ## Done
 
 - **Leftover plan slots + Basic Sandwich starter recipe.** A weekly-plan
