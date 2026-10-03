@@ -11,6 +11,7 @@ import {
   getAccessToken,
   getGroceryList,
   getHouseholdMembers,
+  getPreferences,
   getWeekPlan,
   leaveHousehold,
   deleteAccount,
@@ -25,6 +26,8 @@ import {
   sendHouseholdInvite,
   setAccessToken,
   setGroceryItemChecked,
+  setPlanMode,
+  setPreferences,
   signup,
   updateRecipe,
   updateSlotServings,
@@ -228,6 +231,54 @@ describe('api client', () => {
       recipeId: 'r1',
       servingsMultiplier: 1,
     })
+  })
+
+  it('addSlot sends no day or meal for a list-week recipe', async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(201, {
+        id: 's1',
+        dayOfWeek: null,
+        mealType: null,
+        slotOrder: 0,
+        recipe: { id: 'r1', title: 'Chili' },
+        servingsMultiplier: 1,
+      }),
+    )
+    await addSlot('p1', { slotOrder: 0, recipeId: 'r1', servingsMultiplier: 1 })
+
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body as string)).toEqual({
+      slotOrder: 0,
+      recipeId: 'r1',
+      servingsMultiplier: 1,
+    })
+  })
+
+  it('setPlanMode PUTs the mode and the clear flag to /plans/:id/mode', async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(200, { id: 'p1', weekStartDate: '2026-09-06', mode: 'list', modeLocked: false, slots: [] }),
+    )
+    const plan = await setPlanMode('p1', 'list', true)
+
+    expect(fetchMock.mock.calls[0][0]).toContain('/plans/p1/mode')
+    expect(fetchMock.mock.calls[0][1].method).toBe('PUT')
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body as string)).toEqual({ mode: 'list', clear: true })
+    expect(plan.mode).toBe('list')
+  })
+
+  it('getPreferences GETs /preferences', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, { planMode: 'list' }))
+    const preferences = await getPreferences()
+
+    expect(fetchMock.mock.calls[0][0]).toContain('/preferences')
+    expect(preferences).toEqual({ planMode: 'list' })
+  })
+
+  it('setPreferences PUTs the plan mode to /preferences', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, { planMode: 'grid' }))
+    await setPreferences('grid')
+
+    expect(fetchMock.mock.calls[0][1].method).toBe('PUT')
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body as string)).toEqual({ planMode: 'grid' })
   })
 
   it('updateSlotServings PUTs the new multiplier to /plans/:id/slots/:slotId', async () => {

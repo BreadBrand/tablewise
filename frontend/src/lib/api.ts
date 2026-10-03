@@ -180,10 +180,12 @@ export function searchIngredients(query: string) {
   return request<IngredientMatch[]>(`/ingredients/search?query=${encodeURIComponent(query)}`)
 }
 
+export type PlanMode = 'grid' | 'list'
+
 export interface PlanSlot {
   id: string
-  dayOfWeek: number
-  mealType: string
+  dayOfWeek: number | null
+  mealType: string | null
   slotOrder: number
   recipe: { id: string; title: string }
   servingsMultiplier: number
@@ -193,6 +195,8 @@ export interface PlanSlot {
 export interface WeeklyPlan {
   id: string
   weekStartDate: string
+  mode: PlanMode
+  modeLocked: boolean
   slots: PlanSlot[]
 }
 
@@ -210,8 +214,8 @@ export function listWeeks() {
 }
 
 export interface AddSlotInput {
-  dayOfWeek: number
-  mealType: string
+  dayOfWeek?: number
+  mealType?: string
   slotOrder: number
   recipeId: string
   servingsMultiplier: number
@@ -242,6 +246,28 @@ export function removeSlot(planId: string, slotId: string) {
 
 export function resetWeek(planId: string) {
   return request<void>(`/plans/${planId}/slots`, { method: 'DELETE' })
+}
+
+export function setPlanMode(planId: string, mode: PlanMode, clear: boolean) {
+  return request<WeeklyPlan>(`/plans/${planId}/mode`, {
+    method: 'PUT',
+    body: JSON.stringify({ mode, clear }),
+  })
+}
+
+export interface Preferences {
+  planMode: PlanMode
+}
+
+export function getPreferences() {
+  return request<Preferences>('/preferences')
+}
+
+export function setPreferences(planMode: PlanMode) {
+  return request<Preferences>('/preferences', {
+    method: 'PUT',
+    body: JSON.stringify({ planMode }),
+  })
 }
 
 export interface GroceryListItem {
