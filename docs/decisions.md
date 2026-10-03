@@ -174,6 +174,14 @@ Grocery generation and the staleness fingerprint need no change: they never read
 
 Applies to: adding, moving and reading plan slots.
 
+### A week's mode locks once it has recipes or a grocery list
+
+A week never mixes grid and list recipes, and the way to keep that true is to refuse a mode change while the week has anything in it, slots or a grocery list. A grocery list counts because a list left behind from the old mode would be merged into the new one when regenerated, leaving items from recipes that are gone; deleting a list is already the documented way to start over. The server treats a week with a list but no recipes, which is what Reset plan leaves, as locked too.
+
+Unlocking is one request that clears the recipes and the list and changes the mode together, so the person confirms once and a household member adding a recipe at the same moment cannot leave the week half cleared. The change takes the week's row lock exclusively and adding a recipe takes it shared, so the two serialize: an add that commits first makes the change report that the week is not empty, and a change that commits first makes the add fail because its recipe no longer matches the mode. Deleting the list publishes the same live-sync event as deleting it from the grocery page, so the other phone drops its cached copy.
+
+Applies to: changing a week's planning mode.
+
 ## Grocery list
 
 ### Different count units never merge, and a count unit is part of a line's identity

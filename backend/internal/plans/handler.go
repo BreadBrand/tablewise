@@ -303,6 +303,38 @@ func (h *Handler) ResetWeek(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+type setModeRequest struct {
+	Mode  string `json:"mode"`
+	Clear bool   `json:"clear"`
+}
+
+func (h *Handler) SetMode(w http.ResponseWriter, r *http.Request) {
+	userID, ok := auth.RequireUserID(w, r)
+	if !ok {
+		return
+	}
+
+	planID, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		auth.WriteError(w, http.StatusNotFound, "not_found", "plan not found")
+		return
+	}
+
+	var req setModeRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		auth.WriteError(w, http.StatusBadRequest, "invalid_body", "request body must be valid JSON")
+		return
+	}
+
+	plan, err := h.svc.SetMode(r.Context(), userID, planID, req.Mode, req.Clear)
+	if err != nil {
+		writePlanError(w, r, err)
+		return
+	}
+
+	auth.WriteJSON(w, http.StatusOK, toWeeklyPlanResponse(plan))
+}
+
 func writePlanError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, ErrValidation):
@@ -311,6 +343,8 @@ func writePlanError(w http.ResponseWriter, r *http.Request, err error) {
 		auth.WriteError(w, http.StatusNotFound, "not_found", err.Error())
 	case errors.Is(err, ErrForbidden):
 		auth.WriteError(w, http.StatusForbidden, "forbidden", err.Error())
+	case errors.Is(err, ErrPlanNotEmpty):
+		auth.WriteError(w, http.StatusConflict, "plan_not_empty", "this week has recipes or a grocery list; clear them to change how it is planned")
 	default:
 		auth.WriteInternalError(w, r, err)
 	}

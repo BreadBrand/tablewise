@@ -77,7 +77,7 @@ func main() {
 	recipesService := recipes.NewService(pool)
 	recipesHandler := recipes.NewHandler(recipesService)
 
-	plansService := plans.NewService(pool)
+	plansService := plans.NewService(pool).WithNotifier(eventsHub)
 	plansHandler := plans.NewHandler(plansService)
 
 	groceryService := grocery.NewService(pool).WithNotifier(eventsHub)

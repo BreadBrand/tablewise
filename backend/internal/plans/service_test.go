@@ -7,6 +7,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"tablewise/backend/internal/events"
 )
 
 func mustDate(t *testing.T, s string) time.Time {
@@ -790,5 +793,256 @@ func TestGetOrCreateWeek_ReportsTheModeAndWhetherItIsLocked(t *testing.T) {
 	}
 	if reset.ModeLocked {
 		t.Error("ModeLocked = true after the plan was reset with no grocery list, want false")
+	}
+}
+
+type recordingNotifier struct {
+	households []uuid.UUID
+	events     []events.Event
+}
+
+func (n *recordingNotifier) Publish(householdID uuid.UUID, ev events.Event) {
+	n.households = append(n.households, householdID)
+	n.events = append(n.events, ev)
+}
+
+func insertGroceryList(t *testing.T, pool *pgxpool.Pool, planID uuid.UUID) {
+	t.Helper()
+	if _, err := pool.Exec(context.Background(), `INSERT INTO grocery_lists (weekly_plan_id) VALUES ($1)`, planID); err != nil {
+		t.Fatalf("inserting grocery list: %v", err)
+	}
+}
+
+func countRows(t *testing.T, pool *pgxpool.Pool, query string, args ...interface{}) int {
+	t.Helper()
+	var n int
+	if err := pool.QueryRow(context.Background(), query, args...).Scan(&n); err != nil {
+		t.Fatalf("counting rows: %v", err)
+	}
+	return n
+}
+
+func TestSetMode_ChangesAnEmptyWeekWithoutClearing(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	plan, err := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek returned error: %v", err)
+	}
+
+	updated, err := svc.SetMode(context.Background(), userID, plan.ID, ModeList, false)
+	if err != nil {
+		t.Fatalf("SetMode returned error: %v", err)
+	}
+	if updated.Mode != ModeList || updated.ModeLocked || len(updated.Slots) != 0 {
+		t.Errorf("updated = %+v, want an unlocked empty list week", updated)
+	}
+}
+
+func TestSetMode_RefusesAWeekThatHasRecipes(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	plan, err := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek returned error: %v", err)
+	}
+	recipeID := createTestRecipe(t, pool, &userID, "manual", "Oatmeal")
+	if _, err := svc.AddSlot(context.Background(), userID, plan.ID, AddSlotInput{
+		DayOfWeek: 0, MealType: "breakfast", RecipeID: recipeID, ServingsMultiplier: 1,
+	}); err != nil {
+		t.Fatalf("AddSlot returned error: %v", err)
+	}
+
+	_, err = svc.SetMode(context.Background(), userID, plan.ID, ModeList, false)
+
+	if !errors.Is(err, ErrPlanNotEmpty) {
+		t.Fatalf("err = %v, want ErrPlanNotEmpty", err)
+	}
+	after, err := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek returned error: %v", err)
+	}
+	if after.Mode != ModeGrid || len(after.Slots) != 1 {
+		t.Errorf("week = mode %q with %d slots, want it left as a grid week with 1 slot", after.Mode, len(after.Slots))
+	}
+}
+
+func TestSetMode_RefusesWhenOnlyAGroceryListExists(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	plan, err := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek returned error: %v", err)
+	}
+	insertGroceryList(t, pool, plan.ID)
+
+	_, err = svc.SetMode(context.Background(), userID, plan.ID, ModeList, false)
+
+	if !errors.Is(err, ErrPlanNotEmpty) {
+		t.Errorf("err = %v, want ErrPlanNotEmpty", err)
+	}
+}
+
+func TestSetMode_ClearRemovesRecipesAndTheGroceryListThenSwitches(t *testing.T) {
+	pool := testPool(t)
+	notifier := &recordingNotifier{}
+	svc := NewService(pool).WithNotifier(notifier)
+	userID := createTestUser(t, pool)
+	plan, err := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek returned error: %v", err)
+	}
+	recipeID := createTestRecipe(t, pool, &userID, "manual", "Oatmeal")
+	if _, err := svc.AddSlot(context.Background(), userID, plan.ID, AddSlotInput{
+		DayOfWeek: 0, MealType: "breakfast", RecipeID: recipeID, ServingsMultiplier: 1,
+	}); err != nil {
+		t.Fatalf("AddSlot returned error: %v", err)
+	}
+	insertGroceryList(t, pool, plan.ID)
+
+	updated, err := svc.SetMode(context.Background(), userID, plan.ID, ModeList, true)
+	if err != nil {
+		t.Fatalf("SetMode returned error: %v", err)
+	}
+
+	if updated.Mode != ModeList || updated.ModeLocked || len(updated.Slots) != 0 {
+		t.Errorf("updated = %+v, want an unlocked empty list week", updated)
+	}
+	if n := countRows(t, pool, `SELECT count(*) FROM grocery_lists WHERE weekly_plan_id = $1`, plan.ID); n != 0 {
+		t.Errorf("grocery lists left = %d, want 0", n)
+	}
+	if len(notifier.events) != 1 || notifier.events[0].Type != events.TypeGroceryListDeleted || notifier.events[0].PlanID != plan.ID {
+		t.Errorf("events = %+v, want one groceryList.deleted for the plan", notifier.events)
+	}
+}
+
+func TestSetMode_ClearWithNoGroceryListPublishesNothing(t *testing.T) {
+	pool := testPool(t)
+	notifier := &recordingNotifier{}
+	svc := NewService(pool).WithNotifier(notifier)
+	userID := createTestUser(t, pool)
+	plan, err := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek returned error: %v", err)
+	}
+	recipeID := createTestRecipe(t, pool, &userID, "manual", "Oatmeal")
+	if _, err := svc.AddSlot(context.Background(), userID, plan.ID, AddSlotInput{
+		DayOfWeek: 0, MealType: "breakfast", RecipeID: recipeID, ServingsMultiplier: 1,
+	}); err != nil {
+		t.Fatalf("AddSlot returned error: %v", err)
+	}
+
+	if _, err := svc.SetMode(context.Background(), userID, plan.ID, ModeList, true); err != nil {
+		t.Fatalf("SetMode returned error: %v", err)
+	}
+
+	if len(notifier.events) != 0 {
+		t.Errorf("events = %+v, want none when no list was deleted", notifier.events)
+	}
+}
+
+func TestSetMode_ToTheSameModeLeavesEverythingAlone(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	plan, err := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek returned error: %v", err)
+	}
+	recipeID := createTestRecipe(t, pool, &userID, "manual", "Oatmeal")
+	if _, err := svc.AddSlot(context.Background(), userID, plan.ID, AddSlotInput{
+		DayOfWeek: 0, MealType: "breakfast", RecipeID: recipeID, ServingsMultiplier: 1,
+	}); err != nil {
+		t.Fatalf("AddSlot returned error: %v", err)
+	}
+
+	updated, err := svc.SetMode(context.Background(), userID, plan.ID, ModeGrid, true)
+	if err != nil {
+		t.Fatalf("SetMode returned error: %v", err)
+	}
+
+	if updated.Mode != ModeGrid || len(updated.Slots) != 1 || !updated.ModeLocked {
+		t.Errorf("updated = %+v, want the grid week untouched and still locked", updated)
+	}
+}
+
+func TestSetMode_RejectsAnUnknownMode(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	plan, err := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek returned error: %v", err)
+	}
+
+	_, err = svc.SetMode(context.Background(), userID, plan.ID, "table", false)
+
+	if !errors.Is(err, ErrValidation) {
+		t.Errorf("err = %v, want ErrValidation", err)
+	}
+}
+
+func TestSetMode_ForbidsAnotherHouseholdsPlan(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	owner := createTestUser(t, pool)
+	stranger := createTestUser(t, pool)
+	plan, err := svc.GetOrCreateWeek(context.Background(), owner, mustDate(t, "2026-09-06"))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek returned error: %v", err)
+	}
+
+	_, err = svc.SetMode(context.Background(), stranger, plan.ID, ModeList, false)
+
+	if !errors.Is(err, ErrForbidden) {
+		t.Errorf("err = %v, want ErrForbidden", err)
+	}
+}
+
+func TestSetMode_WaitsForAnInFlightAddSlotAndThenRefuses(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	plan, err := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek returned error: %v", err)
+	}
+	recipeID := createTestRecipe(t, pool, &userID, "manual", "Oatmeal")
+
+	ctx := context.Background()
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatalf("beginning transaction: %v", err)
+	}
+	defer tx.Rollback(ctx)
+	if _, err := lockPlanMode(ctx, tx, plan.ID, lockShare); err != nil {
+		t.Fatalf("locking plan: %v", err)
+	}
+	if _, err := tx.Exec(ctx,
+		`INSERT INTO plan_slots (weekly_plan_id, day_of_week, meal_type, slot_order, recipe_id) VALUES ($1, 0, 'dinner', 0, $2)`,
+		plan.ID, recipeID,
+	); err != nil {
+		t.Fatalf("inserting slot: %v", err)
+	}
+
+	result := make(chan error, 1)
+	go func() {
+		_, err := svc.SetMode(ctx, userID, plan.ID, ModeList, false)
+		result <- err
+	}()
+	select {
+	case err := <-result:
+		t.Fatalf("SetMode returned %v before the in-flight add committed", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatalf("committing the add: %v", err)
+	}
+	if err := <-result; !errors.Is(err, ErrPlanNotEmpty) {
+		t.Errorf("err = %v, want ErrPlanNotEmpty once the add committed", err)
 	}
 }

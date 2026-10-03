@@ -436,3 +436,73 @@ func TestGetWeekHandler_IncludesModeAndLock(t *testing.T) {
 		t.Errorf("mode = %q locked = %v, want grid and false", resp.Mode, resp.ModeLocked)
 	}
 }
+
+func putMode(t *testing.T, handler *Handler, userID uuid.UUID, planID uuid.UUID, body map[string]any) *httptest.ResponseRecorder {
+	t.Helper()
+	raw, _ := json.Marshal(body)
+	req := withPathValues(
+		withUser(httptest.NewRequest(http.MethodPut, "/api/v1/plans/"+planID.String()+"/mode", bytes.NewReader(raw)), userID),
+		map[string]string{"id": planID.String()},
+	)
+	rec := httptest.NewRecorder()
+	handler.SetMode(rec, req)
+	return rec
+}
+
+func TestSetModeHandler_ChangesAnEmptyWeek(t *testing.T) {
+	handler, svc, userID := newTestHandler(t)
+	plan, err := svc.GetOrCreateWeek(context.Background(), userID, time.Date(2026, 9, 6, 0, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek returned error: %v", err)
+	}
+
+	rec := putMode(t, handler, userID, plan.ID, map[string]any{"mode": "list"})
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body = %s", rec.Code, rec.Body.String())
+	}
+	var resp weeklyPlanResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decoding response: %v", err)
+	}
+	if resp.Mode != "list" || resp.ModeLocked {
+		t.Errorf("mode = %q locked = %v, want list and false", resp.Mode, resp.ModeLocked)
+	}
+}
+
+func TestSetModeHandler_LockedWeekWithoutClearIs409(t *testing.T) {
+	handler, svc, userID := newTestHandler(t)
+	plan, err := svc.GetOrCreateWeek(context.Background(), userID, time.Date(2026, 9, 6, 0, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek returned error: %v", err)
+	}
+	recipeID := createTestRecipe(t, svc.pool, &userID, "manual", "Oatmeal")
+	if _, err := svc.AddSlot(context.Background(), userID, plan.ID, AddSlotInput{
+		DayOfWeek: 0, MealType: "breakfast", RecipeID: recipeID, ServingsMultiplier: 1,
+	}); err != nil {
+		t.Fatalf("AddSlot returned error: %v", err)
+	}
+
+	rec := putMode(t, handler, userID, plan.ID, map[string]any{"mode": "list"})
+
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("status = %d, want 409; body = %s", rec.Code, rec.Body.String())
+	}
+	if !bytes.Contains(rec.Body.Bytes(), []byte("plan_not_empty")) {
+		t.Errorf("body = %s, want error code plan_not_empty", rec.Body.String())
+	}
+}
+
+func TestSetModeHandler_UnknownModeIs400(t *testing.T) {
+	handler, svc, userID := newTestHandler(t)
+	plan, err := svc.GetOrCreateWeek(context.Background(), userID, time.Date(2026, 9, 6, 0, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek returned error: %v", err)
+	}
+
+	rec := putMode(t, handler, userID, plan.ID, map[string]any{"mode": "table"})
+
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("status = %d, want 400; body = %s", rec.Code, rec.Body.String())
+	}
+}

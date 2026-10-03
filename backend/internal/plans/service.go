@@ -4,17 +4,21 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"tablewise/backend/internal/events"
 )
 
 var (
-	ErrValidation = errors.New("validation failed")
-	ErrNotFound   = errors.New("plan not found")
-	ErrForbidden  = errors.New("not permitted to modify this plan")
+	ErrValidation   = errors.New("validation failed")
+	ErrNotFound     = errors.New("plan not found")
+	ErrForbidden    = errors.New("not permitted to modify this plan")
+	ErrPlanNotEmpty = errors.New("plan has recipes or a grocery list")
 )
 
 var validMealTypes = map[string]bool{
@@ -88,7 +92,17 @@ type WeeklyPlanSummary struct {
 }
 
 type Service struct {
-	pool *pgxpool.Pool
+	pool     *pgxpool.Pool
+	notifier Notifier
+}
+
+type Notifier interface {
+	Publish(householdID uuid.UUID, ev events.Event)
+}
+
+func (s *Service) WithNotifier(n Notifier) *Service {
+	s.notifier = n
+	return s
 }
 
 func NewService(pool *pgxpool.Pool) *Service {
@@ -412,6 +426,85 @@ func (s *Service) ResetWeek(ctx context.Context, userID, planID uuid.UUID) error
 	}
 
 	return tx.Commit(ctx)
+}
+
+func (s *Service) SetMode(ctx context.Context, userID, planID uuid.UUID, mode string, clear bool) (WeeklyPlan, error) {
+	if mode != ModeGrid && mode != ModeList {
+		return WeeklyPlan{}, validationErrorf("mode must be %q or %q", ModeGrid, ModeList)
+	}
+
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return WeeklyPlan{}, err
+	}
+	defer tx.Rollback(ctx)
+
+	if err := checkPlanOwnership(ctx, tx, userID, planID); err != nil {
+		return WeeklyPlan{}, err
+	}
+
+	current, err := lockPlanMode(ctx, tx, planID, lockUpdate)
+	if err != nil {
+		return WeeklyPlan{}, err
+	}
+
+	deletedList := false
+	if current != mode {
+		locked, err := planIsLocked(ctx, tx, planID)
+		if err != nil {
+			return WeeklyPlan{}, err
+		}
+		if locked && !clear {
+			return WeeklyPlan{}, ErrPlanNotEmpty
+		}
+		if locked {
+			tag, err := tx.Exec(ctx, `DELETE FROM grocery_lists WHERE weekly_plan_id = $1`, planID)
+			if err != nil {
+				return WeeklyPlan{}, err
+			}
+			deletedList = tag.RowsAffected() > 0
+			if _, err := tx.Exec(ctx, `DELETE FROM plan_slots WHERE weekly_plan_id = $1`, planID); err != nil {
+				return WeeklyPlan{}, err
+			}
+		}
+		if _, err := tx.Exec(ctx, `UPDATE weekly_plans SET mode = $1 WHERE id = $2`, mode, planID); err != nil {
+			return WeeklyPlan{}, err
+		}
+	}
+
+	var plan WeeklyPlan
+	var householdID uuid.UUID
+	err = tx.QueryRow(ctx,
+		`SELECT id, week_start_date, mode, household_id FROM weekly_plans WHERE id = $1`,
+		planID,
+	).Scan(&plan.ID, &plan.WeekStartDate, &plan.Mode, &householdID)
+	if err != nil {
+		return WeeklyPlan{}, err
+	}
+	plan.ModeLocked, err = planIsLocked(ctx, tx, planID)
+	if err != nil {
+		return WeeklyPlan{}, err
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return WeeklyPlan{}, err
+	}
+
+	if deletedList && s.notifier != nil {
+		s.notifier.Publish(householdID, events.Event{
+			Type:   events.TypeGroceryListDeleted,
+			PlanID: planID,
+			Origin: events.OriginFromContext(ctx),
+		})
+	}
+
+	slots, err := s.loadSlots(ctx, planID)
+	if err != nil {
+		log.Printf("plans: loading slots after a mode change for plan %v: %v", planID, err)
+		return WeeklyPlan{}, err
+	}
+	plan.Slots = slots
+	return plan, nil
 }
 
 func checkPlanOwnership(ctx context.Context, tx pgx.Tx, userID, planID uuid.UUID) error {

@@ -81,6 +81,7 @@ new text, as when creating.
 | PUT | /plans/:id/slots/:slotId/move | `{ dayOfWeek, mealType, slotOrder }` | `200` `PlanSlot` — relocates an already-placed slot to a different day/meal-type/position, e.g. dragging it between grid cells, instead of removing it and re-adding a fresh assignment. Deliberately separate from the `servingsMultiplier` update above | (feature backlog, see `docs/backlog.md`) A list week has nothing to move between: `400`. |
 | DELETE | /plans/:id/slots/:slotId | — | `204` | FR16 |
 | DELETE | /plans/:id/slots | — | `204` — clears every slot from the plan without deleting the plan itself ("reset plan") | (feature backlog, see `docs/backlog.md`) |
+| PUT | /plans/:id/mode | `{ mode: "grid" \| "list", clear?: boolean }` | `200` `WeeklyPlan` — changes how the week is planned. Choosing the mode the week already has changes nothing. A week that has any slot or a grocery list is locked: without `clear: true` it is `409 plan_not_empty`, and with `clear: true` the server deletes every slot and the grocery list, sets the mode, and publishes `groceryList.deleted` if a list was removed, all in one transaction. `400` for an unknown mode, `403`/`404` as for other plan routes | List planning mode |
 
 `WeeklyPlan` shape (response):
 ```json
