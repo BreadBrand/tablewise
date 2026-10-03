@@ -3,6 +3,16 @@
   line-height: 1.5;
 }
 
+.message p {
+  margin: 0 0 var(--space-2);
+}
+
+.message ul {
+  margin: 0 0 var(--space-3);
+  padding-left: var(--space-6);
+  list-style: disc;
+}
+
 .actions {
   display: flex;
   justify-content: flex-end;
