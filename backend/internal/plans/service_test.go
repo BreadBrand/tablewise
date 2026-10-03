@@ -1046,3 +1046,102 @@ func TestSetMode_WaitsForAnInFlightAddSlotAndThenRefuses(t *testing.T) {
 		t.Errorf("err = %v, want ErrPlanNotEmpty once the add committed", err)
 	}
 }
+
+func TestPlanModePreference_DefaultsToGridAndCanBeChanged(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+
+	initial, err := svc.GetPlanModePreference(context.Background(), userID)
+	if err != nil {
+		t.Fatalf("GetPlanModePreference returned error: %v", err)
+	}
+	if initial != ModeGrid {
+		t.Errorf("initial = %q, want grid", initial)
+	}
+
+	if err := svc.SetPlanModePreference(context.Background(), userID, ModeList); err != nil {
+		t.Fatalf("SetPlanModePreference returned error: %v", err)
+	}
+	changed, err := svc.GetPlanModePreference(context.Background(), userID)
+	if err != nil {
+		t.Fatalf("GetPlanModePreference returned error: %v", err)
+	}
+	if changed != ModeList {
+		t.Errorf("changed = %q, want list", changed)
+	}
+}
+
+func TestSetPlanModePreference_RejectsAnUnknownMode(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+
+	err := svc.SetPlanModePreference(context.Background(), userID, "table")
+
+	if !errors.Is(err, ErrValidation) {
+		t.Errorf("err = %v, want ErrValidation", err)
+	}
+}
+
+func TestGetOrCreateWeek_ANewWeekStartsInThePreferredMode(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	if err := svc.SetPlanModePreference(context.Background(), userID, ModeList); err != nil {
+		t.Fatalf("SetPlanModePreference returned error: %v", err)
+	}
+
+	plan, err := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek returned error: %v", err)
+	}
+
+	if plan.Mode != ModeList {
+		t.Errorf("Mode = %q, want list", plan.Mode)
+	}
+}
+
+func TestGetOrCreateWeek_ChangingThePreferenceLeavesAnExistingWeekAlone(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	if _, err := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06")); err != nil {
+		t.Fatalf("GetOrCreateWeek returned error: %v", err)
+	}
+	if err := svc.SetPlanModePreference(context.Background(), userID, ModeList); err != nil {
+		t.Fatalf("SetPlanModePreference returned error: %v", err)
+	}
+
+	plan, err := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek returned error: %v", err)
+	}
+
+	if plan.Mode != ModeGrid {
+		t.Errorf("Mode = %q, want the existing week to stay grid", plan.Mode)
+	}
+}
+
+func TestGetOrCreateWeek_AnExistingWeekKeepsItsModeForTheOtherMember(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	creator := createTestUser(t, pool)
+	other := createTestUser(t, pool)
+	joinHousehold(t, pool, creator, other)
+	if err := svc.SetPlanModePreference(context.Background(), other, ModeList); err != nil {
+		t.Fatalf("SetPlanModePreference returned error: %v", err)
+	}
+	if _, err := svc.GetOrCreateWeek(context.Background(), creator, mustDate(t, "2026-09-06")); err != nil {
+		t.Fatalf("GetOrCreateWeek returned error: %v", err)
+	}
+
+	plan, err := svc.GetOrCreateWeek(context.Background(), other, mustDate(t, "2026-09-06"))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek returned error: %v", err)
+	}
+
+	if plan.Mode != ModeGrid {
+		t.Errorf("Mode = %q, want the creator's grid mode", plan.Mode)
+	}
+}

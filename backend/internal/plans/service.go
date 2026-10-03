@@ -157,7 +157,8 @@ func (s *Service) GetOrCreateWeek(ctx context.Context, userID uuid.UUID, weekSta
 
 	var plan WeeklyPlan
 	err = tx.QueryRow(ctx,
-		`INSERT INTO weekly_plans (user_id, household_id, week_start_date) VALUES ($1, $2, $3)
+		`INSERT INTO weekly_plans (user_id, household_id, week_start_date, mode)
+		 VALUES ($1, $2, $3, (SELECT preferred_plan_mode FROM users WHERE id = $1))
 		 ON CONFLICT (household_id, week_start_date) DO UPDATE SET household_id = EXCLUDED.household_id
 		 RETURNING id, week_start_date, mode`,
 		userID, householdID, weekStart,
@@ -505,6 +506,32 @@ func (s *Service) SetMode(ctx context.Context, userID, planID uuid.UUID, mode st
 	}
 	plan.Slots = slots
 	return plan, nil
+}
+
+func (s *Service) GetPlanModePreference(ctx context.Context, userID uuid.UUID) (string, error) {
+	var mode string
+	err := s.pool.QueryRow(ctx, `SELECT preferred_plan_mode FROM users WHERE id = $1`, userID).Scan(&mode)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", ErrNotFound
+		}
+		return "", err
+	}
+	return mode, nil
+}
+
+func (s *Service) SetPlanModePreference(ctx context.Context, userID uuid.UUID, mode string) error {
+	if mode != ModeGrid && mode != ModeList {
+		return validationErrorf("planMode must be %q or %q", ModeGrid, ModeList)
+	}
+	tag, err := s.pool.Exec(ctx, `UPDATE users SET preferred_plan_mode = $1 WHERE id = $2`, mode, userID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 func checkPlanOwnership(ctx context.Context, tx pgx.Tx, userID, planID uuid.UUID) error {

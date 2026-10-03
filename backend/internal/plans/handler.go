@@ -335,6 +335,49 @@ func (h *Handler) SetMode(w http.ResponseWriter, r *http.Request) {
 	auth.WriteJSON(w, http.StatusOK, toWeeklyPlanResponse(plan))
 }
 
+type preferencesResponse struct {
+	PlanMode string `json:"planMode"`
+}
+
+type setPreferencesRequest struct {
+	PlanMode string `json:"planMode"`
+}
+
+func (h *Handler) Preferences(w http.ResponseWriter, r *http.Request) {
+	userID, ok := auth.RequireUserID(w, r)
+	if !ok {
+		return
+	}
+
+	mode, err := h.svc.GetPlanModePreference(r.Context(), userID)
+	if err != nil {
+		writePlanError(w, r, err)
+		return
+	}
+
+	auth.WriteJSON(w, http.StatusOK, preferencesResponse{PlanMode: mode})
+}
+
+func (h *Handler) SetPreferences(w http.ResponseWriter, r *http.Request) {
+	userID, ok := auth.RequireUserID(w, r)
+	if !ok {
+		return
+	}
+
+	var req setPreferencesRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		auth.WriteError(w, http.StatusBadRequest, "invalid_body", "request body must be valid JSON")
+		return
+	}
+
+	if err := h.svc.SetPlanModePreference(r.Context(), userID, req.PlanMode); err != nil {
+		writePlanError(w, r, err)
+		return
+	}
+
+	auth.WriteJSON(w, http.StatusOK, preferencesResponse{PlanMode: req.PlanMode})
+}
+
 func writePlanError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, ErrValidation):

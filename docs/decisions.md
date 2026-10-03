@@ -182,6 +182,12 @@ Unlocking is one request that clears the recipes and the list and changes the mo
 
 Applies to: changing a week's planning mode.
 
+### The preferred planning style is per person and applies when a week is created
+
+A week is created the first time anyone opens it, and it takes the mode from the person who opened it, read from their `preferred_plan_mode`. Changing the preference later never touches a week that exists, and a household member who opens a week the other member created gets that week's mode whatever they prefer. The preference is per person and not per household because people in one household can plan differently; the cost is that the first to open a new week decides it, which is cheap to fix because either member can change the mode while the week is empty.
+
+Applies to: creating a week, and the planning style setting.
+
 ## Grocery list
 
 ### Different count units never merge, and a count unit is part of a line's identity

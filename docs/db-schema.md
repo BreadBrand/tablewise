@@ -17,6 +17,7 @@ Target: PostgreSQL, normalized to 3NF. Types are Postgres-flavored; adjust to ta
 | id | uuid, PK | |
 | email | text, unique, not null | always lowercase (enforced by a CHECK constraint); the app trims and lowercases on signup, login and invite. The migration that added the constraint stops with a message naming the addresses if two existing accounts differ only by case, instead of a bare unique violation, so check production for such pairs before deploying it |
 | password_hash | text, not null | |
+| preferred_plan_mode | text, not null, default 'grid' | 'grid' \| 'list'; the mode a week starts in when this person creates it |
 | created_at | timestamptz, not null, default now() | |
 
 ### units

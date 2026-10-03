@@ -506,3 +506,38 @@ func TestSetModeHandler_UnknownModeIs400(t *testing.T) {
 		t.Errorf("status = %d, want 400; body = %s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestPreferencesHandler_RoundTrips(t *testing.T) {
+	handler, _, userID := newTestHandler(t)
+
+	getRec := httptest.NewRecorder()
+	handler.Preferences(getRec, withUser(httptest.NewRequest(http.MethodGet, "/api/v1/preferences", nil), userID))
+	if getRec.Code != http.StatusOK || !bytes.Contains(getRec.Body.Bytes(), []byte(`"planMode":"grid"`)) {
+		t.Fatalf("GET = %d %s, want 200 with planMode grid", getRec.Code, getRec.Body.String())
+	}
+
+	body, _ := json.Marshal(map[string]any{"planMode": "list"})
+	putRec := httptest.NewRecorder()
+	handler.SetPreferences(putRec, withUser(httptest.NewRequest(http.MethodPut, "/api/v1/preferences", bytes.NewReader(body)), userID))
+	if putRec.Code != http.StatusOK || !bytes.Contains(putRec.Body.Bytes(), []byte(`"planMode":"list"`)) {
+		t.Fatalf("PUT = %d %s, want 200 with planMode list", putRec.Code, putRec.Body.String())
+	}
+
+	again := httptest.NewRecorder()
+	handler.Preferences(again, withUser(httptest.NewRequest(http.MethodGet, "/api/v1/preferences", nil), userID))
+	if !bytes.Contains(again.Body.Bytes(), []byte(`"planMode":"list"`)) {
+		t.Errorf("GET after PUT = %s, want planMode list", again.Body.String())
+	}
+}
+
+func TestPreferencesHandler_UnknownModeIs400(t *testing.T) {
+	handler, _, userID := newTestHandler(t)
+
+	body, _ := json.Marshal(map[string]any{"planMode": "table"})
+	rec := httptest.NewRecorder()
+	handler.SetPreferences(rec, withUser(httptest.NewRequest(http.MethodPut, "/api/v1/preferences", bytes.NewReader(body)), userID))
+
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("status = %d, want 400; body = %s", rec.Code, rec.Body.String())
+	}
+}

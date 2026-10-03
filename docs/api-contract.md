@@ -105,6 +105,15 @@ new text, as when creating.
 
 `mode` is `"grid"` or `"list"`. `modeLocked` is true when the week has any slot or a grocery list. In a list week every slot's `dayOfWeek` and `mealType` are `null`, and slots are shown in `slotOrder`.
 
+## Preferences
+
+| Method | Path | Request body | Response | Covers |
+|---|---|---|---|---|
+| GET | /preferences | — | `200` `{ planMode: "grid" \| "list" }` — the caller's preferred planning style | List planning mode |
+| PUT | /preferences | `{ planMode: "grid" \| "list" }` | `200` `{ planMode }`; `400` for an unknown mode | List planning mode |
+
+`planMode` decides the mode a week starts in when it is first created (`GET /plans?weekStart=`). It never changes a week that already exists.
+
 ## Grocery List
 
 | Method | Path | Request body | Response | Covers |
