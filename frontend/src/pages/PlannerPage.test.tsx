@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PlannerPage } from './PlannerPage'
@@ -721,6 +722,59 @@ describe('PlannerPage', () => {
       await user.click(await screen.findByLabelText('Remove Chili'))
 
       expect(mockedRemoveSlot).toHaveBeenCalledWith('p1', 's1')
+    })
+
+    it('drops the cached grocery list and its helper lists when a clear-and-switch deletes the list', async () => {
+      const user = userEvent.setup()
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+      client.setQueryData(['groceryList', 'p1'], { id: 'l1', items: [] })
+      client.setQueryData(['ambiguities', 'l1'], [])
+      client.setQueryData(['unitConflicts', 'l1'], [])
+      mockedGetWeekPlan.mockResolvedValue(planOf({ modeLocked: true }))
+      mockedSetPlanMode.mockResolvedValue(planOf({ mode: 'list' }))
+      render(
+        <QueryClientProvider client={client}>
+          <MemoryRouter>
+            <PlannerPage />
+          </MemoryRouter>
+        </QueryClientProvider>,
+      )
+
+      await user.click(await screen.findByRole('button', { name: 'Clear and switch to list' }))
+      await user.click(dialogButton('Clear and switch'))
+
+      await waitFor(() => expect(client.getQueryData(['groceryList', 'p1'])).toBeUndefined())
+      expect(client.getQueryData(['ambiguities', 'l1'])).toBeUndefined()
+      expect(client.getQueryData(['unitConflicts', 'l1'])).toBeUndefined()
+    })
+
+    it('reloads the week when adding to a list week is refused, so a mode change made elsewhere shows up', async () => {
+      const user = userEvent.setup()
+      mockedGetWeekPlan.mockResolvedValueOnce(planOf({ mode: 'list' })).mockResolvedValue(planOf({ mode: 'grid' }))
+      mockedListRecipes.mockResolvedValue([recipe({ id: 'r9', title: 'Tacos' })])
+      mockedAddSlot.mockRejectedValue(new api.ApiError(400, 'validation_error', 'this week is planned by day'))
+      renderPage()
+
+      await user.click(await screen.findByRole('button', { name: '+ Add recipe' }))
+      await user.click(await screen.findByRole('button', { name: 'Tacos' }))
+
+      expect(await screen.findByRole('tab', { name: 'Grid', selected: true })).toBeInTheDocument()
+      expect(screen.getByText('Could not add that recipe.')).toBeInTheDocument()
+    })
+
+    it('reloads the week when placing a recipe in the grid is refused', async () => {
+      mockedGetWeekPlan.mockResolvedValueOnce(planOf()).mockResolvedValue(planOf({ mode: 'list' }))
+      mockedAddSlot.mockRejectedValue(new api.ApiError(400, 'validation_error', 'this week is planned as a list'))
+      renderPage()
+
+      await screen.findByRole('tab', { name: 'Grid', selected: true })
+      const dropTarget = screen.getAllByRole('row')[1].querySelectorAll('td')[0].firstChild as Element
+      fireEvent.drop(dropTarget, {
+        dataTransfer: { getData: (type: string) => (type === RECIPE_DRAG_MIME ? 'r1' : ''), types: [RECIPE_DRAG_MIME] },
+      })
+
+      expect(await screen.findByRole('tab', { name: 'List', selected: true })).toBeInTheDocument()
+      expect(screen.getByText('Could not assign that recipe.')).toBeInTheDocument()
     })
   })
 })

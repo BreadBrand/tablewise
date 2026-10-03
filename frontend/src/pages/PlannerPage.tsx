@@ -69,7 +69,10 @@ export function PlannerPage() {
       setSelectedRecipe(null)
       invalidatePlan()
     },
-    onError: () => setError('Could not assign that recipe.'),
+    onError: () => {
+      setError('Could not assign that recipe.')
+      queryClient.invalidateQueries({ queryKey: ['weeklyPlan', weekStart] })
+    },
   })
 
   const updateServingsMutation = useMutation({
@@ -118,6 +121,12 @@ export function PlannerPage() {
       setSwitchTarget(null)
       setError(null)
       queryClient.setQueryData(['weeklyPlan', weekStart], updated)
+      const deletedListId = queryClient.getQueryData<api.GroceryList>(['groceryList', updated.id])?.id
+      queryClient.removeQueries({ queryKey: ['groceryList', updated.id] })
+      if (deletedListId) {
+        queryClient.removeQueries({ queryKey: ['ambiguities', deletedListId] })
+        queryClient.removeQueries({ queryKey: ['unitConflicts', deletedListId] })
+      }
     },
     onError: (err) => {
       setSwitchTarget(null)
@@ -137,7 +146,10 @@ export function PlannerPage() {
       return api.addSlot(plan.id, { slotOrder, recipeId, servingsMultiplier: 1 })
     },
     onSuccess: invalidatePlan,
-    onError: () => setError('Could not add that recipe.'),
+    onError: () => {
+      setError('Could not add that recipe.')
+      queryClient.invalidateQueries({ queryKey: ['weeklyPlan', weekStart] })
+    },
   })
 
   function handleAssign(dayOfWeek: number, mealType: string, recipeId: string) {
