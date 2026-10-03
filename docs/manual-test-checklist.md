@@ -133,7 +133,8 @@ desktop/mobile UIs that swap at 768px.
 - [ ] Generate the grocery list from a list week → the items match the recipes, and Update from plan works after changing the list
 - [ ] In a week that has recipes, the switch is disabled with a lock, the header says "This week has recipes.", and the clear button asks for confirmation before doing anything
 - [ ] Cancelling the confirmation changes nothing; confirming empties the week, deletes its grocery list, and shows the other view
-- [ ] After Reset plan (recipes gone, grocery list still there) the switch is still locked and the header says "This week has a grocery list." until the list is deleted
+- [ ] After Reset plan on a week whose grocery list has recipe items, the switch is still locked and the header says "This week has a grocery list built from recipes." until the list is deleted
+- [ ] Opening Grocery list on an empty week and coming back does not lock the week; switching it keeps the list and any manual items
 - [ ] Two devices in one household: switch an empty week on one, the other shows the new mode after a reload or on refocus
 - [ ] Two devices: add a recipe on one while the other tries to switch → the second sees the "Someone just added" message and keeps the week
 - [ ] The next week starts in the preferred style, and an existing week does not change when the preference changes

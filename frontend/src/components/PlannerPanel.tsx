@@ -25,7 +25,7 @@ export function PlannerPanel({ mode, lock, recipeCount, onChange, onRequestClear
         <PlanModeSwitch mode={mode} locked={lock !== null} onChange={onChange} />
         {lock && (
           <span className={styles.lock}>
-            <strong>{lock === 'recipes' ? 'This week has recipes.' : 'This week has a grocery list.'}</strong>
+            <strong>{lock === 'recipes' ? 'This week has recipes.' : 'This week has a grocery list built from recipes.'}</strong>
             <button type="button" className="secondary" onClick={() => onRequestClearAndSwitch(other)}>
               {`${clearLabel} to switch to ${otherLabel}`}
             </button>

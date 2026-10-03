@@ -25,7 +25,7 @@ The planner is a day-by-meal grid. Filling a recipe into every slot of every day
 
 **Mode lives on the week.** `weekly_plans.mode` is `grid` or `list`, default `grid`, so every existing week is a grid week. Plans are shared by the household, so the mode is shared too and follows the person between devices.
 
-**A week's mode locks once it has anything in it.** A week is locked when it has any plan slot or a grocery list. A locked week cannot change mode. Because a week never mixes modes, grocery generation needs no change: it never looks at day or meal, and the staleness fingerprint already leaves both out.
+**A week's mode locks once it has anything in it.** A week is locked when it has any plan slot, or a grocery list holding items built from recipes. A list with no such items (made by opening the grocery list of an empty week, or holding only manual items) does not lock the week and is kept when the mode changes. A locked week cannot change mode. Because a week never mixes modes, grocery generation needs no change: it never looks at day or meal, and the staleness fingerprint already leaves both out.
 
 **Unlocking is clearing.** Switching a locked week removes every recipe and deletes the grocery list, in one confirmed step, so the new mode starts from nothing. This matches the existing rule that deleting a list is the way to start over. The server does this atomically in one request (`clear: true`), so a household member adding a recipe at the same moment cannot leave a week half cleared.
 
@@ -46,7 +46,7 @@ The planner is a day-by-meal grid. Filling a recipe into every slot of every day
 ## Interface
 
 - **One plan panel** holds both views. Its header carries a single **Grid / List** switch, the week's recipe count, and the lock reason. On a desktop the recipe list stays on the left, filling the window height, in both modes.
-- **Switch:** one two-position control that shows the week's mode. In an empty week it changes the mode at once. In a locked week it is disabled with a lock, the header says what locks the week ("This week has recipes." or "This week has a grocery list.") and offers one **Clear** button that opens a confirmation.
+- **Switch:** one two-position control that shows the week's mode. In an empty week it changes the mode at once. In a locked week it is disabled with a lock, the header says what locks the week ("This week has recipes." or "This week has a grocery list built from recipes.") and offers one **Clear** button that opens a confirmation.
 - **List view:** a single column, one row per recipe with its servings multiplier and a remove button, and an empty-state line. Recipes are added as in the grid: drag one from the recipe list onto the list, or select it and use **Add**. On a phone there is no recipe list, so the view has an **Add recipe** button that opens a picker.
 - **Settings:** a **Planning style** choice (Grid or List) that saves on selection.
 

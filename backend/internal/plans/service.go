@@ -125,7 +125,9 @@ func planIsLocked(ctx context.Context, q rowQuerier, planID uuid.UUID) (bool, er
 	var locked bool
 	err := q.QueryRow(ctx,
 		`SELECT EXISTS (SELECT 1 FROM plan_slots WHERE weekly_plan_id = $1)
-		     OR EXISTS (SELECT 1 FROM grocery_lists WHERE weekly_plan_id = $1)`,
+		     OR EXISTS (SELECT 1 FROM grocery_list_items gli
+		                JOIN grocery_lists gl ON gl.id = gli.grocery_list_id
+		                WHERE gl.weekly_plan_id = $1 AND gli.is_manual = false)`,
 		planID,
 	).Scan(&locked)
 	return locked, err

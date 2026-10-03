@@ -56,7 +56,7 @@ describe('PlannerPanel', () => {
   it('names the grocery list as the reason when only a list locks the week', () => {
     renderPanel({ lock: 'groceryList' })
 
-    expect(screen.getByText('This week has a grocery list.')).toBeInTheDocument()
+    expect(screen.getByText('This week has a grocery list built from recipes.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Delete the grocery list to switch to List' })).toBeInTheDocument()
   })
 

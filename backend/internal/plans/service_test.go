@@ -869,7 +869,7 @@ func TestSetMode_RefusesAWeekThatHasRecipes(t *testing.T) {
 	}
 }
 
-func TestSetMode_RefusesWhenOnlyAGroceryListExists(t *testing.T) {
+func TestSetMode_RefusesWhenOnlyRecipeItemsRemainOnTheGroceryList(t *testing.T) {
 	pool := testPool(t)
 	svc := NewService(pool)
 	userID := createTestUser(t, pool)
@@ -878,6 +878,7 @@ func TestSetMode_RefusesWhenOnlyAGroceryListExists(t *testing.T) {
 		t.Fatalf("GetOrCreateWeek returned error: %v", err)
 	}
 	insertGroceryList(t, pool, plan.ID)
+	insertGroceryItem(t, pool, plan.ID, false)
 
 	_, err = svc.SetMode(context.Background(), userID, plan.ID, ModeList, false)
 
@@ -1143,5 +1144,126 @@ func TestGetOrCreateWeek_AnExistingWeekKeepsItsModeForTheOtherMember(t *testing.
 
 	if plan.Mode != ModeGrid {
 		t.Errorf("Mode = %q, want the creator's grid mode", plan.Mode)
+	}
+}
+
+func insertGroceryItem(t *testing.T, pool *pgxpool.Pool, planID uuid.UUID, manual bool) {
+	t.Helper()
+	if _, err := pool.Exec(context.Background(),
+		`INSERT INTO grocery_list_items (grocery_list_id, custom_name, quantity, is_manual)
+		 SELECT id, 'flour', 1, $2 FROM grocery_lists WHERE weekly_plan_id = $1`,
+		planID, manual,
+	); err != nil {
+		t.Fatalf("inserting grocery item: %v", err)
+	}
+}
+
+func TestGetOrCreateWeek_AnEmptyGroceryListDoesNotLockTheWeek(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	plan, err := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek returned error: %v", err)
+	}
+	insertGroceryList(t, pool, plan.ID)
+
+	reloaded, err := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek returned error: %v", err)
+	}
+
+	if reloaded.ModeLocked {
+		t.Error("ModeLocked = true for a list with no items, want false")
+	}
+}
+
+func TestGetOrCreateWeek_AListOfOnlyManualItemsDoesNotLockTheWeek(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	plan, err := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek returned error: %v", err)
+	}
+	insertGroceryList(t, pool, plan.ID)
+	insertGroceryItem(t, pool, plan.ID, true)
+
+	reloaded, err := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek returned error: %v", err)
+	}
+
+	if reloaded.ModeLocked {
+		t.Error("ModeLocked = true for a list with only manual items, want false")
+	}
+}
+
+func TestGetOrCreateWeek_AListWithRecipeItemsLocksAWeekThatHasNoRecipes(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	plan, err := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek returned error: %v", err)
+	}
+	insertGroceryList(t, pool, plan.ID)
+	insertGroceryItem(t, pool, plan.ID, false)
+
+	reloaded, err := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek returned error: %v", err)
+	}
+
+	if !reloaded.ModeLocked || len(reloaded.Slots) != 0 {
+		t.Errorf("ModeLocked = %v with %d slots, want locked with none", reloaded.ModeLocked, len(reloaded.Slots))
+	}
+}
+
+func TestSetMode_SwitchesAWeekWhoseListHasNoRecipeItemsAndKeepsTheList(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	plan, err := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek returned error: %v", err)
+	}
+	insertGroceryList(t, pool, plan.ID)
+	insertGroceryItem(t, pool, plan.ID, true)
+
+	updated, err := svc.SetMode(context.Background(), userID, plan.ID, ModeList, false)
+	if err != nil {
+		t.Fatalf("SetMode returned error: %v", err)
+	}
+
+	if updated.Mode != ModeList {
+		t.Errorf("Mode = %q, want list", updated.Mode)
+	}
+	if n := countRows(t, pool, `SELECT count(*) FROM grocery_list_items gli JOIN grocery_lists gl ON gl.id = gli.grocery_list_id WHERE gl.weekly_plan_id = $1`, plan.ID); n != 1 {
+		t.Errorf("grocery items left = %d, want the manual item kept", n)
+	}
+}
+
+func TestSetMode_ClearDeletesAListThatOnlyHoldsRecipeItems(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	plan, err := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek returned error: %v", err)
+	}
+	insertGroceryList(t, pool, plan.ID)
+	insertGroceryItem(t, pool, plan.ID, false)
+
+	updated, err := svc.SetMode(context.Background(), userID, plan.ID, ModeList, true)
+	if err != nil {
+		t.Fatalf("SetMode returned error: %v", err)
+	}
+
+	if updated.Mode != ModeList || updated.ModeLocked {
+		t.Errorf("updated = %+v, want an unlocked list week", updated)
+	}
+	if n := countRows(t, pool, `SELECT count(*) FROM grocery_lists WHERE weekly_plan_id = $1`, plan.ID); n != 0 {
+		t.Errorf("grocery lists left = %d, want 0", n)
 	}
 }
