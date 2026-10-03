@@ -636,3 +636,35 @@ func itemXmin(t *testing.T, pool *pgxpool.Pool, ingredientID uuid.UUID) string {
 	}
 	return xmin
 }
+
+func TestGenerate_WorksFromAListWeekWhoseSlotsHaveNoDayOrMeal(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	planID := createTestWeek(t, pool, userID)
+	if _, err := pool.Exec(context.Background(), `UPDATE weekly_plans SET mode = 'list' WHERE id = $1`, planID); err != nil {
+		t.Fatalf("setting list mode: %v", err)
+	}
+	cupID := ensureUnit(t, pool, "cup", "c", "volume", 236.588)
+	flourID := createTestIngredient(t, pool, "flour-"+uuid.New().String())
+	recipeA := createTestRecipeWithIngredient(t, pool, userID, flourID, cupID, 2)
+	recipeB := createTestRecipeWithIngredient(t, pool, userID, flourID, cupID, 1)
+	for i, recipeID := range []uuid.UUID{recipeA, recipeB} {
+		if _, err := pool.Exec(context.Background(),
+			`INSERT INTO plan_slots (weekly_plan_id, day_of_week, meal_type, slot_order, recipe_id, servings_multiplier)
+			 VALUES ($1, NULL, NULL, $2, $3, 1)`,
+			planID, i, recipeID,
+		); err != nil {
+			t.Fatalf("inserting list slot: %v", err)
+		}
+	}
+
+	list, err := svc.Generate(context.Background(), userID, planID)
+	if err != nil {
+		t.Fatalf("Generate returned error: %v", err)
+	}
+
+	if len(list.Items) != 1 || list.Items[0].Quantity != 3 || list.Items[0].Unit != "cup" {
+		t.Errorf("Items = %+v, want one line of 3 cup", list.Items)
+	}
+}

@@ -31,7 +31,7 @@ function recipe(overrides: Partial<Recipe> = {}): Recipe {
 }
 
 function emptyPlan(): WeeklyPlan {
-  return { id: 'p1', weekStartDate: '2026-09-06', slots: [] }
+  return { id: 'p1', weekStartDate: '2026-09-06', mode: 'grid', modeLocked: false, slots: [] }
 }
 
 describe('MobilePlannerView', () => {
@@ -59,7 +59,7 @@ describe('MobilePlannerView', () => {
   it('shows an assigned slot with its recipe title and a remove control', async () => {
     const plan: WeeklyPlan = {
       id: 'p1',
-      weekStartDate: '2026-09-06',
+      weekStartDate: '2026-09-06', mode: 'grid', modeLocked: false,
       slots: [
         { id: 's1', dayOfWeek: 0, mealType: 'breakfast', slotOrder: 0, recipe: { id: 'r1', title: 'Oatmeal' }, servingsMultiplier: 1 },
       ],
@@ -102,7 +102,7 @@ describe('MobilePlannerView', () => {
   it('supports multiple assignments in the same slot (FR14)', () => {
     const plan: WeeklyPlan = {
       id: 'p1',
-      weekStartDate: '2026-09-06',
+      weekStartDate: '2026-09-06', mode: 'grid', modeLocked: false,
       slots: [
         { id: 's1', dayOfWeek: 0, mealType: 'snack', slotOrder: 0, recipe: { id: 'r1', title: 'Chips' }, servingsMultiplier: 1 },
         { id: 's2', dayOfWeek: 0, mealType: 'snack', slotOrder: 1, recipe: { id: 'r2', title: 'Fruit' }, servingsMultiplier: 1 },
@@ -121,7 +121,7 @@ describe('MobilePlannerView', () => {
   it('commits a servings change on blur', async () => {
     const plan: WeeklyPlan = {
       id: 'p1',
-      weekStartDate: '2026-09-06',
+      weekStartDate: '2026-09-06', mode: 'grid', modeLocked: false,
       slots: [
         { id: 's1', dayOfWeek: 0, mealType: 'breakfast', slotOrder: 0, recipe: { id: 'r1', title: 'Oatmeal' }, servingsMultiplier: 1 },
       ],
@@ -179,7 +179,7 @@ describe('MobilePlannerView', () => {
   it('shows a Leftovers badge and hides the servings input for a leftover slot', () => {
     const plan: WeeklyPlan = {
       id: 'p1',
-      weekStartDate: '2026-09-06',
+      weekStartDate: '2026-09-06', mode: 'grid', modeLocked: false,
       slots: [
         {
           id: 's1',
@@ -202,7 +202,7 @@ describe('MobilePlannerView', () => {
     function planWithTwoDinners(): WeeklyPlan {
       return {
         id: 'p1',
-        weekStartDate: '2026-09-06',
+        weekStartDate: '2026-09-06', mode: 'grid', modeLocked: false,
         slots: [
           { id: 's1', dayOfWeek: 0, mealType: 'dinner', slotOrder: 0, servingsMultiplier: 1, recipe: { id: 'r1', title: 'Chili' } },
           { id: 's2', dayOfWeek: 1, mealType: 'dinner', slotOrder: 0, servingsMultiplier: 1, recipe: { id: 'r2', title: 'Soup' } },

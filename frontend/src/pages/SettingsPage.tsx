@@ -26,6 +26,18 @@ export function SettingsPage() {
   })
   const { data: judgeStatus } = useQuery({ queryKey: ['judge', 'status'], queryFn: api.getJudgeStatus })
 
+  const [styleError, setStyleError] = useState<string | null>(null)
+  const { data: preferences } = useQuery({ queryKey: ['preferences'], queryFn: api.getPreferences })
+
+  const setStyleMutation = useMutation({
+    mutationFn: (planMode: api.PlanMode) => api.setPreferences(planMode),
+    onSuccess: (saved) => {
+      setStyleError(null)
+      queryClient.setQueryData(['preferences'], saved)
+    },
+    onError: () => setStyleError('Could not save your planning style.'),
+  })
+
   function invalidateHousehold() {
     queryClient.invalidateQueries({ queryKey: ['household'] })
   }
@@ -116,6 +128,34 @@ export function SettingsPage() {
             Automatic merging: {judgeStatus.enabled ? (judgeStatus.healthy ? 'on' : judgeStatus.message) : 'off'}
           </p>
         )}
+      </section>
+
+      <section className={styles.card}>
+        <h2>Planning style</h2>
+        <p className={styles.hint}>How a new week starts. A week with no recipes yet can still be switched.</p>
+        <div role="radiogroup" aria-label="Planning style" className={styles.styleChoices}>
+          <label>
+            <input
+              type="radio"
+              name="planMode"
+              value="grid"
+              checked={preferences?.planMode === 'grid'}
+              onChange={() => setStyleMutation.mutate('grid')}
+            />{' '}
+            Grid: plan each meal on each day
+          </label>
+          <label>
+            <input
+              type="radio"
+              name="planMode"
+              value="list"
+              checked={preferences?.planMode === 'list'}
+              onChange={() => setStyleMutation.mutate('list')}
+            />{' '}
+            List: pick the meals for the week, no days
+          </label>
+        </div>
+        {styleError && <p className="error-text">{styleError}</p>}
       </section>
 
       <section className={styles.card}>

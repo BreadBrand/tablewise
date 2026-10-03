@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { PlanSlot, WeeklyPlan } from '../lib/api'
+import { slotsFor } from '../lib/planDerived'
 import { formatDayLabel } from '../lib/week'
 import { ServingsInput } from './ServingsInput'
 import { BottomSheet } from './BottomSheet'
@@ -11,13 +12,6 @@ import styles from './MobilePlannerView.module.css'
 
 const MEAL_TYPES = ['breakfast', 'lunch', 'dinner', 'snack']
 const DAYS_OF_WEEK = [0, 1, 2, 3, 4, 5, 6]
-
-function slotsFor(plan: WeeklyPlan | null, dayOfWeek: number, mealType: string): PlanSlot[] {
-  if (!plan) return []
-  return plan.slots
-    .filter((s) => s.dayOfWeek === dayOfWeek && s.mealType === mealType)
-    .sort((a, b) => a.slotOrder - b.slotOrder)
-}
 
 interface OpenSlot {
   dayOfWeek: number

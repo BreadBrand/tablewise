@@ -124,6 +124,27 @@ desktop/mobile UIs that swap at 768px.
 - [ ] Partner's phone: still signed in, plans, grocery list and recipes all still there; the recipes can be opened and edited
 - [ ] Deleted user's second device stops receiving live updates and is signed out on its next request
 
+## Planner list mode
+- [ ] An empty week shows a Grid / List switch in the plan panel header; flipping it switches at once and the choice is still List after a reload
+- [ ] Desktop: the recipe list stays on the left and fills the window height in both modes; dragging a recipe onto a list week adds a row, selecting one then using Add works, and there are no day or meal labels anywhere
+- [ ] Phone: a list week has an Add recipe button that opens a picker and no recipe sidebar
+- [ ] Stack more than 10 recipes in the list → no limit, no layout break on a phone-width window
+- [ ] Change a servings multiplier and remove a recipe from the list
+- [ ] Generate the grocery list from a list week → the items match the recipes, and Update from plan works after changing the list
+- [ ] In a week that has recipes, the switch is disabled with a lock, the header says "This week has recipes.", and the Switch to List… button opens a confirmation that lists the recipes (with a count) and the grocery list it will remove, before doing anything
+- [ ] Cancelling the confirmation changes nothing; confirming empties the week, deletes its grocery list, and shows the other view
+- [ ] After Reset plan on a week whose grocery list has recipe items, the switch is still locked and the header says "This week has a grocery list built from recipes." until the list is deleted
+- [ ] Opening Grocery list on an empty week and coming back does not lock the week; switching it keeps the list and any manual items
+- [ ] Two devices in one household: switch an empty week on one, the other shows the new mode after a reload or on refocus
+- [ ] Two devices: add a recipe on one while the other tries to switch → the second sees the "Someone just added" message and keeps the week
+- [ ] The next week starts in the preferred style, and an existing week does not change when the preference changes
+
+## Planner week in the URL
+- [ ] Go to a week three ahead, open Grocery list, press Back to planner → the same week is shown, not the current one
+- [ ] Reload the planner on a future week → still that week
+- [ ] Edit the address to a date in the middle of a week, and to nonsense → the first shows that week's Sunday, the second the current week
+- [ ] Delete a grocery list → you return to the planner on that list's week
+
 ## Cross-cutting
 - [ ] Refresh mid-flow (mid-bottom-sheet, mid-form) → no crash, reasonable recovery
 - [ ] Browser back/forward through planner → grocery list → recipe detail → no stale state/duplicate requests

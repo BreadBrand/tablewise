@@ -166,6 +166,44 @@ On desktop the layout pins the page to the window height, so the recipe list and
 
 Applies to: the planner on desktop.
 
+### Recipes in a list week have no day or meal
+
+A week planned as a list holds recipes with no day and no meal, so `plan_slots.day_of_week` and `meal_type` are nullable together: both set (a grid week) or both null (a list week). The database enforces the pairing and the server enforces which one a week accepts, because the check needs the week's mode and a column constraint cannot see another table. A list week also refuses leftover slots and moves, since both depend on a position that does not exist there. A request that gives a day without a meal, or a meal without a day, is rejected instead of guessing, because a missing day used to mean Sunday.
+
+Grocery generation and the staleness fingerprint need no change: they never read the day or the meal, so a list week produces its list exactly as a grid week does.
+
+Applies to: adding, moving and reading plan slots.
+
+### A week's mode locks once it has recipes, or a grocery list built from recipes
+
+A week never mixes grid and list recipes, and the way to keep that true is to refuse a mode change while the week has anything in it that came from its recipes: slots, or grocery list items that were built from recipes (the rows that are not manual). Such a list counts because one left behind from the old mode would be merged into the new one when regenerated, leaving items from recipes that are gone; deleting a list is already the documented way to start over. The server treats a week with recipe-built items but no recipes, which is what Reset plan leaves, as locked too.
+
+A list with no recipe-built items does not lock the week. Opening the grocery list of an empty week creates one, and an empty list, or one holding only manual items, has nothing from the old mode to merge into the new one. Switching such a week changes the mode and keeps the list, manual items included. When the week is planned later the list is stale against the empty-plan fingerprint and fills itself in, as it already does for a list made on an empty week.
+
+Unlocking is one request that clears the recipes and the list and changes the mode together, so the person confirms once and a household member adding a recipe at the same moment cannot leave the week half cleared. The change takes the week's row lock exclusively and adding a recipe takes it shared, so the two serialize: an add that commits first makes the change report that the week is not empty, and a change that commits first makes the add fail because its recipe no longer matches the mode. Deleting the list publishes the same live-sync event as deleting it from the grocery page, so the other phone drops its cached copy. The page that made the switch drops its own cached copy of the list directly, because a client ignores the events it caused, and without that it would keep showing the deleted list for the rest of the cache's freshness window.
+
+Applies to: changing a week's planning mode.
+
+### The preferred planning style is per person and applies when a week is created
+
+A week is created the first time anyone opens it, and it takes the mode from the person who opened it, read from their `preferred_plan_mode`. Changing the preference later never touches a week that exists, and a household member who opens a week the other member created gets that week's mode whatever they prefer. The preference is per person and not per household because people in one household can plan differently; the cost is that the first to open a new week decides it, which is cheap to fix because either member can change the mode while the week is empty.
+
+Applies to: creating a week, and the planning style setting.
+
+### The planner shows one view at a time, chosen by a switch in the plan panel's header
+
+The Grid and List control is one two-position switch in the header of the plan panel, with the recipe count and the lock reason beside it. It reads as a single input and sits on the thing it changes, which two tabs above the page did not. The switch shows the week's mode, which is stored on the week, so it stays where it was left across visits and devices. Only one view is rendered. In an empty week using the switch changes the mode at once. In a locked week the switch is disabled and shows a lock, the header says which thing locks the week (recipes, or a grocery list built from recipes on a week with none) and offers one **Switch to List…** (or Grid) button. That button opens a confirmation that lists what will be removed, the recipes with their count and the grocery list including items the person added, because switching removes the recipes and deletes the grocery list. Reset plan in the toolbar stays the gentle action: it removes the recipes and keeps the grocery list and its manual items, and the switch is the only action that also deletes the list. If the server refuses because someone added something meanwhile, the page says so, reloads the week and leaves the mode alone. Placing a recipe or a leftover, or adding one to the list, that the server refuses because the week's mode changed on the other phone also reloads the week, so the page then shows the new mode instead of repeating the same failure. The switch and the view appear only once the week has loaded, so a list week never flashes the grid first and a locked week never shows an enabled switch for a moment.
+
+Both views share one parent layout. On a desktop the recipe list stays on the left, at the same size and filling the height of the window, in both modes, and recipes are added the same way: drag one onto the plan, or select it and use the Add button. In a list week the whole list area is the drop target, and a recipe goes after the last one. Its slot order is one above the highest existing order and not the count of recipes, so removing a recipe from the middle and adding another never reuses an order. On a phone there is no recipe list, so the list view has an Add recipe button that opens the picker the planner already uses for adding a recipe.
+
+Applies to: the planner page.
+
+### The planner's week lives in the URL
+
+The week being planned is the `week` query parameter of the planner page, not component state. Opening the grocery list for a week and coming back, reloading, and sharing the address all land on the same week, where before each of them dropped the person back on the current week. A value that is not a real calendar date is ignored and a date in the middle of a week is moved back to that week's Sunday, because a week is identified by its Sunday and the server would otherwise create a plan for a date that is not a week start. Changing weeks replaces the history entry instead of adding one, so the back button leaves the planner and does not step through every week visited. The planner's link to the grocery list carries the week, and the grocery page uses it for its way back to the planner, including after the list is deleted.
+
+Applies to: the planner page and the grocery list page's way back.
+
 ## Grocery list
 
 ### Different count units never merge, and a count unit is part of a line's identity

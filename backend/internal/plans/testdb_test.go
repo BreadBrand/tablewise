@@ -86,3 +86,10 @@ func joinHousehold(t *testing.T, pool *pgxpool.Pool, a, b uuid.UUID) {
 		t.Fatalf("joining b to a's household: %v", err)
 	}
 }
+
+func setPlanMode(t *testing.T, pool *pgxpool.Pool, planID uuid.UUID, mode string) {
+	t.Helper()
+	if _, err := pool.Exec(context.Background(), `UPDATE weekly_plans SET mode = $1 WHERE id = $2`, mode, planID); err != nil {
+		t.Fatalf("setting plan mode: %v", err)
+	}
+}

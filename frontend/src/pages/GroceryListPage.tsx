@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as api from '../lib/api'
 import { ApiError } from '../lib/api'
 import { formatIngredientLine } from '../lib/formatIngredient'
 import { useLiveSync } from '../lib/liveSync'
+import { plannerHref } from '../lib/week'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import styles from './GroceryListPage.module.css'
 
@@ -23,6 +24,8 @@ function updateItem(
 export function GroceryListPage() {
   const { planId } = useParams<{ planId: string }>()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const backToPlanner = plannerHref(searchParams.get('week'))
   const [error, setError] = useState<string | null>(null)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [manualName, setManualName] = useState('')
@@ -213,7 +216,7 @@ export function GroceryListPage() {
     onSuccess: () => {
       setError(null)
       setListDeleted(true)
-      navigate('/planner')
+      navigate(backToPlanner)
       queryClient.removeQueries({ queryKey: ['groceryList', planId] })
       if (list) {
         queryClient.removeQueries({ queryKey: ['ambiguities', list.id] })
@@ -288,7 +291,7 @@ export function GroceryListPage() {
         : 'Generating your grocery list…'
     return (
       <div className={styles.root}>
-        <Link to="/planner" className={styles.back}>
+        <Link to={backToPlanner} className={styles.back}>
           &larr; Back to planner
         </Link>
         <p>{message}</p>
@@ -301,7 +304,7 @@ export function GroceryListPage() {
 
   return (
     <div className={styles.root}>
-      <Link to="/planner" className={styles.back}>
+      <Link to={backToPlanner} className={styles.back}>
         &larr; Back to planner
       </Link>
       <h1>Grocery List</h1>

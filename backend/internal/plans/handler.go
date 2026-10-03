@@ -28,8 +28,8 @@ type slotRecipeResponse struct {
 
 type slotResponse struct {
 	ID                 string             `json:"id"`
-	DayOfWeek          int                `json:"dayOfWeek"`
-	MealType           string             `json:"mealType"`
+	DayOfWeek          *int               `json:"dayOfWeek"`
+	MealType           *string            `json:"mealType"`
 	SlotOrder          int                `json:"slotOrder"`
 	Recipe             slotRecipeResponse `json:"recipe"`
 	ServingsMultiplier float64            `json:"servingsMultiplier"`
@@ -37,20 +37,26 @@ type slotResponse struct {
 }
 
 func toSlotResponse(s PlanSlot) slotResponse {
-	return slotResponse{
+	resp := slotResponse{
 		ID:                 s.ID.String(),
-		DayOfWeek:          s.DayOfWeek,
-		MealType:           s.MealType,
 		SlotOrder:          s.SlotOrder,
 		Recipe:             slotRecipeResponse{ID: s.Recipe.ID.String(), Title: s.Recipe.Title},
 		ServingsMultiplier: s.ServingsMultiplier,
 		IsLeftover:         s.IsLeftover,
 	}
+	if s.Scheduled {
+		day, meal := s.DayOfWeek, s.MealType
+		resp.DayOfWeek = &day
+		resp.MealType = &meal
+	}
+	return resp
 }
 
 type weeklyPlanResponse struct {
 	ID            string         `json:"id"`
 	WeekStartDate string         `json:"weekStartDate"`
+	Mode          string         `json:"mode"`
+	ModeLocked    bool           `json:"modeLocked"`
 	Slots         []slotResponse `json:"slots"`
 }
 
@@ -62,6 +68,8 @@ func toWeeklyPlanResponse(p WeeklyPlan) weeklyPlanResponse {
 	return weeklyPlanResponse{
 		ID:            p.ID.String(),
 		WeekStartDate: p.WeekStartDate.Format(dateLayout),
+		Mode:          p.Mode,
+		ModeLocked:    p.ModeLocked,
 		Slots:         slots,
 	}
 }
@@ -113,8 +121,8 @@ func (h *Handler) listWeeks(w http.ResponseWriter, r *http.Request, userID uuid.
 }
 
 type addSlotRequest struct {
-	DayOfWeek          int     `json:"dayOfWeek"`
-	MealType           string  `json:"mealType"`
+	DayOfWeek          *int    `json:"dayOfWeek"`
+	MealType           *string `json:"mealType"`
 	SlotOrder          int     `json:"slotOrder"`
 	RecipeID           string  `json:"recipeId"`
 	ServingsMultiplier float64 `json:"servingsMultiplier"`
@@ -149,14 +157,25 @@ func (h *Handler) AddSlot(w http.ResponseWriter, r *http.Request) {
 		multiplier = 1
 	}
 
-	slot, err := h.svc.AddSlot(r.Context(), userID, planID, AddSlotInput{
-		DayOfWeek:          req.DayOfWeek,
-		MealType:           req.MealType,
+	unscheduled := req.DayOfWeek == nil && req.MealType == nil
+	if !unscheduled && (req.DayOfWeek == nil || req.MealType == nil) {
+		auth.WriteError(w, http.StatusBadRequest, "validation_error", "dayOfWeek and mealType must be given together or both left out")
+		return
+	}
+
+	input := AddSlotInput{
+		Unscheduled:        unscheduled,
 		SlotOrder:          req.SlotOrder,
 		RecipeID:           recipeID,
 		ServingsMultiplier: multiplier,
 		IsLeftover:         req.IsLeftover,
-	})
+	}
+	if !unscheduled {
+		input.DayOfWeek = *req.DayOfWeek
+		input.MealType = *req.MealType
+	}
+
+	slot, err := h.svc.AddSlot(r.Context(), userID, planID, input)
 	if err != nil {
 		writePlanError(w, r, err)
 		return
@@ -284,6 +303,81 @@ func (h *Handler) ResetWeek(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+type setModeRequest struct {
+	Mode  string `json:"mode"`
+	Clear bool   `json:"clear"`
+}
+
+func (h *Handler) SetMode(w http.ResponseWriter, r *http.Request) {
+	userID, ok := auth.RequireUserID(w, r)
+	if !ok {
+		return
+	}
+
+	planID, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		auth.WriteError(w, http.StatusNotFound, "not_found", "plan not found")
+		return
+	}
+
+	var req setModeRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		auth.WriteError(w, http.StatusBadRequest, "invalid_body", "request body must be valid JSON")
+		return
+	}
+
+	plan, err := h.svc.SetMode(r.Context(), userID, planID, req.Mode, req.Clear)
+	if err != nil {
+		writePlanError(w, r, err)
+		return
+	}
+
+	auth.WriteJSON(w, http.StatusOK, toWeeklyPlanResponse(plan))
+}
+
+type preferencesResponse struct {
+	PlanMode string `json:"planMode"`
+}
+
+type setPreferencesRequest struct {
+	PlanMode string `json:"planMode"`
+}
+
+func (h *Handler) Preferences(w http.ResponseWriter, r *http.Request) {
+	userID, ok := auth.RequireUserID(w, r)
+	if !ok {
+		return
+	}
+
+	mode, err := h.svc.GetPlanModePreference(r.Context(), userID)
+	if err != nil {
+		writePlanError(w, r, err)
+		return
+	}
+
+	auth.WriteJSON(w, http.StatusOK, preferencesResponse{PlanMode: mode})
+}
+
+func (h *Handler) SetPreferences(w http.ResponseWriter, r *http.Request) {
+	userID, ok := auth.RequireUserID(w, r)
+	if !ok {
+		return
+	}
+
+	var req setPreferencesRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		auth.WriteError(w, http.StatusBadRequest, "invalid_body", "request body must be valid JSON")
+		return
+	}
+
+	if err := h.svc.SetPlanModePreference(r.Context(), userID, req.PlanMode); err != nil {
+		writePlanError(w, r, err)
+		return
+	}
+
+	auth.WriteJSON(w, http.StatusOK, preferencesResponse{PlanMode: req.PlanMode})
+}
+
 func writePlanError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, ErrValidation):
@@ -292,6 +386,8 @@ func writePlanError(w http.ResponseWriter, r *http.Request, err error) {
 		auth.WriteError(w, http.StatusNotFound, "not_found", err.Error())
 	case errors.Is(err, ErrForbidden):
 		auth.WriteError(w, http.StatusForbidden, "forbidden", err.Error())
+	case errors.Is(err, ErrPlanNotEmpty):
+		auth.WriteError(w, http.StatusConflict, "plan_not_empty", "this week has recipes or a grocery list; clear them to change how it is planned")
 	default:
 		auth.WriteInternalError(w, r, err)
 	}

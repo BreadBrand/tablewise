@@ -272,7 +272,7 @@ func TestMoveSlotHandler_ValidBodyReturns200(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("decoding response: %v", err)
 	}
-	if resp.DayOfWeek != 3 || resp.MealType != "dinner" || resp.SlotOrder != 1 {
+	if resp.DayOfWeek == nil || *resp.DayOfWeek != 3 || resp.MealType == nil || *resp.MealType != "dinner" || resp.SlotOrder != 1 {
 		t.Errorf("resp = %+v, want DayOfWeek=3 MealType=dinner SlotOrder=1", resp)
 	}
 }
@@ -351,5 +351,193 @@ func TestResetWeekHandler_Returns204AndClearsSlots(t *testing.T) {
 	}
 	if len(reloaded.Slots) != 0 {
 		t.Errorf("plan.Slots after ResetWeek = %v, want empty", reloaded.Slots)
+	}
+}
+
+func TestAddSlotHandler_ListPlanSlotComesBackWithNullDayAndMeal(t *testing.T) {
+	handler, svc, userID := newTestHandler(t)
+	plan := newListPlan(t, svc, userID)
+	recipeID := createTestRecipe(t, svc.pool, &userID, "manual", "Chili")
+
+	body, _ := json.Marshal(map[string]any{"recipeId": recipeID.String(), "slotOrder": 0, "servingsMultiplier": 1})
+	req := withPathValues(
+		withUser(httptest.NewRequest(http.MethodPost, "/api/v1/plans/"+plan.ID.String()+"/slots", bytes.NewReader(body)), userID),
+		map[string]string{"id": plan.ID.String()},
+	)
+	rec := httptest.NewRecorder()
+	handler.AddSlot(rec, req)
+
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("status = %d, want 201; body = %s", rec.Code, rec.Body.String())
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(rec.Body.Bytes(), &raw); err != nil {
+		t.Fatalf("decoding response: %v", err)
+	}
+	if string(raw["dayOfWeek"]) != "null" || string(raw["mealType"]) != "null" {
+		t.Errorf("dayOfWeek = %s, mealType = %s, want null and null", raw["dayOfWeek"], raw["mealType"])
+	}
+}
+
+func TestAddSlotHandler_DayWithoutMealIs400(t *testing.T) {
+	handler, svc, userID := newTestHandler(t)
+	plan, err := svc.GetOrCreateWeek(context.Background(), userID, time.Date(2026, 9, 6, 0, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek returned error: %v", err)
+	}
+	recipeID := createTestRecipe(t, svc.pool, &userID, "manual", "Oatmeal")
+
+	body, _ := json.Marshal(map[string]any{"dayOfWeek": 2, "recipeId": recipeID.String(), "servingsMultiplier": 1})
+	req := withPathValues(
+		withUser(httptest.NewRequest(http.MethodPost, "/api/v1/plans/"+plan.ID.String()+"/slots", bytes.NewReader(body)), userID),
+		map[string]string{"id": plan.ID.String()},
+	)
+	rec := httptest.NewRecorder()
+	handler.AddSlot(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("status = %d, want 400; body = %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestAddSlotHandler_NoDayOrMealOnAGridWeekIs400(t *testing.T) {
+	handler, svc, userID := newTestHandler(t)
+	plan, err := svc.GetOrCreateWeek(context.Background(), userID, time.Date(2026, 9, 6, 0, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek returned error: %v", err)
+	}
+	recipeID := createTestRecipe(t, svc.pool, &userID, "manual", "Oatmeal")
+
+	body, _ := json.Marshal(map[string]any{"recipeId": recipeID.String(), "servingsMultiplier": 1})
+	req := withPathValues(
+		withUser(httptest.NewRequest(http.MethodPost, "/api/v1/plans/"+plan.ID.String()+"/slots", bytes.NewReader(body)), userID),
+		map[string]string{"id": plan.ID.String()},
+	)
+	rec := httptest.NewRecorder()
+	handler.AddSlot(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("status = %d, want 400; body = %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestGetWeekHandler_IncludesModeAndLock(t *testing.T) {
+	handler, _, userID := newTestHandler(t)
+
+	req := withUser(httptest.NewRequest(http.MethodGet, "/api/v1/plans?weekStart=2026-09-06", nil), userID)
+	rec := httptest.NewRecorder()
+	handler.Plans(rec, req)
+
+	var resp weeklyPlanResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decoding response: %v", err)
+	}
+	if resp.Mode != ModeGrid || resp.ModeLocked {
+		t.Errorf("mode = %q locked = %v, want grid and false", resp.Mode, resp.ModeLocked)
+	}
+}
+
+func putMode(t *testing.T, handler *Handler, userID uuid.UUID, planID uuid.UUID, body map[string]any) *httptest.ResponseRecorder {
+	t.Helper()
+	raw, _ := json.Marshal(body)
+	req := withPathValues(
+		withUser(httptest.NewRequest(http.MethodPut, "/api/v1/plans/"+planID.String()+"/mode", bytes.NewReader(raw)), userID),
+		map[string]string{"id": planID.String()},
+	)
+	rec := httptest.NewRecorder()
+	handler.SetMode(rec, req)
+	return rec
+}
+
+func TestSetModeHandler_ChangesAnEmptyWeek(t *testing.T) {
+	handler, svc, userID := newTestHandler(t)
+	plan, err := svc.GetOrCreateWeek(context.Background(), userID, time.Date(2026, 9, 6, 0, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek returned error: %v", err)
+	}
+
+	rec := putMode(t, handler, userID, plan.ID, map[string]any{"mode": "list"})
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body = %s", rec.Code, rec.Body.String())
+	}
+	var resp weeklyPlanResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decoding response: %v", err)
+	}
+	if resp.Mode != "list" || resp.ModeLocked {
+		t.Errorf("mode = %q locked = %v, want list and false", resp.Mode, resp.ModeLocked)
+	}
+}
+
+func TestSetModeHandler_LockedWeekWithoutClearIs409(t *testing.T) {
+	handler, svc, userID := newTestHandler(t)
+	plan, err := svc.GetOrCreateWeek(context.Background(), userID, time.Date(2026, 9, 6, 0, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek returned error: %v", err)
+	}
+	recipeID := createTestRecipe(t, svc.pool, &userID, "manual", "Oatmeal")
+	if _, err := svc.AddSlot(context.Background(), userID, plan.ID, AddSlotInput{
+		DayOfWeek: 0, MealType: "breakfast", RecipeID: recipeID, ServingsMultiplier: 1,
+	}); err != nil {
+		t.Fatalf("AddSlot returned error: %v", err)
+	}
+
+	rec := putMode(t, handler, userID, plan.ID, map[string]any{"mode": "list"})
+
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("status = %d, want 409; body = %s", rec.Code, rec.Body.String())
+	}
+	if !bytes.Contains(rec.Body.Bytes(), []byte("plan_not_empty")) {
+		t.Errorf("body = %s, want error code plan_not_empty", rec.Body.String())
+	}
+}
+
+func TestSetModeHandler_UnknownModeIs400(t *testing.T) {
+	handler, svc, userID := newTestHandler(t)
+	plan, err := svc.GetOrCreateWeek(context.Background(), userID, time.Date(2026, 9, 6, 0, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek returned error: %v", err)
+	}
+
+	rec := putMode(t, handler, userID, plan.ID, map[string]any{"mode": "table"})
+
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("status = %d, want 400; body = %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestPreferencesHandler_RoundTrips(t *testing.T) {
+	handler, _, userID := newTestHandler(t)
+
+	getRec := httptest.NewRecorder()
+	handler.Preferences(getRec, withUser(httptest.NewRequest(http.MethodGet, "/api/v1/preferences", nil), userID))
+	if getRec.Code != http.StatusOK || !bytes.Contains(getRec.Body.Bytes(), []byte(`"planMode":"grid"`)) {
+		t.Fatalf("GET = %d %s, want 200 with planMode grid", getRec.Code, getRec.Body.String())
+	}
+
+	body, _ := json.Marshal(map[string]any{"planMode": "list"})
+	putRec := httptest.NewRecorder()
+	handler.SetPreferences(putRec, withUser(httptest.NewRequest(http.MethodPut, "/api/v1/preferences", bytes.NewReader(body)), userID))
+	if putRec.Code != http.StatusOK || !bytes.Contains(putRec.Body.Bytes(), []byte(`"planMode":"list"`)) {
+		t.Fatalf("PUT = %d %s, want 200 with planMode list", putRec.Code, putRec.Body.String())
+	}
+
+	again := httptest.NewRecorder()
+	handler.Preferences(again, withUser(httptest.NewRequest(http.MethodGet, "/api/v1/preferences", nil), userID))
+	if !bytes.Contains(again.Body.Bytes(), []byte(`"planMode":"list"`)) {
+		t.Errorf("GET after PUT = %s, want planMode list", again.Body.String())
+	}
+}
+
+func TestPreferencesHandler_UnknownModeIs400(t *testing.T) {
+	handler, _, userID := newTestHandler(t)
+
+	body, _ := json.Marshal(map[string]any{"planMode": "table"})
+	rec := httptest.NewRecorder()
+	handler.SetPreferences(rec, withUser(httptest.NewRequest(http.MethodPut, "/api/v1/preferences", bytes.NewReader(body)), userID))
+
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("status = %d, want 400; body = %s", rec.Code, rec.Body.String())
 	}
 }

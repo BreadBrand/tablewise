@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
+import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GroceryListPage } from './GroceryListPage'
 import styles from './GroceryListPage.module.css'
@@ -771,5 +771,58 @@ describe('GroceryListPage', () => {
     await user.click(screen.getByText('Approve'))
 
     await waitFor(() => expect(screen.getByText('approved')).toBeInTheDocument())
+  })
+
+  describe('returning to the planner', () => {
+    function Where() {
+      const location = useLocation()
+      return <p data-testid="where">{location.pathname + location.search}</p>
+    }
+
+    function renderAtUrl(url: string) {
+      return render(
+        <TestQueryProvider>
+          <MemoryRouter initialEntries={[url]}>
+            <Routes>
+              <Route path="/grocery-list/:planId" element={<GroceryListPage />} />
+              <Route path="/planner" element={<Where />} />
+            </Routes>
+          </MemoryRouter>
+        </TestQueryProvider>,
+      )
+    }
+
+    it('links back to the planner week it was opened from', async () => {
+      mockedGet.mockResolvedValue(list())
+      renderAtUrl('/grocery-list/p1?week=2026-11-08')
+
+      expect(await screen.findByRole('link', { name: /Back to planner/ })).toHaveAttribute('href', '/planner?week=2026-11-08')
+    })
+
+    it('links to the plain planner when no week was given', async () => {
+      mockedGet.mockResolvedValue(list())
+      renderAtUrl('/grocery-list/p1')
+
+      expect(await screen.findByRole('link', { name: /Back to planner/ })).toHaveAttribute('href', '/planner')
+    })
+
+    it('ignores a malformed week', async () => {
+      mockedGet.mockResolvedValue(list())
+      renderAtUrl('/grocery-list/p1?week=nonsense')
+
+      expect(await screen.findByRole('link', { name: /Back to planner/ })).toHaveAttribute('href', '/planner')
+    })
+
+    it('goes back to that week after the list is deleted', async () => {
+      mockedGet.mockResolvedValue(list())
+      const user = userEvent.setup()
+      renderAtUrl('/grocery-list/p1?week=2026-11-08')
+
+      await screen.findByText('2 cups flour')
+      await user.click(screen.getByText('Delete list'))
+      await user.click(dialogButton('Delete list'))
+
+      expect(await screen.findByTestId('where')).toHaveTextContent('/planner?week=2026-11-08')
+    })
   })
 })

@@ -14,7 +14,7 @@ interface Props {
 export function ConfirmDialog({ isOpen, title, message, confirmLabel, onConfirm, onCancel }: Props) {
   return (
     <Modal isOpen={isOpen} onClose={onCancel} title={title} narrow>
-      <p className={styles.message}>{message}</p>
+      <div className={styles.message}>{message}</div>
       <div className={styles.actions}>
         <button type="button" className="secondary" onClick={onCancel} autoFocus>
           Cancel
