@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as api from '../lib/api'
@@ -7,13 +7,15 @@ import { RecipePicker, type SelectedRecipe } from '../components/RecipePicker'
 import { PlanSlotCell } from '../components/PlanSlotCell'
 import { MobilePlannerView } from '../components/MobilePlannerView'
 import { PlannerListView } from '../components/PlannerListView'
-import { PlannerModeTabs } from '../components/PlannerModeTabs'
+import { PlannerPanel, type PlanLock } from '../components/PlannerPanel'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { useMediaQuery } from '../lib/useMediaQuery'
 import { liveSync } from '../lib/liveSync'
 import styles from './PlannerPage.module.css'
 
 const MEAL_TYPES = ['breakfast', 'lunch', 'dinner', 'snack']
+
+const LIST_HINT = 'Drag a recipe onto the list to add it, or select one and use the Add button.'
 
 function slotsFor(plan: api.WeeklyPlan | null, dayOfWeek: number, mealType: string): api.PlanSlot[] {
   if (!plan) return []
@@ -198,12 +200,76 @@ export function PlannerPage() {
   }
 
   const mode = plan?.mode ?? 'grid'
+  const lock: PlanLock = !plan?.modeLocked ? null : plan.slots.length > 0 ? 'recipes' : 'groceryList'
+  const recipeCount = plan ? plan.slots.filter((s) => !s.isLeftover).length : 0
 
   function handleConfirmSwitch() {
     if (switchTarget) setModeMutation.mutate({ mode: switchTarget, clear: true })
   }
 
   const leftoverOptions = distinctPlannedRecipes(plan)
+
+  const gridTable = (
+    <table className={styles.table}>
+      <thead>
+        <tr>
+          <th></th>
+          {DAY_NAMES.map((name) => (
+            <th key={name}>{name}</th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {MEAL_TYPES.map((mealType) => (
+          <tr key={mealType}>
+            <th>{mealType}</th>
+            {DAY_NAMES.map((dayName, dayOfWeek) => (
+              <td key={dayOfWeek}>
+                <PlanSlotCell
+                  slots={slotsFor(plan, dayOfWeek, mealType)}
+                  selectedRecipe={selectedRecipe}
+                  dayLabel={dayName}
+                  mealTypeLabel={mealType}
+                  onAssign={(recipeId) => handleAssign(dayOfWeek, mealType, recipeId)}
+                  onUpdateServings={handleUpdateServings}
+                  onRemove={handleRemove}
+                  onMove={(slotId) => handleMove(slotId, dayOfWeek, mealType)}
+                  leftoverOptions={leftoverOptions}
+                  onAssignLeftover={(recipeId) => handleAssignLeftover(dayOfWeek, mealType, recipeId)}
+                />
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+
+  const listView = (
+    <PlannerListView
+      plan={plan}
+      selectedRecipe={isMobile ? null : selectedRecipe}
+      showPickerButton={isMobile}
+      onAdd={(recipeId) => addToListMutation.mutate(recipeId)}
+      onUpdateServings={handleUpdateServings}
+      onRemove={handleRemove}
+    />
+  )
+
+  function renderPanel(children: ReactNode) {
+    if (!plan) return null
+    return (
+      <PlannerPanel
+        mode={mode}
+        lock={lock}
+        recipeCount={recipeCount}
+        onChange={(next) => setModeMutation.mutate({ mode: next, clear: false })}
+        onRequestClearAndSwitch={setSwitchTarget}
+      >
+        {children}
+      </PlannerPanel>
+    )
+  }
 
   return (
     <div className={styles.page}>
@@ -230,86 +296,45 @@ export function PlannerPage() {
 
       {error && <p className="error-text">{error}</p>}
 
-      {plan && (
+      {isMobile ? (
+        renderPanel(
+          mode === 'list' ? (
+            listView
+          ) : (
+            <MobilePlannerView
+              plan={plan}
+              weekStart={weekStart}
+              onAssign={handleAssign}
+              onUpdateServings={handleUpdateServings}
+              onRemove={handleRemove}
+              onMove={handleMobileMove}
+              leftoverOptions={leftoverOptions}
+              onAssignLeftover={handleAssignLeftover}
+            />
+          ),
+        )
+      ) : (
         <>
-          <PlannerModeTabs
-            mode={mode}
-            locked={plan.modeLocked}
-            onChange={(next) => setModeMutation.mutate({ mode: next, clear: false })}
-            onRequestClearAndSwitch={setSwitchTarget}
-          />
+          {selectedRecipe && (
+            <p className={styles.selectionBar}>
+              {mode === 'list' ? (
+                <>Selected &ldquo;{selectedRecipe.title}&rdquo; &mdash; drag it onto the list, or use the Add button.</>
+              ) : (
+                <>Selected &ldquo;{selectedRecipe.title}&rdquo; &mdash; activate a slot&rsquo;s Add button to place it.</>
+              )}{' '}
+              <button type="button" className="secondary" onClick={() => setSelectedRecipe(null)}>
+                Cancel
+              </button>
+            </p>
+          )}
 
-          <div id="planner-panel" role="tabpanel" aria-labelledby={`planner-tab-${mode}`}>
-            {mode === 'list' ? (
-              <PlannerListView
-                plan={plan}
-                onAdd={(recipeId) => addToListMutation.mutate(recipeId)}
-                onUpdateServings={handleUpdateServings}
-                onRemove={handleRemove}
-              />
-            ) : isMobile ? (
-              <MobilePlannerView
-                plan={plan}
-                weekStart={weekStart}
-                onAssign={handleAssign}
-                onUpdateServings={handleUpdateServings}
-                onRemove={handleRemove}
-                onMove={handleMobileMove}
-                leftoverOptions={leftoverOptions}
-                onAssignLeftover={handleAssignLeftover}
-              />
-            ) : (
-              <>
-                {selectedRecipe && (
-                  <p className={styles.selectionBar}>
-                    Selected &ldquo;{selectedRecipe.title}&rdquo; &mdash; activate a slot&rsquo;s Add button to place it.{' '}
-                    <button type="button" className="secondary" onClick={() => setSelectedRecipe(null)}>
-                      Cancel
-                    </button>
-                  </p>
-                )}
-
-                <div className={styles.layout}>
-                  <RecipePicker selectedRecipeId={selectedRecipe?.id ?? null} onSelect={setSelectedRecipe} />
-
-                  <div className={styles.tableWrap}>
-                    <table className={styles.table}>
-                      <thead>
-                        <tr>
-                          <th></th>
-                          {DAY_NAMES.map((name) => (
-                            <th key={name}>{name}</th>
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {MEAL_TYPES.map((mealType) => (
-                          <tr key={mealType}>
-                            <th>{mealType}</th>
-                            {DAY_NAMES.map((dayName, dayOfWeek) => (
-                              <td key={dayOfWeek}>
-                                <PlanSlotCell
-                                  slots={slotsFor(plan, dayOfWeek, mealType)}
-                                  selectedRecipe={selectedRecipe}
-                                  dayLabel={dayName}
-                                  mealTypeLabel={mealType}
-                                  onAssign={(recipeId) => handleAssign(dayOfWeek, mealType, recipeId)}
-                                  onUpdateServings={handleUpdateServings}
-                                  onRemove={handleRemove}
-                                  onMove={(slotId) => handleMove(slotId, dayOfWeek, mealType)}
-                                  leftoverOptions={leftoverOptions}
-                                  onAssignLeftover={(recipeId) => handleAssignLeftover(dayOfWeek, mealType, recipeId)}
-                                />
-                              </td>
-                            ))}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              </>
-            )}
+          <div className={styles.layout}>
+            <RecipePicker
+              selectedRecipeId={selectedRecipe?.id ?? null}
+              onSelect={setSelectedRecipe}
+              hint={mode === 'list' ? LIST_HINT : undefined}
+            />
+            {renderPanel(mode === 'list' ? listView : gridTable)}
           </div>
         </>
       )}
@@ -326,7 +351,11 @@ export function PlannerPage() {
       <ConfirmDialog
         isOpen={switchTarget !== null}
         title={`Switch to ${switchTarget ?? ''} planning?`}
-        message="This removes every recipe from the week and deletes its grocery list. This cannot be undone."
+        message={
+          lock === 'groceryList'
+            ? 'This deletes this week’s grocery list. This cannot be undone.'
+            : 'This removes every recipe from the week and deletes its grocery list. This cannot be undone.'
+        }
         confirmLabel="Clear and switch"
         onConfirm={handleConfirmSwitch}
         onCancel={() => setSwitchTarget(null)}

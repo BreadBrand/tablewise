@@ -18,9 +18,12 @@ export interface SelectedRecipe {
 interface Props {
   selectedRecipeId?: string | null
   onSelect?: (recipe: SelectedRecipe | null) => void
+  hint?: string
 }
 
-export function RecipePicker({ selectedRecipeId = null, onSelect }: Props) {
+const GRID_HINT = 'Drag a recipe onto a slot in the grid to assign it, or select one and use a slot’s Add button.'
+
+export function RecipePicker({ selectedRecipeId = null, onSelect, hint = GRID_HINT }: Props) {
   const [search, setSearch] = useState('')
   const [mealType, setMealType] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
@@ -56,9 +59,7 @@ export function RecipePicker({ selectedRecipeId = null, onSelect }: Props) {
           + New recipe
         </button>
       </div>
-      <p className={styles.hint}>
-        Drag a recipe onto a slot in the grid to assign it, or select one and use a slot&rsquo;s Add button.
-      </p>
+      <p className={styles.hint}>{hint}</p>
       <Modal isOpen={isAddingRecipe} onClose={() => setIsAddingRecipe(false)} title="New recipe">
         <RecipeForm onSaved={handleRecipeCreated} />
       </Modal>

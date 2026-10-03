@@ -55,17 +55,6 @@
   min-height: 0;
 }
 
-.tableWrap {
-  overflow: auto;
-  min-width: 0;
-  min-height: 0;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-sm);
-  padding: var(--space-3);
-}
-
 .table {
   border-collapse: separate;
   border-spacing: var(--space-2);

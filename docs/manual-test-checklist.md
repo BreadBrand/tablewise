@@ -125,14 +125,15 @@ desktop/mobile UIs that swap at 768px.
 - [ ] Deleted user's second device stops receiving live updates and is signed out on its next request
 
 ## Planner list mode
-- [ ] An empty week shows Grid and List tabs; choosing List switches at once and the choice is still List after a reload
-- [ ] In a list week, Add recipe opens a picker, picking a recipe adds a row, and there are no day or meal labels anywhere
+- [ ] An empty week shows a Grid / List switch in the plan panel header; flipping it switches at once and the choice is still List after a reload
+- [ ] Desktop: the recipe list stays on the left and fills the window height in both modes; dragging a recipe onto a list week adds a row, selecting one then using Add works, and there are no day or meal labels anywhere
+- [ ] Phone: a list week has an Add recipe button that opens a picker and no recipe sidebar
 - [ ] Stack more than 10 recipes in the list → no limit, no layout break on a phone-width window
 - [ ] Change a servings multiplier and remove a recipe from the list
 - [ ] Generate the grocery list from a list week → the items match the recipes, and Update from plan works after changing the list
-- [ ] In a week that has recipes, the other tab is disabled with the explanation, and Clear and switch asks for confirmation before doing anything
+- [ ] In a week that has recipes, the switch is disabled with a lock, the header says "This week has recipes.", and the clear button asks for confirmation before doing anything
 - [ ] Cancelling the confirmation changes nothing; confirming empties the week, deletes its grocery list, and shows the other view
-- [ ] After Reset plan (recipes gone, grocery list still there) the other tab is still locked until the list is cleared too
+- [ ] After Reset plan (recipes gone, grocery list still there) the switch is still locked and the header says "This week has a grocery list." until the list is deleted
 - [ ] Two devices in one household: switch an empty week on one, the other shows the new mode after a reload or on refocus
 - [ ] Two devices: add a recipe on one while the other tries to switch → the second sees the "Someone just added" message and keeps the week
 - [ ] The next week starts in the preferred style, and an existing week does not change when the preference changes
