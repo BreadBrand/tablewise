@@ -96,6 +96,20 @@ describe('PlannerPage', () => {
     expect(await screen.findByText(`Week of ${requestedWeek}`)).toBeInTheDocument()
   })
 
+  it('shows the loader in place of the planner while the plan is loading, then the planner', async () => {
+    mockedUseMediaQuery.mockReturnValue(true)
+    let resolvePlan: (plan: WeeklyPlan) => void = () => {}
+    mockedGetWeekPlan.mockReturnValue(new Promise((resolve) => (resolvePlan = resolve)))
+    renderPage()
+
+    expect(await screen.findByRole('status')).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Weekly plan' })).not.toBeInTheDocument()
+
+    resolvePlan(emptyPlan('2026-09-28'))
+    await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument())
+    expect(screen.getByRole('region', { name: 'Weekly plan' })).toBeInTheDocument()
+  })
+
   it('navigating to the next/previous week re-fetches with the shifted date', async () => {
     mockedGetWeekPlan.mockImplementation((weekStart) => Promise.resolve(emptyPlan(weekStart)))
     const user = userEvent.setup()

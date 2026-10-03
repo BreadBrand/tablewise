@@ -13,7 +13,7 @@ interface Callbacks {
 export function useWeeklyPlan(weekStart: string) {
   const queryClient = useQueryClient()
   const [error, setError] = useState<string | null>(null)
-  const { data: plan = null } = useQuery({
+  const { data: plan = null, isLoading } = useQuery({
     queryKey: weeklyPlanKey(weekStart),
     queryFn: () => api.getWeekPlan(weekStart),
   })
@@ -128,6 +128,7 @@ export function useWeeklyPlan(weekStart: string) {
 
   return {
     plan,
+    isLoading,
     error,
     assign: (dayOfWeek: number, mealType: string, recipeId: string, callbacks?: Callbacks) =>
       assignMutation.mutate({ dayOfWeek, mealType, recipeId }, callbacks),

@@ -10,6 +10,7 @@ import { PlanSlotCell } from '../components/PlanSlotCell'
 import { MobilePlannerView } from '../components/MobilePlannerView'
 import { PlannerListView } from '../components/PlannerListView'
 import { PlannerPanel } from '../components/PlannerPanel'
+import { FlameLoader } from '../components/FlameLoader'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { useMediaQuery } from '../lib/useMediaQuery'
 import { liveSync } from '../lib/liveSync'
@@ -26,7 +27,7 @@ export function PlannerPage() {
   const [selectedRecipe, setSelectedRecipe] = useState<SelectedRecipe | null>(null)
   const [switchTarget, setSwitchTarget] = useState<api.PlanMode | null>(null)
 
-  const { plan, error, assign, assignLeftover, addToList, updateServings, remove, move, reset, setMode } =
+  const { plan, isLoading, error, assign, assignLeftover, addToList, updateServings, remove, move, reset, setMode } =
     useWeeklyPlan(weekStart)
 
   function handleAssign(dayOfWeek: number, mealType: string, recipeId: string) {
@@ -108,6 +109,7 @@ export function PlannerPage() {
   )
 
   function renderPanel(children: ReactNode) {
+    if (isLoading) return <FlameLoader />
     if (!plan) return null
     return (
       <PlannerPanel
