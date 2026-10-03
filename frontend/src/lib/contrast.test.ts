@@ -13,6 +13,8 @@ describe('brand palette WCAG AA contrast', () => {
     ['danger text (RecipeListPage variant) on page background (oat)', '#7a301f', '#ede3d0'],
     ['recipe badge text (walnut) on olive fill', '#4e3a2e', '#d9a441'],
     ['reversed-lockup text (oat) on walnut background', '#ede3d0', '#4e3a2e'],
+    ['active planning switch label (moss-text) on plan panel header (oat-light)', '#5d6a49', '#f7f2e8'],
+    ['lock icon (moss-text) on switch knob (surface)', '#5d6a49', '#fffdf9'],
   ]
 
   it.each(normalText)('%s meets 4.5:1', (_label, fg, bg) => {
@@ -22,6 +24,8 @@ describe('brand palette WCAG AA contrast', () => {
   const uiComponents: [string, string, string][] = [
     ['feature icon (white) on moss-ui fill', '#ffffff', '#728259'],
     ['moss-ui checkbox accent on surface', '#728259', '#fffdf9'],
+    ['planning switch track (moss-ui) on plan panel header (oat-light)', '#728259', '#f7f2e8'],
+    ['planning switch knob (surface) on track (moss-ui)', '#fffdf9', '#728259'],
   ]
 
   it.each(uiComponents)('%s meets 3:1', (_label, fg, bg) => {

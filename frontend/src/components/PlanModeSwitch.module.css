@@ -12,7 +12,7 @@
 }
 
 .active {
-  color: var(--text);
+  color: var(--color-moss-text);
   opacity: 1;
 }
 
@@ -23,13 +23,13 @@
   height: 1.75rem;
   padding: 0;
   border-radius: 0.6rem;
-  border: 2px solid #392a20;
-  background: var(--color-walnut);
+  border: 2px solid var(--color-moss-text);
+  background: var(--color-moss-ui);
   box-shadow: none;
 }
 
 .switch:hover:not(:disabled) {
-  background: var(--color-walnut);
+  background: var(--color-moss-ui);
   transform: none;
   box-shadow: none;
 }
@@ -51,8 +51,8 @@
   width: 1.25rem;
   height: 1.25rem;
   border-radius: 0.4rem;
-  background: #c8a67c;
-  color: #2e2119;
+  background: var(--surface);
+  color: var(--color-moss-text);
   display: grid;
   place-items: center;
   transition: transform 0.15s ease;
