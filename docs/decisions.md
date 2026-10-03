@@ -188,6 +188,14 @@ A week is created the first time anyone opens it, and it takes the mode from the
 
 Applies to: creating a week, and the planning style setting.
 
+### The planner shows one view at a time, chosen by tabs that follow the week's mode
+
+The Grid and List tabs show the week's mode, which is stored on the week, so the selected tab is whatever the week is and it stays selected across visits and devices. Only one view is rendered. In an empty week choosing the other tab changes the mode at once. In a locked week the other tab is disabled and a "Clear and switch" button explains and offers the way out through one confirmation, because switching removes the recipes and deletes the grocery list. If the server refuses because someone added something meanwhile, the page says so, reloads the week and leaves the mode alone. The tabs and the view appear only once the week has loaded, so a list week never flashes the grid first and a locked week never shows an enabled tab for a moment.
+
+A recipe added to a list week gets the slot order after the highest existing one, not the count of recipes, so removing a recipe from the middle and adding another never reuses an order. The list view is the same on a phone and on a desktop, because a single column needs no separate layout, and its picker is the same modal the planner already uses for adding a recipe.
+
+Applies to: the planner page.
+
 ## Grocery list
 
 ### Different count units never merge, and a count unit is part of a line's identity

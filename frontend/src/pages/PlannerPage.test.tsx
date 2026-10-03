@@ -35,6 +35,7 @@ vi.mock('../lib/api', async () => {
     removeSlot: vi.fn(),
     resetWeek: vi.fn(),
     moveSlot: vi.fn(),
+    setPlanMode: vi.fn(),
     listRecipes: vi.fn(),
   }
 })
@@ -46,6 +47,7 @@ const mockedAddSlot = vi.mocked(api.addSlot)
 const mockedRemoveSlot = vi.mocked(api.removeSlot)
 const mockedResetWeek = vi.mocked(api.resetWeek)
 const mockedMoveSlot = vi.mocked(api.moveSlot)
+const mockedSetPlanMode = vi.mocked(api.setPlanMode)
 const mockedUpdateSlotServings = vi.mocked(api.updateSlotServings)
 const mockedListRecipes = vi.mocked(api.listRecipes)
 
@@ -77,6 +79,7 @@ describe('PlannerPage', () => {
     mockedRemoveSlot.mockReset()
     mockedResetWeek.mockReset()
     mockedMoveSlot.mockReset()
+    mockedSetPlanMode.mockReset()
     mockedUpdateSlotServings.mockReset()
     mockedListRecipes.mockReset().mockResolvedValue([])
     mockedUseMediaQuery.mockReset().mockReturnValue(false)
@@ -567,6 +570,157 @@ describe('PlannerPage', () => {
 
       expect(await screen.findByText('Could not move that recipe.')).toBeInTheDocument()
       expect(liveSync.getSnapshot().toast).toBeNull()
+    })
+  })
+
+  describe('planning style', () => {
+    function planOf(overrides: Partial<WeeklyPlan> = {}): WeeklyPlan {
+      return { id: 'p1', weekStartDate: '2026-09-06', mode: 'grid', modeLocked: false, slots: [], ...overrides }
+    }
+
+    function listSlot(id: string, title: string, slotOrder: number): api.PlanSlot {
+      return {
+        id,
+        dayOfWeek: null,
+        mealType: null,
+        slotOrder,
+        recipe: { id: `r-${id}`, title },
+        servingsMultiplier: 1,
+      }
+    }
+
+    it('shows the grid for a grid week, with the Grid tab selected', async () => {
+      mockedGetWeekPlan.mockResolvedValue(planOf())
+      renderPage()
+
+      expect(await screen.findByRole('tab', { name: 'Grid', selected: true })).toBeInTheDocument()
+      expect(screen.getByRole('table')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: '+ Add recipe' })).not.toBeInTheDocument()
+    })
+
+    it('shows only the list for a list week, with no grid and no day labels', async () => {
+      mockedGetWeekPlan.mockResolvedValue(
+        planOf({ mode: 'list', modeLocked: true, slots: [listSlot('s1', 'Chili', 0)] }),
+      )
+      renderPage()
+
+      expect(await screen.findByRole('tab', { name: 'List', selected: true })).toBeInTheDocument()
+      expect(screen.getByText('Chili')).toBeInTheDocument()
+      expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    })
+
+    it('shows the list view on a phone-sized screen too', async () => {
+      mockedUseMediaQuery.mockReturnValue(true)
+      mockedGetWeekPlan.mockResolvedValue(planOf({ mode: 'list' }))
+      renderPage()
+
+      expect(await screen.findByRole('button', { name: '+ Add recipe' })).toBeInTheDocument()
+    })
+
+    it('switches an empty week to the list straight away', async () => {
+      const user = userEvent.setup()
+      mockedGetWeekPlan.mockResolvedValue(planOf())
+      mockedSetPlanMode.mockResolvedValue(planOf({ mode: 'list' }))
+      renderPage()
+
+      await user.click(await screen.findByRole('tab', { name: 'List' }))
+
+      expect(mockedSetPlanMode).toHaveBeenCalledWith('p1', 'list', false)
+      expect(await screen.findByRole('tab', { name: 'List', selected: true })).toBeInTheDocument()
+      expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    })
+
+    it('locks the other tab for a week that already has recipes', async () => {
+      const user = userEvent.setup()
+      mockedGetWeekPlan.mockResolvedValue(
+        planOf({
+          modeLocked: true,
+          slots: [{ id: 's1', dayOfWeek: 0, mealType: 'breakfast', slotOrder: 0, recipe: { id: 'r1', title: 'Oatmeal' }, servingsMultiplier: 1 }],
+        }),
+      )
+      renderPage()
+
+      const listTab = await screen.findByRole('tab', { name: 'List' })
+      expect(listTab).toHaveAttribute('aria-disabled', 'true')
+      await user.click(listTab)
+      expect(mockedSetPlanMode).not.toHaveBeenCalled()
+    })
+
+    it('keeps the other tab locked for a week with a grocery list but no recipes', async () => {
+      mockedGetWeekPlan.mockResolvedValue(planOf({ modeLocked: true, slots: [] }))
+      renderPage()
+
+      expect(await screen.findByRole('tab', { name: 'List' })).toHaveAttribute('aria-disabled', 'true')
+    })
+
+    it('clears and switches after a confirmation', async () => {
+      const user = userEvent.setup()
+      mockedGetWeekPlan.mockResolvedValue(planOf({ modeLocked: true }))
+      mockedSetPlanMode.mockResolvedValue(planOf({ mode: 'list' }))
+      renderPage()
+
+      await user.click(await screen.findByRole('button', { name: 'Clear and switch to list' }))
+      expect(screen.getByRole('dialog', { name: 'Switch to list planning?' })).toBeInTheDocument()
+      expect(mockedSetPlanMode).not.toHaveBeenCalled()
+      await user.click(dialogButton('Clear and switch'))
+
+      expect(mockedSetPlanMode).toHaveBeenCalledWith('p1', 'list', true)
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    })
+
+    it('does not switch when the confirmation is cancelled', async () => {
+      const user = userEvent.setup()
+      mockedGetWeekPlan.mockResolvedValue(planOf({ modeLocked: true }))
+      renderPage()
+
+      await user.click(await screen.findByRole('button', { name: 'Clear and switch to list' }))
+      await user.click(dialogButton('Cancel'))
+
+      expect(mockedSetPlanMode).not.toHaveBeenCalled()
+    })
+
+    it('shows a message and keeps the week when switching is refused', async () => {
+      const user = userEvent.setup()
+      mockedGetWeekPlan.mockResolvedValue(planOf())
+      mockedSetPlanMode.mockRejectedValue(new api.ApiError(409, 'plan_not_empty', 'not empty'))
+      renderPage()
+
+      await user.click(await screen.findByRole('tab', { name: 'List' }))
+
+      expect(await screen.findByText('Someone just added to this week, so it cannot be switched. Clear it to switch.')).toBeInTheDocument()
+      expect(screen.getByRole('tab', { name: 'Grid', selected: true })).toBeInTheDocument()
+    })
+
+    it('adds a recipe to a list week with no day or meal, after the last one', async () => {
+      const user = userEvent.setup()
+      mockedGetWeekPlan.mockResolvedValue(
+        planOf({
+          mode: 'list',
+          modeLocked: true,
+          slots: [listSlot('s1', 'Chili', 0), listSlot('s3', 'Soup', 2)],
+        }),
+      )
+      mockedListRecipes.mockResolvedValue([recipe({ id: 'r9', title: 'Tacos' })])
+      mockedAddSlot.mockResolvedValue(listSlot('s4', 'Tacos', 3))
+      renderPage()
+
+      await user.click(await screen.findByRole('button', { name: '+ Add recipe' }))
+      await user.click(await screen.findByRole('button', { name: 'Tacos' }))
+
+      expect(mockedAddSlot).toHaveBeenCalledWith('p1', { slotOrder: 3, recipeId: 'r9', servingsMultiplier: 1 })
+    })
+
+    it('removes a recipe from a list week', async () => {
+      const user = userEvent.setup()
+      mockedGetWeekPlan.mockResolvedValue(
+        planOf({ mode: 'list', modeLocked: true, slots: [listSlot('s1', 'Chili', 0)] }),
+      )
+      mockedRemoveSlot.mockResolvedValue(undefined)
+      renderPage()
+
+      await user.click(await screen.findByLabelText('Remove Chili'))
+
+      expect(mockedRemoveSlot).toHaveBeenCalledWith('p1', 's1')
     })
   })
 })
