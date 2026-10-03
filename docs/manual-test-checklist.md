@@ -131,7 +131,7 @@ desktop/mobile UIs that swap at 768px.
 - [ ] Stack more than 10 recipes in the list → no limit, no layout break on a phone-width window
 - [ ] Change a servings multiplier and remove a recipe from the list
 - [ ] Generate the grocery list from a list week → the items match the recipes, and Update from plan works after changing the list
-- [ ] In a week that has recipes, the switch is disabled with a lock, the header says "This week has recipes.", and the clear button asks for confirmation before doing anything
+- [ ] In a week that has recipes, the switch is disabled with a lock, the header says "This week has recipes.", and the Switch to List… button opens a confirmation that lists the recipes (with a count) and the grocery list it will remove, before doing anything
 - [ ] Cancelling the confirmation changes nothing; confirming empties the week, deletes its grocery list, and shows the other view
 - [ ] After Reset plan on a week whose grocery list has recipe items, the switch is still locked and the header says "This week has a grocery list built from recipes." until the list is deleted
 - [ ] Opening Grocery list on an empty week and coming back does not lock the week; switching it keeps the list and any manual items

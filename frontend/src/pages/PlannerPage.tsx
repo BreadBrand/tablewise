@@ -122,6 +122,18 @@ export function PlannerPage() {
     )
   }
 
+  const plannedCount = plan?.slots.length ?? 0
+  const switchMessage = (
+    <>
+      <p>Switching will remove:</p>
+      <ul>
+        {plannedCount > 0 && <li>{`${plannedCount} ${plannedCount === 1 ? 'recipe' : 'recipes'}`}</li>}
+        <li>this week’s grocery list, including items you added yourself</li>
+      </ul>
+      <p>This cannot be undone.</p>
+    </>
+  )
+
   return (
     <div className={styles.page}>
       <h1>Weekly Planner</h1>
@@ -202,11 +214,7 @@ export function PlannerPage() {
       <ConfirmDialog
         isOpen={switchTarget !== null}
         title={`Switch to ${switchTarget ?? ''} planning?`}
-        message={
-          lock === 'groceryList'
-            ? 'This deletes this week’s grocery list. This cannot be undone.'
-            : 'This removes every recipe from the week and deletes its grocery list. This cannot be undone.'
-        }
+        message={switchMessage}
         confirmLabel="Clear and switch"
         onConfirm={handleConfirmSwitch}
         onCancel={() => setSwitchTarget(null)}

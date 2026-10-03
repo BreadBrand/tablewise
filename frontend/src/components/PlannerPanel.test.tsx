@@ -50,27 +50,27 @@ describe('PlannerPanel', () => {
 
     expect(screen.getByRole('switch')).toHaveAttribute('aria-disabled', 'true')
     expect(screen.getByText('This week has recipes.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Clear the plan and list to switch to List' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Switch to List…' })).toBeInTheDocument()
   })
 
   it('names the grocery list as the reason when only a list locks the week', () => {
     renderPanel({ lock: 'groceryList' })
 
     expect(screen.getByText('This week has a grocery list built from recipes.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Delete the grocery list to switch to List' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Switch to List…' })).toBeInTheDocument()
   })
 
   it('offers the grid when a list week is locked', () => {
     renderPanel({ mode: 'list', lock: 'recipes' })
 
-    expect(screen.getByRole('button', { name: 'Clear the plan and list to switch to Grid' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Switch to Grid…' })).toBeInTheDocument()
   })
 
   it('asks to clear and switch to the other mode', async () => {
     const user = userEvent.setup()
     const { onRequestClearAndSwitch } = renderPanel({ mode: 'grid', lock: 'recipes' })
 
-    await user.click(screen.getByRole('button', { name: 'Clear the plan and list to switch to List' }))
+    await user.click(screen.getByRole('button', { name: 'Switch to List…' }))
 
     expect(onRequestClearAndSwitch).toHaveBeenCalledWith('list')
   })

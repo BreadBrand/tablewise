@@ -16,7 +16,6 @@ interface Props {
 export function PlannerPanel({ mode, lock, recipeCount, onChange, onRequestClearAndSwitch, children }: Props) {
   const other: PlanMode = mode === 'grid' ? 'list' : 'grid'
   const otherLabel = other === 'grid' ? 'Grid' : 'List'
-  const clearLabel = lock === 'recipes' ? 'Clear the plan and list' : 'Delete the grocery list'
 
   return (
     <section className={styles.panel} aria-label="Weekly plan">
@@ -26,7 +25,7 @@ export function PlannerPanel({ mode, lock, recipeCount, onChange, onRequestClear
           <span className={styles.lock}>
             <strong>{lock === 'recipes' ? 'This week has recipes.' : 'This week has a grocery list built from recipes.'}</strong>
             <button type="button" className="secondary" onClick={() => onRequestClearAndSwitch(other)}>
-              {`${clearLabel} to switch to ${otherLabel}`}
+              {`Switch to ${otherLabel}…`}
             </button>
           </span>
         )}

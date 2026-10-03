@@ -705,7 +705,7 @@ describe('PlannerPage', () => {
 
       expect(await modeSwitch()).toHaveAttribute('aria-disabled', 'true')
       expect(screen.getByText('This week has a grocery list built from recipes.')).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: 'Delete the grocery list to switch to List' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Switch to List…' })).toBeInTheDocument()
     })
 
     it('clears and switches after a confirmation', async () => {
@@ -714,7 +714,7 @@ describe('PlannerPage', () => {
       mockedSetPlanMode.mockResolvedValue(planOf({ mode: 'list' }))
       renderPage()
 
-      await user.click(await screen.findByRole('button', { name: 'Delete the grocery list to switch to List' }))
+      await user.click(await screen.findByRole('button', { name: 'Switch to List…' }))
       expect(screen.getByRole('dialog', { name: 'Switch to list planning?' })).toBeInTheDocument()
       expect(mockedSetPlanMode).not.toHaveBeenCalled()
       await user.click(dialogButton('Clear and switch'))
@@ -723,17 +723,40 @@ describe('PlannerPage', () => {
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     })
 
-    it('says only the grocery list is deleted when the week has no recipes', async () => {
+    it('lists only the grocery list as what will be removed when the week has no recipes', async () => {
       const user = userEvent.setup()
       mockedGetWeekPlan.mockResolvedValue(planOf({ modeLocked: true, slots: [] }))
       renderPage()
 
-      await user.click(await screen.findByRole('button', { name: 'Delete the grocery list to switch to List' }))
+      await user.click(await screen.findByRole('button', { name: 'Switch to List…' }))
 
-      expect(within(screen.getByRole('dialog')).getByText('This deletes this week’s grocery list. This cannot be undone.')).toBeInTheDocument()
+      const dialog = within(screen.getByRole('dialog'))
+      expect(dialog.getByText('Switching will remove:')).toBeInTheDocument()
+      const items = dialog.getAllByRole('listitem')
+      expect(items.map((item) => item.textContent)).toEqual(['this week’s grocery list, including items you added yourself'])
+      expect(dialog.getByText('This cannot be undone.')).toBeInTheDocument()
     })
 
-    it('says the recipes and the list are both removed when the week has recipes', async () => {
+    it('lists the recipes and the grocery list as what will be removed when the week has recipes', async () => {
+      const user = userEvent.setup()
+      mockedGetWeekPlan.mockResolvedValue(
+        planOf({
+          modeLocked: true,
+          slots: [
+            { id: 's1', dayOfWeek: 0, mealType: 'breakfast', slotOrder: 0, recipe: { id: 'r1', title: 'Oatmeal' }, servingsMultiplier: 1 },
+            { id: 's2', dayOfWeek: 1, mealType: 'lunch', slotOrder: 0, recipe: { id: 'r2', title: 'Soup' }, servingsMultiplier: 1 },
+          ],
+        }),
+      )
+      renderPage()
+
+      await user.click(await screen.findByRole('button', { name: 'Switch to List…' }))
+
+      const items = within(screen.getByRole('dialog')).getAllByRole('listitem')
+      expect(items.map((item) => item.textContent)).toEqual(['2 recipes', 'this week’s grocery list, including items you added yourself'])
+    })
+
+    it('says a single recipe in the singular', async () => {
       const user = userEvent.setup()
       mockedGetWeekPlan.mockResolvedValue(
         planOf({
@@ -743,11 +766,9 @@ describe('PlannerPage', () => {
       )
       renderPage()
 
-      await user.click(await screen.findByRole('button', { name: 'Clear the plan and list to switch to List' }))
+      await user.click(await screen.findByRole('button', { name: 'Switch to List…' }))
 
-      expect(
-        within(screen.getByRole('dialog')).getByText('This removes every recipe from the week and deletes its grocery list. This cannot be undone.'),
-      ).toBeInTheDocument()
+      expect(within(screen.getByRole('dialog')).getAllByRole('listitem')[0]).toHaveTextContent('1 recipe')
     })
 
     it('does not switch when the confirmation is cancelled', async () => {
@@ -755,7 +776,7 @@ describe('PlannerPage', () => {
       mockedGetWeekPlan.mockResolvedValue(planOf({ modeLocked: true }))
       renderPage()
 
-      await user.click(await screen.findByRole('button', { name: 'Delete the grocery list to switch to List' }))
+      await user.click(await screen.findByRole('button', { name: 'Switch to List…' }))
       await user.click(dialogButton('Cancel'))
 
       expect(mockedSetPlanMode).not.toHaveBeenCalled()
@@ -829,7 +850,7 @@ describe('PlannerPage', () => {
         </QueryClientProvider>,
       )
 
-      await user.click(await screen.findByRole('button', { name: 'Delete the grocery list to switch to List' }))
+      await user.click(await screen.findByRole('button', { name: 'Switch to List…' }))
       await user.click(dialogButton('Clear and switch'))
 
       await waitFor(() => expect(client.getQueryData(['groceryList', 'p1'])).toBeUndefined())

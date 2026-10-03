@@ -46,7 +46,7 @@ The planner is a day-by-meal grid. Filling a recipe into every slot of every day
 ## Interface
 
 - **One plan panel** holds both views. Its header carries a single **Grid / List** switch, the week's recipe count, and the lock reason. On a desktop the recipe list stays on the left, filling the window height, in both modes.
-- **Switch:** one two-position control that shows the week's mode. In an empty week it changes the mode at once. In a locked week it is disabled with a lock, the header says what locks the week ("This week has recipes." or "This week has a grocery list built from recipes.") and offers one **Clear** button that opens a confirmation.
+- **Switch:** one two-position control that shows the week's mode. In an empty week it changes the mode at once. In a locked week it is disabled with a lock, the header says what locks the week ("This week has recipes." or "This week has a grocery list built from recipes.") and offers one **Switch to …** button that opens a confirmation listing what will be removed. **Reset plan** is separate and gentler: it removes the recipes and keeps the grocery list.
 - **List view:** a single column, one row per recipe with its servings multiplier and a remove button, and an empty-state line. Recipes are added as in the grid: drag one from the recipe list onto the list, or select it and use **Add**. On a phone there is no recipe list, so the view has an **Add recipe** button that opens a picker.
 - **Settings:** a **Planning style** choice (Grid or List) that saves on selection.
 
