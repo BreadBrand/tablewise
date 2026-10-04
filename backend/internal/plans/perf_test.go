@@ -8,7 +8,12 @@ import (
 	"github.com/google/uuid"
 )
 
-const addRecipesTimeBudget = 250 * time.Millisecond
+const (
+	addRecipesTimeBudget = 250 * time.Millisecond
+	perfRecipeShrimp     = "Lemon-Garlic Shrimp Pasta"
+	perfRecipeTacoRice   = "Okinawan Takoraisu (Taco Rice)"
+	perfRecipeChicken    = "Maple-Roasted Chicken Thighs with Sweet Potato Wedges and Brussels Sprouts"
+)
 
 func TestPerfAddRecipesBatch(t *testing.T) {
 	pool := testPool(t)
@@ -22,7 +27,8 @@ func TestPerfAddRecipesBatch(t *testing.T) {
 	}
 	setPlanMode(t, pool, plan.ID, ModeList)
 
-	rows, err := pool.Query(ctx, `SELECT id FROM recipes WHERE source_type = 'starter' LIMIT 3`)
+	rows, err := pool.Query(ctx, `SELECT id FROM recipes WHERE source_type = 'starter' AND title IN ($1, $2, $3)`,
+		perfRecipeShrimp, perfRecipeTacoRice, perfRecipeChicken)
 	if err != nil {
 		t.Fatalf("loading recipes: %v", err)
 	}
@@ -36,7 +42,7 @@ func TestPerfAddRecipesBatch(t *testing.T) {
 	}
 	rows.Close()
 	if len(ids) < 3 {
-		t.Skipf("only %d starter recipes available, need 3", len(ids))
+		t.Skipf("found %d of the 3 named starter recipes", len(ids))
 	}
 
 	start := time.Now()
