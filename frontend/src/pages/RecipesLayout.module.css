@@ -38,7 +38,11 @@
   border-radius: 999px;
   background: var(--accent);
   color: var(--surface);
-  font-size: 1.4rem;
+  font-size: 1.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
   box-shadow: var(--shadow-md);
   z-index: 40;
 }

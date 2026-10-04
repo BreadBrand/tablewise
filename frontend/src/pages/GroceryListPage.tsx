@@ -7,6 +7,7 @@ import { formatIngredientLine } from '../lib/formatIngredient'
 import { useLiveSync } from '../lib/liveSync'
 import { plannerHref } from '../lib/week'
 import { ConfirmDialog } from '../components/ConfirmDialog'
+import { ArrowLeftIcon } from '../components/Icon'
 import styles from './GroceryListPage.module.css'
 
 function updateItem(
@@ -292,7 +293,7 @@ export function GroceryListPage() {
     return (
       <div className={styles.root}>
         <Link to={backToPlanner} className={styles.back}>
-          &larr; Back to planner
+          <ArrowLeftIcon /> Back to planner
         </Link>
         <p>{message}</p>
       </div>
@@ -305,7 +306,7 @@ export function GroceryListPage() {
   return (
     <div className={styles.root}>
       <Link to={backToPlanner} className={styles.back}>
-        &larr; Back to planner
+        <ArrowLeftIcon /> Back to planner
       </Link>
       <h1>Grocery List</h1>
       <div className={styles.statusBar}>

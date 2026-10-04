@@ -4,6 +4,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import * as api from '../lib/api'
 import { RecipeBrowserList } from '../components/RecipeBrowserList'
 import { BottomSheet } from '../components/BottomSheet'
+import { MenuIcon } from '../components/Icon'
 import { useMediaQuery } from '../lib/useMediaQuery'
 import styles from './RecipesLayout.module.css'
 
@@ -54,7 +55,7 @@ export function RecipesLayout() {
             onClick={() => setIsDrawerOpen(true)}
             aria-label="Browse recipes"
           >
-            ☰
+            <MenuIcon />
           </button>
           <div className={styles.mobileDetail}>
             <Outlet />

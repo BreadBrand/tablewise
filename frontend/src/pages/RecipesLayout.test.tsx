@@ -111,6 +111,17 @@ describe('RecipesLayout', () => {
     expect(screen.queryByText('Oatmeal')).not.toBeInTheDocument()
   })
 
+  it('on mobile, the browse button shows a drawn icon and no text character', async () => {
+    mockedUseMediaQuery.mockReturnValue(true)
+    mockedList.mockResolvedValue([])
+    renderAt('/recipes')
+
+    const button = await screen.findByRole('button', { name: 'Browse recipes' })
+
+    expect(button.querySelector('svg')).not.toBeNull()
+    expect(button).toHaveTextContent('')
+  })
+
   it('on mobile, opening the browse button reveals the list, and selecting a recipe closes it and shows the detail', async () => {
     mockedUseMediaQuery.mockReturnValue(true)
     mockedList.mockResolvedValue([recipe({ id: 'r1', title: 'Oatmeal' })])

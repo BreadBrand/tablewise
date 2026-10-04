@@ -11,6 +11,7 @@ import { MobilePlannerView } from '../components/MobilePlannerView'
 import { PlannerListView } from '../components/PlannerListView'
 import { PlannerPanel } from '../components/PlannerPanel'
 import { FlameLoader } from '../components/FlameLoader'
+import { ArrowLeftIcon, ArrowRightIcon } from '../components/Icon'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { useMediaQuery } from '../lib/useMediaQuery'
 import { liveSync } from '../lib/liveSync'
@@ -141,15 +142,15 @@ export function PlannerPage() {
       <h1>Weekly Planner</h1>
       <div className={styles.toolbar}>
         <button type="button" className="secondary" onClick={() => setWeekStart(addWeeks(weekStart, -1))}>
-          &larr; Previous week
+          <ArrowLeftIcon /> Previous week
         </button>
         <strong className={styles.weekLabel}>Week of {weekStart}</strong>
         <button type="button" className="secondary" onClick={() => setWeekStart(addWeeks(weekStart, 1))}>
-          Next week &rarr;
+          Next week <ArrowRightIcon />
         </button>
         {plan && (
           <Link to={`/grocery-list/${plan.id}?week=${plan.weekStartDate}`} className={styles.groceryLink}>
-            Grocery list &rarr;
+            Grocery list <ArrowRightIcon />
           </Link>
         )}
         {plan && plan.slots.length > 0 && (
