@@ -12,6 +12,7 @@ vi.mock('./api', async () => {
     ...actual,
     getWeekPlan: vi.fn(),
     addSlot: vi.fn(),
+    addRecipes: vi.fn(),
     updateSlotServings: vi.fn(),
     removeSlot: vi.fn(),
     moveSlot: vi.fn(),
@@ -22,6 +23,7 @@ vi.mock('./api', async () => {
 
 const mockedGetWeekPlan = vi.mocked(api.getWeekPlan)
 const mockedAddSlot = vi.mocked(api.addSlot)
+const mockedAddRecipes = vi.mocked(api.addRecipes)
 const mockedUpdateServings = vi.mocked(api.updateSlotServings)
 const mockedRemoveSlot = vi.mocked(api.removeSlot)
 const mockedMoveSlot = vi.mocked(api.moveSlot)
@@ -132,25 +134,38 @@ describe('useWeeklyPlan', () => {
   })
 
   describe('adding to a list week', () => {
-    it('adds after the highest slot order, with no day or meal', async () => {
-      mockedAddSlot.mockResolvedValue(slot({ dayOfWeek: null, mealType: null }))
-      const { result } = await setup(
-        planOf({ mode: 'list', slots: [slot({ id: 'a', dayOfWeek: null, mealType: null, slotOrder: 0 }), slot({ id: 'c', dayOfWeek: null, mealType: null, slotOrder: 2 })] }),
+    it('sends the recipes in the order given, with no slot order', async () => {
+      mockedAddRecipes.mockResolvedValue([slot({ dayOfWeek: null, mealType: null })])
+      const { result } = await setup(planOf({ mode: 'list' }))
+
+      act(() => result.current.addRecipesToList(['r9', 'r2']))
+
+      await waitFor(() =>
+        expect(mockedAddRecipes).toHaveBeenCalledWith('p1', { recipeIds: ['r9', 'r2'], servingsMultiplier: 1 }),
       )
+    })
 
-      act(() => result.current.addToList('r9'))
+    it('reloads the week and runs the success callback once the recipes are added', async () => {
+      mockedAddRecipes.mockResolvedValue([slot({ dayOfWeek: null, mealType: null })])
+      const onSuccess = vi.fn()
+      const { result } = await setup(planOf({ mode: 'list' }))
 
-      await waitFor(() => expect(mockedAddSlot).toHaveBeenCalledWith('p1', { slotOrder: 3, recipeId: 'r9', servingsMultiplier: 1 }))
+      act(() => result.current.addRecipesToList(['r9'], { onSuccess }))
+
+      await waitFor(() => expect(onSuccess).toHaveBeenCalled())
+      await waitFor(() => expect(mockedGetWeekPlan).toHaveBeenCalledTimes(2))
     })
 
     it('says so and reloads the week when the server refuses', async () => {
-      mockedAddSlot.mockRejectedValue(new api.ApiError(400, 'validation_error', 'planned by day'))
+      mockedAddRecipes.mockRejectedValue(new api.ApiError(400, 'validation_error', 'planned by day'))
+      const onSuccess = vi.fn()
       const { result } = await setup(planOf({ mode: 'list' }))
 
-      act(() => result.current.addToList('r9'))
+      act(() => result.current.addRecipesToList(['r9'], { onSuccess }))
 
-      await waitFor(() => expect(result.current.error).toBe('Could not add that recipe.'))
+      await waitFor(() => expect(result.current.error).toBe('Could not add those recipes.'))
       await waitFor(() => expect(mockedGetWeekPlan).toHaveBeenCalledTimes(2))
+      expect(onSuccess).not.toHaveBeenCalled()
     })
   })
 

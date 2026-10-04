@@ -61,6 +61,25 @@ describe('RecipeSearchPicker', () => {
     expect(onPick).toHaveBeenCalledWith('r42')
   })
 
+  it('shows no selection state when it is not given a selection', async () => {
+    mockedList.mockResolvedValue([recipe({ title: 'Pancakes' })])
+    renderPicker()
+
+    expect(await screen.findByRole('button', { name: 'Pancakes' })).not.toHaveAttribute('aria-pressed')
+  })
+
+  it('marks the selected recipes as pressed when it is given a selection', async () => {
+    mockedList.mockResolvedValue([recipe({ id: 'r1', title: 'Pancakes' }), recipe({ id: 'r2', title: 'Waffles' })])
+    render(
+      <TestQueryProvider>
+        <RecipeSearchPicker onPick={vi.fn()} selectedIds={['r2']} />
+      </TestQueryProvider>,
+    )
+
+    expect(await screen.findByRole('button', { name: 'Waffles' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Pancakes' })).toHaveAttribute('aria-pressed', 'false')
+  })
+
   it('re-queries with the search and meal-type filters', async () => {
     mockedList.mockResolvedValue([])
     const user = userEvent.setup()

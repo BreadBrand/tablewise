@@ -27,7 +27,7 @@ export function PlannerPage() {
   const [selectedRecipe, setSelectedRecipe] = useState<SelectedRecipe | null>(null)
   const [switchTarget, setSwitchTarget] = useState<api.PlanMode | null>(null)
 
-  const { plan, isLoading, error, assign, assignLeftover, addToList, updateServings, remove, move, reset, setMode } =
+  const { plan, isLoading, error, assign, assignLeftover, addRecipesToList, updateServings, remove, move, reset, setMode } =
     useWeeklyPlan(weekStart)
 
   function handleAssign(dayOfWeek: number, mealType: string, recipeId: string) {
@@ -102,7 +102,7 @@ export function PlannerPage() {
       plan={plan}
       selectedRecipe={isMobile ? null : selectedRecipe}
       showPickerButton={isMobile}
-      onAdd={addToList}
+      onAdd={addRecipesToList}
       onUpdateServings={updateServings}
       onRemove={remove}
     />

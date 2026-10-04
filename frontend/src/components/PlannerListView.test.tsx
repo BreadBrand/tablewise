@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { PlannerListView } from './PlannerListView'
@@ -95,7 +95,7 @@ describe('PlannerListView', () => {
 
     dropRecipe(screen.getByLabelText('Recipes for the week'), 'r9')
 
-    expect(onAdd).toHaveBeenCalledWith('r9')
+    expect(onAdd).toHaveBeenCalledWith(['r9'])
   })
 
   it('adds a recipe dragged onto an empty list', () => {
@@ -103,7 +103,7 @@ describe('PlannerListView', () => {
 
     dropRecipe(screen.getByLabelText('Recipes for the week'), 'r9')
 
-    expect(onAdd).toHaveBeenCalledWith('r9')
+    expect(onAdd).toHaveBeenCalledWith(['r9'])
   })
 
   it('ignores a drop that carries no recipe', () => {
@@ -120,7 +120,7 @@ describe('PlannerListView', () => {
 
     await user.click(screen.getByRole('button', { name: 'Add Tacos to the list' }))
 
-    expect(onAdd).toHaveBeenCalledWith('r7')
+    expect(onAdd).toHaveBeenCalledWith(['r7'])
   })
 
   it('shows no add button when no recipe is selected and there is no picker button', () => {
@@ -130,15 +130,99 @@ describe('PlannerListView', () => {
     expect(screen.queryByRole('button', { name: '+ Add recipe' })).not.toBeInTheDocument()
   })
 
-  it('opens a picker when it is asked to show a picker button, and picking adds and closes it', async () => {
-    const user = userEvent.setup()
-    const { onAdd } = renderView(listPlan(), { showPickerButton: true })
+  describe('picking several recipes on a phone', () => {
+    const recipes = [
+      { id: 'r1', title: 'Chili' },
+      { id: 'r2', title: 'Tacos' },
+      { id: 'r3', title: 'Soup' },
+    ] as api.Recipe[]
 
-    await user.click(screen.getByRole('button', { name: '+ Add recipe' }))
-    await user.click(await screen.findByRole('button', { name: 'Chili' }))
+    async function openPicker(handlers: Partial<React.ComponentProps<typeof PlannerListView>> = {}) {
+      mockedListRecipes.mockResolvedValue(recipes)
+      const user = userEvent.setup()
+      const props = renderView(listPlan(), { showPickerButton: true, ...handlers })
+      await user.click(screen.getByRole('button', { name: '+ Add recipe' }))
+      await screen.findByRole('button', { name: 'Chili' })
+      return { user, ...props }
+    }
 
-    expect(onAdd).toHaveBeenCalledWith('r1')
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    it('toggles a recipe on and off without adding anything yet', async () => {
+      const { user, onAdd } = await openPicker()
+
+      await user.click(screen.getByRole('button', { name: 'Chili' }))
+      expect(screen.getByRole('button', { name: 'Chili' })).toHaveAttribute('aria-pressed', 'true')
+      await user.click(screen.getByRole('button', { name: 'Chili' }))
+
+      expect(screen.getByRole('button', { name: 'Chili' })).toHaveAttribute('aria-pressed', 'false')
+      expect(onAdd).not.toHaveBeenCalled()
+    })
+
+    it('disables the add button until a recipe is selected and counts the selection', async () => {
+      const { user } = await openPicker()
+
+      expect(screen.getByRole('button', { name: 'Select recipes to add' })).toBeDisabled()
+      await user.click(screen.getByRole('button', { name: 'Chili' }))
+      expect(screen.getByRole('button', { name: 'Add 1 recipe' })).toBeEnabled()
+      await user.click(screen.getByRole('button', { name: 'Tacos' }))
+      expect(screen.getByRole('button', { name: 'Add 2 recipes' })).toBeEnabled()
+    })
+
+    it('adds every selected recipe at once, in the order they were ticked', async () => {
+      const { user, onAdd } = await openPicker()
+
+      await user.click(screen.getByRole('button', { name: 'Soup' }))
+      await user.click(screen.getByRole('button', { name: 'Chili' }))
+      await user.click(screen.getByRole('button', { name: 'Add 2 recipes' }))
+
+      expect(onAdd).toHaveBeenCalledTimes(1)
+      expect(onAdd.mock.calls[0][0]).toEqual(['r3', 'r1'])
+    })
+
+    it('closes the picker once the recipes are added, and not before', async () => {
+      const { user, onAdd } = await openPicker()
+
+      await user.click(screen.getByRole('button', { name: 'Chili' }))
+      await user.click(screen.getByRole('button', { name: 'Add 1 recipe' }))
+      expect(screen.getByRole('dialog')).toBeInTheDocument()
+
+      act(() => onAdd.mock.calls[0][1].onSuccess())
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    })
+
+    it('keeps the picker and the selection open when adding fails', async () => {
+      const { user, onAdd } = await openPicker()
+
+      await user.click(screen.getByRole('button', { name: 'Chili' }))
+      await user.click(screen.getByRole('button', { name: 'Add 1 recipe' }))
+      act(() => onAdd.mock.calls[0][1].onSettled())
+
+      expect(screen.getByRole('dialog')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Chili' })).toHaveAttribute('aria-pressed', 'true')
+      expect(screen.getByRole('button', { name: 'Add 1 recipe' })).toBeEnabled()
+    })
+
+    it('does not send a second request while the first is still in flight', async () => {
+      const { user, onAdd } = await openPicker()
+
+      await user.click(screen.getByRole('button', { name: 'Chili' }))
+      await user.click(screen.getByRole('button', { name: 'Add 1 recipe' }))
+
+      expect(screen.getByRole('button', { name: 'Add 1 recipe' })).toBeDisabled()
+      expect(onAdd).toHaveBeenCalledTimes(1)
+    })
+
+    it('forgets the selection when the picker is closed without adding', async () => {
+      const { user } = await openPicker()
+
+      await user.click(screen.getByRole('button', { name: 'Chili' }))
+      await user.keyboard('{Escape}')
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+      await user.click(screen.getByRole('button', { name: '+ Add recipe' }))
+
+      expect(await screen.findByRole('button', { name: 'Chili' })).toHaveAttribute('aria-pressed', 'false')
+      expect(screen.getByRole('button', { name: 'Select recipes to add' })).toBeDisabled()
+    })
   })
 
   it('disables the picker button until the week has loaded', () => {

@@ -34,8 +34,3 @@ export function planLock(plan: WeeklyPlan | null): PlanLock {
 export function recipeCount(plan: WeeklyPlan | null): number {
   return plan ? plan.slots.filter((s) => !s.isLeftover).length : 0
 }
-
-export function nextListSlotOrder(plan: WeeklyPlan | null): number {
-  if (!plan) return 0
-  return plan.slots.reduce((highest, slot) => Math.max(highest, slot.slotOrder), -1) + 1
-}

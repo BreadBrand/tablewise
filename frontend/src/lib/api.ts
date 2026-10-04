@@ -226,6 +226,15 @@ export function addSlot(planId: string, input: AddSlotInput) {
   return request<PlanSlot>(`/plans/${planId}/slots`, { method: 'POST', body: JSON.stringify(input) })
 }
 
+export interface AddRecipesInput {
+  recipeIds: string[]
+  servingsMultiplier: number
+}
+
+export function addRecipes(planId: string, input: AddRecipesInput) {
+  return request<PlanSlot[]>(`/plans/${planId}/recipes`, { method: 'POST', body: JSON.stringify(input) })
+}
+
 export function updateSlotServings(planId: string, slotId: string, servingsMultiplier: number) {
   return request<PlanSlot>(`/plans/${planId}/slots/${slotId}`, {
     method: 'PUT',

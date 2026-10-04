@@ -72,3 +72,15 @@
 .addSelected {
   align-self: flex-start;
 }
+
+.pickerFooter {
+  position: sticky;
+  bottom: 0;
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  background: var(--surface);
+}
+
+.pickerFooter button {
+  width: 100%;
+}

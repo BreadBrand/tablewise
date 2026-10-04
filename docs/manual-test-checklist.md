@@ -128,6 +128,9 @@ desktop/mobile UIs that swap at 768px.
 - [ ] An empty week shows a Grid / List switch in the plan panel header; flipping it switches at once and the choice is still List after a reload
 - [ ] Desktop: the recipe list stays on the left and fills the window height in both modes; dragging a recipe onto a list week adds a row, selecting one then using Add works, and there are no day or meal labels anywhere
 - [ ] Phone: a list week has an Add recipe button that opens a picker and no recipe sidebar
+- [ ] Phone: in the picker, tapping recipes ticks and unticks them, the button counts the selection ("Add 3 recipes"), and it is disabled with nothing selected; adding puts every ticked recipe on the list in the order you ticked them, then closes the picker
+- [ ] Phone: with the connection off, adding ticked recipes fails with "Could not add those recipes." and the picker stays open with the selection kept; closing the picker without adding forgets the selection
+- [ ] Phone: double-tapping the Add button does not add the recipes twice
 - [ ] Stack more than 10 recipes in the list → no limit, no layout break on a phone-width window
 - [ ] Change a servings multiplier and remove a recipe from the list
 - [ ] Generate the grocery list from a list week → the items match the recipes, and Update from plan works after changing the list
