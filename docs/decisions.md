@@ -547,3 +547,9 @@ Applies to: every frontend test.
 Real foreground and background pairings from the stylesheets are checked against the WCAG 2.1 AA ratios (4.5 for normal text) with the actual formula, so a palette change that quietly drops a pairing below AA fails `npm test` instead of relying on someone eyeballing it. The palette and its accessibility rationale are in `docs/brand/brand-guide.md`.
 
 Applies to: the brand colors.
+
+### Performance is timed in two places, with budgets only on the server
+
+Go tests in `grocery` and `plans` time generating a list and adding three recipes against the dev database and fail past a generous budget (750 ms and 250 ms), so a change that makes either slow is caught. They use three named starter recipes (shrimp pasta, taco rice, maple chicken) so a number can be compared with what a person saw on a phone. `npm run perf` in `frontend` drives the same two actions in headless Chromium at a phone size with 4x CPU slowdown and a chosen network profile (`PERF_PROFILE`: `none`, `fast4g`, `slow4g`, `weak`), and prints the time from tap to content and every API request with its start offset. It needs `PERF_EMAIL` and `PERF_PASSWORD` for a dev account, uses a far-future week (`PERF_WEEK`) and clears that week afterwards. It reports and does not assert, because browser timings vary too much between machines to fail a build on.
+
+Applies to: performance checks of the planner and grocery list.
