@@ -105,7 +105,9 @@ export function PlannerListView({
         <RecipeSearchPicker onPick={togglePicked} selectedIds={pickedIds} />
         <div className={styles.pickerFooter}>
           <button type="button" onClick={addPicked} disabled={pickedIds.length === 0 || isAdding}>
-            {pickedIds.length === 0
+            {isAdding
+              ? 'Adding…'
+              : pickedIds.length === 0
               ? 'Select recipes to add'
               : `Add ${pickedIds.length} ${pickedIds.length === 1 ? 'recipe' : 'recipes'}`}
           </button>
