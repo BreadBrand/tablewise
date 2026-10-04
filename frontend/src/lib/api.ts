@@ -197,6 +197,7 @@ export interface WeeklyPlan {
   weekStartDate: string
   mode: PlanMode
   modeLocked: boolean
+  hasGroceryList: boolean
   slots: PlanSlot[]
 }
 

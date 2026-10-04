@@ -15,7 +15,7 @@ function slot(overrides: Partial<PlanSlot> = {}): PlanSlot {
 }
 
 function plan(overrides: Partial<WeeklyPlan> = {}): WeeklyPlan {
-  return { id: 'p1', weekStartDate: '2026-09-06', mode: 'grid', modeLocked: false, slots: [], ...overrides }
+  return { id: 'p1', weekStartDate: '2026-09-06', mode: 'grid', modeLocked: false, hasGroceryList: false, slots: [], ...overrides }
 }
 
 describe('slotsFor', () => {

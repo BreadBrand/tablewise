@@ -274,7 +274,7 @@ describe('api client', () => {
 
   it('setPlanMode PUTs the mode and the clear flag to /plans/:id/mode', async () => {
     fetchMock.mockResolvedValueOnce(
-      jsonResponse(200, { id: 'p1', weekStartDate: '2026-09-06', mode: 'list', modeLocked: false, slots: [] }),
+      jsonResponse(200, { id: 'p1', weekStartDate: '2026-09-06', mode: 'list', modeLocked: false, hasGroceryList: false, slots: [] }),
     )
     const plan = await setPlanMode('p1', 'list', true)
 

@@ -45,7 +45,7 @@ function slot(overrides: Partial<PlanSlot> = {}): PlanSlot {
 }
 
 function planOf(overrides: Partial<WeeklyPlan> = {}): WeeklyPlan {
-  return { id: 'p1', weekStartDate: WEEK, mode: 'grid', modeLocked: false, slots: [], ...overrides }
+  return { id: 'p1', weekStartDate: WEEK, mode: 'grid', modeLocked: false, hasGroceryList: false, slots: [], ...overrides }
 }
 
 async function setup(plan: WeeklyPlan = planOf()) {
@@ -145,15 +145,22 @@ describe('useWeeklyPlan', () => {
       )
     })
 
-    it('reloads the week and runs the success callback once the recipes are added', async () => {
-      mockedAddRecipes.mockResolvedValue([slot({ dayOfWeek: null, mealType: null })])
+    it('shows the added recipes and locks the week from the response alone, without reloading', async () => {
+      mockedAddRecipes.mockResolvedValue([
+        slot({ id: 'n1', dayOfWeek: null, mealType: null, slotOrder: 1, recipe: { id: 'r9', title: 'Tacos' } }),
+        slot({ id: 'n2', dayOfWeek: null, mealType: null, slotOrder: 2, recipe: { id: 'r2', title: 'Soup' } }),
+      ])
       const onSuccess = vi.fn()
-      const { result } = await setup(planOf({ mode: 'list' }))
+      const { result } = await setup(
+        planOf({ mode: 'list', slots: [slot({ id: 'a', dayOfWeek: null, mealType: null, slotOrder: 0 })] }),
+      )
 
-      act(() => result.current.addRecipesToList(['r9'], { onSuccess }))
+      act(() => result.current.addRecipesToList(['r9', 'r2'], { onSuccess }))
 
       await waitFor(() => expect(onSuccess).toHaveBeenCalled())
-      await waitFor(() => expect(mockedGetWeekPlan).toHaveBeenCalledTimes(2))
+      expect(result.current.plan?.slots.map((s) => s.id)).toEqual(['a', 'n1', 'n2'])
+      expect(result.current.plan?.modeLocked).toBe(true)
+      expect(mockedGetWeekPlan).toHaveBeenCalledTimes(1)
     })
 
     it('says so and reloads the week when the server refuses', async () => {
