@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as api from './api'
-import { nextListSlotOrder, slotsFor } from './planDerived'
+import { slotsFor } from './planDerived'
 
 export const weeklyPlanKey = (weekStart: string) => ['weeklyPlan', weekStart] as const
 
-interface Callbacks {
+export interface Callbacks {
   onSuccess?: () => void
   onSettled?: () => void
 }
@@ -68,13 +68,11 @@ export function useWeeklyPlan(weekStart: string) {
     onError: () => failAndReload('Could not assign that leftover.'),
   })
 
-  const addToListMutation = useMutation({
-    mutationFn: (recipeId: string) => {
-      const current = loadedPlan()
-      return api.addSlot(current.id, { slotOrder: nextListSlotOrder(current), recipeId, servingsMultiplier: 1 })
-    },
+  const addRecipesToListMutation = useMutation({
+    mutationFn: (recipeIds: string[]) =>
+      api.addRecipes(loadedPlan().id, { recipeIds, servingsMultiplier: 1 }),
     onSuccess: reloadAfterSuccess,
-    onError: () => failAndReload('Could not add that recipe.'),
+    onError: () => failAndReload('Could not add those recipes.'),
   })
 
   const updateServingsMutation = useMutation({
@@ -134,7 +132,8 @@ export function useWeeklyPlan(weekStart: string) {
       assignMutation.mutate({ dayOfWeek, mealType, recipeId }, callbacks),
     assignLeftover: (dayOfWeek: number, mealType: string, recipeId: string) =>
       assignLeftoverMutation.mutate({ dayOfWeek, mealType, recipeId }),
-    addToList: (recipeId: string) => addToListMutation.mutate(recipeId),
+    addRecipesToList: (recipeIds: string[], callbacks?: Callbacks) =>
+      addRecipesToListMutation.mutate(recipeIds, callbacks),
     updateServings: (slotId: string, multiplier: number) => updateServingsMutation.mutate({ slotId, multiplier }),
     remove: (slotId: string) => removeMutation.mutate(slotId),
     move: (slotId: string, dayOfWeek: number, mealType: string, callbacks?: Callbacks) =>

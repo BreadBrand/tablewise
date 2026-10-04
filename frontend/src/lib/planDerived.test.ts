@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { nextListSlotOrder, planLock, plannedRecipes, recipeCount, slotsFor } from './planDerived'
+import { planLock, plannedRecipes, recipeCount, slotsFor } from './planDerived'
 import type { PlanSlot, WeeklyPlan } from './api'
 
 function slot(overrides: Partial<PlanSlot> = {}): PlanSlot {
@@ -84,18 +84,5 @@ describe('recipeCount', () => {
     const p = plan({ slots: [slot({ id: 'a' }), slot({ id: 'b' }), slot({ id: 'c', isLeftover: true })] })
 
     expect(recipeCount(p)).toBe(2)
-  })
-})
-
-describe('nextListSlotOrder', () => {
-  it('is zero for an empty or missing plan', () => {
-    expect(nextListSlotOrder(null)).toBe(0)
-    expect(nextListSlotOrder(plan())).toBe(0)
-  })
-
-  it('is one above the highest order, not the count, so a removed middle recipe never reuses an order', () => {
-    const p = plan({ slots: [slot({ id: 'a', slotOrder: 0 }), slot({ id: 'c', slotOrder: 2 })] })
-
-    expect(nextListSlotOrder(p)).toBe(3)
   })
 })

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { WeeklyPlan } from '../lib/api'
+import type { Callbacks } from '../lib/useWeeklyPlan'
 import { Modal } from './Modal'
 import { RECIPE_DRAG_MIME, type SelectedRecipe } from './RecipePicker'
 import { RecipeSearchPicker } from './RecipeSearchPicker'
@@ -10,7 +11,7 @@ interface Props {
   plan: WeeklyPlan | null
   selectedRecipe?: SelectedRecipe | null
   showPickerButton?: boolean
-  onAdd: (recipeId: string) => void
+  onAdd: (recipeIds: string[], callbacks?: Callbacks) => void
   onUpdateServings: (slotId: string, multiplier: number) => void
   onRemove: (slotId: string) => void
 }
@@ -24,12 +25,23 @@ export function PlannerListView({
   onRemove,
 }: Props) {
   const [picking, setPicking] = useState(false)
+  const [pickedIds, setPickedIds] = useState<string[]>([])
+  const [isAdding, setIsAdding] = useState(false)
   const [isDragOver, setIsDragOver] = useState(false)
   const slots = plan ? [...plan.slots].sort((a, b) => a.slotOrder - b.slotOrder) : []
 
-  function handlePick(recipeId: string) {
+  function closePicker() {
     setPicking(false)
-    onAdd(recipeId)
+    setPickedIds([])
+  }
+
+  function togglePicked(recipeId: string) {
+    setPickedIds((ids) => (ids.includes(recipeId) ? ids.filter((id) => id !== recipeId) : [...ids, recipeId]))
+  }
+
+  function addPicked() {
+    setIsAdding(true)
+    onAdd(pickedIds, { onSuccess: closePicker, onSettled: () => setIsAdding(false) })
   }
 
   return (
@@ -47,7 +59,7 @@ export function PlannerListView({
         e.preventDefault()
         setIsDragOver(false)
         const recipeId = e.dataTransfer.getData(RECIPE_DRAG_MIME)
-        if (recipeId) onAdd(recipeId)
+        if (recipeId) onAdd([recipeId])
       }}
     >
       <div className={styles.column}>
@@ -79,7 +91,7 @@ export function PlannerListView({
           </ol>
         )}
         {selectedRecipe && (
-          <button type="button" className={styles.addSelected} onClick={() => onAdd(selectedRecipe.id)} aria-label={`Add ${selectedRecipe.title} to the list`}>
+          <button type="button" className={styles.addSelected} onClick={() => onAdd([selectedRecipe.id])} aria-label={`Add ${selectedRecipe.title} to the list`}>
             + Add
           </button>
         )}
@@ -89,8 +101,15 @@ export function PlannerListView({
           </button>
         )}
       </div>
-      <Modal isOpen={picking} onClose={() => setPicking(false)} title="Add a recipe">
-        <RecipeSearchPicker onPick={handlePick} />
+      <Modal isOpen={picking} onClose={closePicker} title="Add recipes">
+        <RecipeSearchPicker onPick={togglePicked} selectedIds={pickedIds} />
+        <div className={styles.pickerFooter}>
+          <button type="button" onClick={addPicked} disabled={pickedIds.length === 0 || isAdding}>
+            {pickedIds.length === 0
+              ? 'Select recipes to add'
+              : `Add ${pickedIds.length} ${pickedIds.length === 1 ? 'recipe' : 'recipes'}`}
+          </button>
+        </div>
       </Modal>
     </section>
   )

@@ -8,9 +8,10 @@ const MEAL_TYPES = ['breakfast', 'lunch', 'dinner', 'snack']
 
 interface Props {
   onPick: (recipeId: string) => void
+  selectedIds?: string[]
 }
 
-export function RecipeSearchPicker({ onPick }: Props) {
+export function RecipeSearchPicker({ onPick, selectedIds }: Props) {
   const [search, setSearch] = useState('')
   const [mealType, setMealType] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
@@ -46,11 +47,20 @@ export function RecipeSearchPicker({ onPick }: Props) {
 
       {isLoading && <FlameLoader />}
       <div className={styles.list}>
-        {recipes.map((recipe) => (
-          <button key={recipe.id} type="button" className={styles.item} onClick={() => onPick(recipe.id)}>
-            {recipe.title}
-          </button>
-        ))}
+        {recipes.map((recipe) => {
+          const isSelected = selectedIds?.includes(recipe.id) ?? false
+          return (
+            <button
+              key={recipe.id}
+              type="button"
+              className={`${styles.item} ${isSelected ? styles.selected : ''}`}
+              aria-pressed={selectedIds ? isSelected : undefined}
+              onClick={() => onPick(recipe.id)}
+            >
+              {recipe.title}
+            </button>
+          )
+        })}
       </div>
     </div>
   )

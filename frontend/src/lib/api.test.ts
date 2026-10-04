@@ -3,6 +3,7 @@ import {
   ApiError,
   acceptHouseholdInvite,
   addManualGroceryItem,
+  addRecipes,
   addSlot,
   approveGroceryList,
   createRecipe,
@@ -251,6 +252,24 @@ describe('api client', () => {
       recipeId: 'r1',
       servingsMultiplier: 1,
     })
+  })
+
+  it('addRecipes POSTs the recipe ids to /plans/:id/recipes and returns the new slots', async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(201, [
+        { id: 's1', dayOfWeek: null, mealType: null, slotOrder: 0, recipe: { id: 'r1', title: 'Chili' }, servingsMultiplier: 1 },
+        { id: 's2', dayOfWeek: null, mealType: null, slotOrder: 1, recipe: { id: 'r2', title: 'Tacos' }, servingsMultiplier: 1 },
+      ]),
+    )
+    const slots = await addRecipes('p1', { recipeIds: ['r1', 'r2'], servingsMultiplier: 1 })
+
+    expect(fetchMock.mock.calls[0][0]).toContain('/plans/p1/recipes')
+    expect(fetchMock.mock.calls[0][1].method).toBe('POST')
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body as string)).toEqual({
+      recipeIds: ['r1', 'r2'],
+      servingsMultiplier: 1,
+    })
+    expect(slots.map((s) => s.recipe.title)).toEqual(['Chili', 'Tacos'])
   })
 
   it('setPlanMode PUTs the mode and the clear flag to /plans/:id/mode', async () => {

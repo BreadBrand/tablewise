@@ -28,9 +28,23 @@
   box-shadow: none;
 }
 
-.item:hover {
-  border-color: var(--accent);
-  box-shadow: none;
+.item:hover:not(:disabled),
+.item:active:not(:disabled) {
   background: var(--color-oat-light);
+  color: var(--text);
+  box-shadow: none;
   transform: none;
+}
+
+@media (hover: hover) {
+  .item:hover:not(:disabled) {
+    border-color: var(--accent);
+  }
+}
+
+.item.selected,
+.item.selected:hover:not(:disabled),
+.item.selected:active:not(:disabled) {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
 }
