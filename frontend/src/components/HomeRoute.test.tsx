@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { HomeRoute } from './HomeRoute'
 import { useAuth } from '../lib/AuthContext'
 
@@ -22,6 +22,14 @@ function renderAt(path: string) {
 }
 
 describe('HomeRoute', () => {
+  beforeEach(() => {
+    vi.spyOn(performance, 'now').mockReturnValue(10_000)
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
   it('shows the landing page when not authenticated', () => {
     mockedUseAuth.mockReturnValue({
       isAuthenticated: false,

@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ProtectedRoute } from './ProtectedRoute'
 import { useAuth } from '../lib/AuthContext'
 
@@ -24,6 +24,14 @@ function renderAt(path: string) {
 }
 
 describe('ProtectedRoute', () => {
+  beforeEach(() => {
+    vi.spyOn(performance, 'now').mockReturnValue(10_000)
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
   it('shows a loading state while the session check is in flight', () => {
     mockedUseAuth.mockReturnValue({
       isAuthenticated: false,
