@@ -20,6 +20,7 @@ function listPlan(slots: Array<{ id: string; title: string; slotOrder: number; s
     weekStartDate: '2026-09-06',
     mode: 'list',
     modeLocked: slots.length > 0,
+    hasGroceryList: false,
     slots: slots.map((s) => ({
       id: s.id,
       dayOfWeek: null,
@@ -191,6 +192,19 @@ describe('PlannerListView', () => {
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     })
 
+    it('says it is adding while the request is in flight, then goes back to the count', async () => {
+      const { user, onAdd } = await openPicker()
+
+      await user.click(screen.getByRole('button', { name: 'Chili' }))
+      await user.click(screen.getByRole('button', { name: 'Add 1 recipe' }))
+
+      expect(screen.getByRole('button', { name: 'Adding…' })).toBeDisabled()
+
+      act(() => onAdd.mock.calls[0][1].onSettled())
+
+      expect(screen.getByRole('button', { name: 'Add 1 recipe' })).toBeEnabled()
+    })
+
     it('keeps the picker and the selection open when adding fails', async () => {
       const { user, onAdd } = await openPicker()
 
@@ -209,7 +223,7 @@ describe('PlannerListView', () => {
       await user.click(screen.getByRole('button', { name: 'Chili' }))
       await user.click(screen.getByRole('button', { name: 'Add 1 recipe' }))
 
-      expect(screen.getByRole('button', { name: 'Add 1 recipe' })).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Adding…' })).toBeDisabled()
       expect(onAdd).toHaveBeenCalledTimes(1)
     })
 

@@ -5,8 +5,10 @@ import * as api from '../lib/api'
 import { ApiError } from '../lib/api'
 import { formatIngredientLine } from '../lib/formatIngredient'
 import { useLiveSync } from '../lib/liveSync'
+import { weeklyPlanKey } from '../lib/useWeeklyPlan'
 import { plannerHref } from '../lib/week'
 import { ConfirmDialog } from '../components/ConfirmDialog'
+import { FlameLoader } from '../components/FlameLoader'
 import { ArrowLeftIcon } from '../components/Icon'
 import styles from './GroceryListPage.module.css'
 
@@ -37,21 +39,34 @@ export function GroceryListPage() {
   >({})
 
   const queryClient = useQueryClient()
+  const weekParam = searchParams.get('week')
+  const [skippingProbe, setSkippingProbe] = useState(() => {
+    if (!planId || !weekParam) return false
+    const cached = queryClient.getQueryData<api.WeeklyPlan>(weeklyPlanKey(weekParam))
+    return cached?.id === planId && !cached.hasGroceryList
+  })
 
   const [listDeleted, setListDeleted] = useState(false)
   const { data: list, error: loadError } = useQuery({
     queryKey: ['groceryList', planId],
     queryFn: () => api.getGroceryList(planId!),
-    enabled: Boolean(planId) && !listDeleted,
+    enabled: Boolean(planId) && !listDeleted && !skippingProbe,
     retry: false,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   })
   const highlighted = useLiveSync().highlights.get(planId ?? '')
 
+  function markPlanHasList(hasGroceryList: boolean) {
+    queryClient.setQueriesData<api.WeeklyPlan>({ queryKey: ['weeklyPlan'] }, (plan) =>
+      plan && plan.id === planId ? { ...plan, hasGroceryList } : plan,
+    )
+  }
+
   function applyGenerated(generated: api.GroceryList) {
     setError(null)
     queryClient.setQueryData(['groceryList', planId], generated)
+    markPlanHasList(true)
     queryClient.invalidateQueries({ queryKey: ['ambiguities', generated.id] })
     queryClient.invalidateQueries({ queryKey: ['unitConflicts', generated.id] })
   }
@@ -62,6 +77,7 @@ export function GroceryListPage() {
     onError: () => {
       if (list) setError('Could not generate the grocery list.')
     },
+    onSettled: () => setSkippingProbe(false),
   })
 
   const autoRegenerateMutation = useMutation({
@@ -72,7 +88,7 @@ export function GroceryListPage() {
   const generateAttempted = useRef<string | undefined>(undefined)
   useEffect(() => {
     if (!planId || generateAttempted.current === planId) return
-    if (loadError instanceof ApiError && loadError.status === 404) {
+    if (skippingProbe || (loadError instanceof ApiError && loadError.status === 404)) {
       generateAttempted.current = planId
       generateMutation.mutate()
     } else if (list?.autoRegenerate) {
@@ -217,6 +233,7 @@ export function GroceryListPage() {
     onSuccess: () => {
       setError(null)
       setListDeleted(true)
+      markPlanHasList(false)
       navigate(backToPlanner)
       queryClient.removeQueries({ queryKey: ['groceryList', planId] })
       if (list) {
@@ -283,19 +300,26 @@ export function GroceryListPage() {
 
   if (!list) {
     const missing = loadError instanceof ApiError && loadError.status === 404
-    const message = missing
+    const failedMessage = missing
       ? generateMutation.isError
         ? 'Could not generate the grocery list.'
-        : 'Generating your grocery list…'
+        : null
       : loadError
         ? 'Could not load the grocery list.'
-        : 'Generating your grocery list…'
+        : null
     return (
       <div className={styles.root}>
         <Link to={backToPlanner} className={styles.back}>
           <ArrowLeftIcon /> Back to planner
         </Link>
-        <p>{message}</p>
+        {failedMessage ? (
+          <p>{failedMessage}</p>
+        ) : (
+          <>
+            <FlameLoader />
+            <p>Generating your grocery list…</p>
+          </>
+        )}
       </div>
     )
   }

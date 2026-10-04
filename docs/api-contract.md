@@ -91,6 +91,7 @@ new text, as when creating.
   "weekStartDate": "2026-09-07",
   "mode": "grid",
   "modeLocked": false,
+  "hasGroceryList": false,
   "slots": [
     {
       "id": "uuid",
@@ -104,7 +105,7 @@ new text, as when creating.
 }
 ```
 
-`mode` is `"grid"` or `"list"`. `modeLocked` is true when the week has any slot or a grocery list holding items built from recipes. A list with no such items, such as one made by opening the grocery list of an empty week or one holding only manual items, does not lock the week. In a list week every slot's `dayOfWeek` and `mealType` are `null`, and slots are shown in `slotOrder`.
+`mode` is `"grid"` or `"list"`. `modeLocked` is true when the week has any slot or a grocery list holding items built from recipes. A list with no such items, such as one made by opening the grocery list of an empty week or one holding only manual items, does not lock the week. `hasGroceryList` is true when a grocery list row exists for the week, even an empty one, so a client that is about to open the list knows whether to generate it straight away and skip a request that would only come back `404`. A client may hold this for a while, and acting on an out-of-date value is harmless: generating over a list that now exists is a regenerate, and asking for a list that was deleted still returns `404`. In a list week every slot's `dayOfWeek` and `mealType` are `null`, and slots are shown in `slotOrder`.
 
 ## Preferences
 

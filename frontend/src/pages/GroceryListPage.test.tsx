@@ -10,7 +10,8 @@ import { dialogButton } from '../test/dialog'
 import * as api from '../lib/api'
 import { ApiError } from '../lib/api'
 import { liveSync } from '../lib/liveSync'
-import type { AmbiguousPair, GroceryList, UnitConflict } from '../lib/api'
+import { weeklyPlanKey } from '../lib/useWeeklyPlan'
+import type { AmbiguousPair, GroceryList, UnitConflict, WeeklyPlan } from '../lib/api'
 
 vi.mock('../lib/api', async () => {
   const actual = await vi.importActual<typeof api>('../lib/api')
@@ -823,6 +824,63 @@ describe('GroceryListPage', () => {
       await user.click(dialogButton('Delete list'))
 
       expect(await screen.findByTestId('where')).toHaveTextContent('/planner?week=2026-11-08')
+    })
+  })
+
+  describe('when the planner already knows whether the week has a list', () => {
+    const WEEK = '2026-09-06'
+
+    function cachedPlan(hasGroceryList: boolean): WeeklyPlan {
+      return { id: 'p1', weekStartDate: WEEK, mode: 'list', modeLocked: true, hasGroceryList, slots: [] }
+    }
+
+    function renderWithCachedPlan(plan: WeeklyPlan) {
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 }, mutations: { retry: false } } })
+      client.setQueryData(weeklyPlanKey(WEEK), plan)
+      render(
+        <QueryClientProvider client={client}>
+          <MemoryRouter initialEntries={[`/grocery-list/p1?week=${WEEK}`]}>
+            <Routes>
+              <Route path="/grocery-list/:planId" element={<GroceryListPage />} />
+            </Routes>
+          </MemoryRouter>
+        </QueryClientProvider>,
+      )
+      return client
+    }
+
+    it('generates straight away without asking for a list that is not there', async () => {
+      mockedGenerate.mockResolvedValue(list())
+      renderWithCachedPlan(cachedPlan(false))
+
+      expect(await screen.findByText('2 cups flour')).toBeInTheDocument()
+      expect(mockedGenerate).toHaveBeenCalledWith('p1')
+      expect(mockedGet).not.toHaveBeenCalled()
+    })
+
+    it('records on the cached week that the list now exists', async () => {
+      mockedGenerate.mockResolvedValue(list())
+      const client = renderWithCachedPlan(cachedPlan(false))
+
+      await screen.findByText('2 cups flour')
+
+      expect(client.getQueryData<WeeklyPlan>(weeklyPlanKey(WEEK))?.hasGroceryList).toBe(true)
+    })
+
+    it('loads the existing list without generating when the week has one', async () => {
+      mockedGet.mockResolvedValue(list())
+      renderWithCachedPlan(cachedPlan(true))
+
+      expect(await screen.findByText('2 cups flour')).toBeInTheDocument()
+      expect(mockedGenerate).not.toHaveBeenCalled()
+    })
+
+    it('shows a loader while the list is being generated', async () => {
+      mockedGenerate.mockReturnValue(new Promise(() => {}))
+      renderWithCachedPlan(cachedPlan(false))
+
+      expect(await screen.findByRole('status')).toHaveTextContent('Loading…')
+      expect(screen.getByText('Generating your grocery list…')).toBeInTheDocument()
     })
   })
 })

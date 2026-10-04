@@ -547,3 +547,15 @@ Applies to: every frontend test.
 Real foreground and background pairings from the stylesheets are checked against the WCAG 2.1 AA ratios (4.5 for normal text) with the actual formula, so a palette change that quietly drops a pairing below AA fails `npm test` instead of relying on someone eyeballing it. The palette and its accessibility rationale are in `docs/brand/brand-guide.md`.
 
 Applies to: the brand colors.
+
+### Performance is timed in two places, with budgets only on the server
+
+Go tests in `grocery` and `plans` time generating a list and adding three recipes against the dev database and fail past a generous budget (750 ms and 250 ms), so a change that makes either slow is caught. They use three named starter recipes (shrimp pasta, taco rice, maple chicken) so a number can be compared with what a person saw on a phone. `npm run perf` in `frontend` drives the same two actions in headless Chromium at a phone size with 4x CPU slowdown and a chosen network profile (`PERF_PROFILE`: `none`, `fast4g`, `slow4g`, `weak`), and prints the time from tap to content and every API request with its start offset. It needs `PERF_EMAIL` and `PERF_PASSWORD` for a dev account, uses a far-future week (`PERF_WEEK`) and clears that week afterwards. It reports and does not assert, because browser timings vary too much between machines to fail a build on.
+
+Applies to: performance checks of the planner and grocery list.
+
+### Fewer sequential requests on the phone flows, with a loader only where a wait remains
+
+Measured on a throttled phone profile, adding recipes to a list week and opening the grocery list each cost two round trips in a row, and round trips are what a weak connection makes slow. Adding recipes now merges the slots the server returned into the cached week (and marks the week locked) instead of reloading it; a failed add still reloads, so the screen settles on what the server holds. The week response carries `hasGroceryList`, and the grocery page, when the cached week for its `week` parameter says there is no list, generates straight away instead of asking for a list that would come back `404`. If that cached value is out of date the cost is a regenerate of a list that now exists, which the generate rules already make safe, and a cached `true` for a list since deleted still falls through to the old `404` path, so neither direction can show wrong data. Without a cached week the page behaves as before. The page cache is updated after a generate and after a delete so the value stays right within a session. While a list is generated the page shows the flame loader, which already waits 150 ms before appearing, and the picker's confirm button reads "Adding…" while its request is out; neither adds a minimum display time.
+
+Applies to: adding recipes to a list week, opening the grocery list.

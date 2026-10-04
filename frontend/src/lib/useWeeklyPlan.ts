@@ -71,7 +71,12 @@ export function useWeeklyPlan(weekStart: string) {
   const addRecipesToListMutation = useMutation({
     mutationFn: (recipeIds: string[]) =>
       api.addRecipes(loadedPlan().id, { recipeIds, servingsMultiplier: 1 }),
-    onSuccess: reloadAfterSuccess,
+    onSuccess: (added) => {
+      setError(null)
+      queryClient.setQueryData<api.WeeklyPlan>(weeklyPlanKey(weekStart), (current) =>
+        current ? { ...current, modeLocked: true, slots: [...current.slots, ...added] } : current,
+      )
+    },
     onError: () => failAndReload('Could not add those recipes.'),
   })
 

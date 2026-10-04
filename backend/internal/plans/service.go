@@ -72,11 +72,12 @@ func (p *PlanSlot) setPosition(day *int, meal *string) {
 }
 
 type WeeklyPlan struct {
-	ID            uuid.UUID
-	WeekStartDate time.Time
-	Mode          string
-	ModeLocked    bool
-	Slots         []PlanSlot
+	ID             uuid.UUID
+	WeekStartDate  time.Time
+	Mode           string
+	ModeLocked     bool
+	HasGroceryList bool
+	Slots          []PlanSlot
 }
 
 type AddSlotInput struct {
@@ -141,6 +142,12 @@ func planIsLocked(ctx context.Context, q rowQuerier, planID uuid.UUID) (bool, er
 	return locked, err
 }
 
+func groceryListExists(ctx context.Context, q rowQuerier, planID uuid.UUID) (bool, error) {
+	var exists bool
+	err := q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM grocery_lists WHERE weekly_plan_id = $1)`, planID).Scan(&exists)
+	return exists, err
+}
+
 func lockPlanMode(ctx context.Context, tx pgx.Tx, planID uuid.UUID, lock string) (string, error) {
 	var mode string
 	err := tx.QueryRow(ctx, `SELECT mode FROM weekly_plans WHERE id = $1 `+lock, planID).Scan(&mode)
@@ -178,6 +185,10 @@ func (s *Service) GetOrCreateWeek(ctx context.Context, userID uuid.UUID, weekSta
 	}
 
 	plan.ModeLocked, err = planIsLocked(ctx, tx, plan.ID)
+	if err != nil {
+		return WeeklyPlan{}, err
+	}
+	plan.HasGroceryList, err = groceryListExists(ctx, tx, plan.ID)
 	if err != nil {
 		return WeeklyPlan{}, err
 	}
@@ -605,6 +616,10 @@ func (s *Service) SetMode(ctx context.Context, userID, planID uuid.UUID, mode st
 		return WeeklyPlan{}, err
 	}
 	plan.ModeLocked, err = planIsLocked(ctx, tx, planID)
+	if err != nil {
+		return WeeklyPlan{}, err
+	}
+	plan.HasGroceryList, err = groceryListExists(ctx, tx, planID)
 	if err != nil {
 		return WeeklyPlan{}, err
 	}

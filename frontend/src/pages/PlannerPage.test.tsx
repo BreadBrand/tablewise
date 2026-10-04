@@ -72,7 +72,7 @@ function recipe(overrides: Partial<api.Recipe> = {}): api.Recipe {
 }
 
 function emptyPlan(weekStartDate: string): WeeklyPlan {
-  return { id: 'p1', weekStartDate, mode: 'grid', modeLocked: false, slots: [] }
+  return { id: 'p1', weekStartDate, mode: 'grid', modeLocked: false, hasGroceryList: false, slots: [] }
 }
 
 describe('PlannerPage', () => {
@@ -136,7 +136,7 @@ describe('PlannerPage', () => {
       .mockResolvedValueOnce(emptyPlan('2026-09-06'))
       .mockResolvedValueOnce({
         id: 'p1',
-        weekStartDate: '2026-09-06', mode: 'grid', modeLocked: false,
+        weekStartDate: '2026-09-06', mode: 'grid', modeLocked: false, hasGroceryList: false,
         slots: [
           {
             id: 's1',
@@ -185,7 +185,7 @@ describe('PlannerPage', () => {
   it('dragging a placed recipe to a different cell moves it there (not a fresh assignment)', async () => {
     const planWithSlot: WeeklyPlan = {
       id: 'p1',
-      weekStartDate: '2026-09-06', mode: 'grid', modeLocked: false,
+      weekStartDate: '2026-09-06', mode: 'grid', modeLocked: false, hasGroceryList: false,
       slots: [
         {
           id: 's1',
@@ -226,7 +226,7 @@ describe('PlannerPage', () => {
       .mockResolvedValueOnce(emptyPlan('2026-09-06'))
       .mockResolvedValueOnce({
         id: 'p1',
-        weekStartDate: '2026-09-06', mode: 'grid', modeLocked: false,
+        weekStartDate: '2026-09-06', mode: 'grid', modeLocked: false, hasGroceryList: false,
         slots: [
           {
             id: 's1',
@@ -272,7 +272,7 @@ describe('PlannerPage', () => {
   it("offers this week's distinct planned recipes as leftovers options, deduplicated, and assigns one via the desktop grid", async () => {
     mockedGetWeekPlan.mockResolvedValue({
       id: 'p1',
-      weekStartDate: '2026-09-06', mode: 'grid', modeLocked: false,
+      weekStartDate: '2026-09-06', mode: 'grid', modeLocked: false, hasGroceryList: false,
       slots: [
         { id: 's1', dayOfWeek: 0, mealType: 'dinner', slotOrder: 0, recipe: { id: 'r1', title: 'Chili' }, servingsMultiplier: 1 },
         { id: 's2', dayOfWeek: 3, mealType: 'dinner', slotOrder: 0, recipe: { id: 'r1', title: 'Chili' }, servingsMultiplier: 2 },
@@ -314,7 +314,7 @@ describe('PlannerPage', () => {
   it('removing a slot calls removeSlot and reloads (FR16)', async () => {
     const planWithSlot: WeeklyPlan = {
       id: 'p1',
-      weekStartDate: '2026-09-06', mode: 'grid', modeLocked: false,
+      weekStartDate: '2026-09-06', mode: 'grid', modeLocked: false, hasGroceryList: false,
       slots: [
         {
           id: 's1',
@@ -350,7 +350,7 @@ describe('PlannerPage', () => {
   it('resets the plan after confirmation and reloads', async () => {
     const planWithSlot: WeeklyPlan = {
       id: 'p1',
-      weekStartDate: '2026-09-06', mode: 'grid', modeLocked: false,
+      weekStartDate: '2026-09-06', mode: 'grid', modeLocked: false, hasGroceryList: false,
       slots: [
         {
           id: 's1',
@@ -379,7 +379,7 @@ describe('PlannerPage', () => {
   it('does not reset the plan when the user cancels the confirmation', async () => {
     const planWithSlot: WeeklyPlan = {
       id: 'p1',
-      weekStartDate: '2026-09-06', mode: 'grid', modeLocked: false,
+      weekStartDate: '2026-09-06', mode: 'grid', modeLocked: false, hasGroceryList: false,
       slots: [
         {
           id: 's1',
@@ -410,7 +410,7 @@ describe('PlannerPage', () => {
   it('shows an error and keeps the plan if resetting it fails', async () => {
     const planWithSlot: WeeklyPlan = {
       id: 'p1',
-      weekStartDate: '2026-09-06', mode: 'grid', modeLocked: false,
+      weekStartDate: '2026-09-06', mode: 'grid', modeLocked: false, hasGroceryList: false,
       slots: [
         {
           id: 's1',
@@ -438,7 +438,7 @@ describe('PlannerPage', () => {
   it('shows an error and keeps the slot if removing it fails', async () => {
     const planWithSlot: WeeklyPlan = {
       id: 'p1',
-      weekStartDate: '2026-09-06', mode: 'grid', modeLocked: false,
+      weekStartDate: '2026-09-06', mode: 'grid', modeLocked: false, hasGroceryList: false,
       slots: [
         {
           id: 's1',
@@ -466,7 +466,7 @@ describe('PlannerPage', () => {
   it('shows an error if updating servings fails', async () => {
     const planWithSlot: WeeklyPlan = {
       id: 'p1',
-      weekStartDate: '2026-09-06', mode: 'grid', modeLocked: false,
+      weekStartDate: '2026-09-06', mode: 'grid', modeLocked: false, hasGroceryList: false,
       slots: [
         {
           id: 's1',
@@ -495,7 +495,7 @@ describe('PlannerPage', () => {
   it('clears a shown error once a later action succeeds', async () => {
     const planWithSlot: WeeklyPlan = {
       id: 'p1',
-      weekStartDate: '2026-09-06', mode: 'grid', modeLocked: false,
+      weekStartDate: '2026-09-06', mode: 'grid', modeLocked: false, hasGroceryList: false,
       slots: [
         {
           id: 's1',
@@ -557,7 +557,7 @@ describe('PlannerPage', () => {
         id: 'p1',
         weekStartDate: weekStart,
         mode: 'grid',
-        modeLocked: true,
+        modeLocked: true, hasGroceryList: false,
         slots: [
           { id: 's1', dayOfWeek: 0, mealType: 'breakfast', slotOrder: 0, servingsMultiplier: 1, recipe: { id: 'r1', title: 'Oatmeal' } },
         ],
@@ -593,7 +593,7 @@ describe('PlannerPage', () => {
 
   describe('planning style', () => {
     function planOf(overrides: Partial<WeeklyPlan> = {}): WeeklyPlan {
-      return { id: 'p1', weekStartDate: '2026-09-06', mode: 'grid', modeLocked: false, slots: [], ...overrides }
+      return { id: 'p1', weekStartDate: '2026-09-06', mode: 'grid', modeLocked: false, hasGroceryList: false, slots: [], ...overrides }
     }
 
     function listSlot(id: string, title: string, slotOrder: number): api.PlanSlot {
@@ -725,7 +725,7 @@ describe('PlannerPage', () => {
       const user = userEvent.setup()
       mockedGetWeekPlan.mockResolvedValue(
         planOf({
-          modeLocked: true,
+          modeLocked: true, hasGroceryList: false,
           slots: [{ id: 's1', dayOfWeek: 0, mealType: 'breakfast', slotOrder: 0, recipe: { id: 'r1', title: 'Oatmeal' }, servingsMultiplier: 1 }],
         }),
       )
@@ -779,7 +779,7 @@ describe('PlannerPage', () => {
       const user = userEvent.setup()
       mockedGetWeekPlan.mockResolvedValue(
         planOf({
-          modeLocked: true,
+          modeLocked: true, hasGroceryList: false,
           slots: [
             { id: 's1', dayOfWeek: 0, mealType: 'breakfast', slotOrder: 0, recipe: { id: 'r1', title: 'Oatmeal' }, servingsMultiplier: 1 },
             { id: 's2', dayOfWeek: 1, mealType: 'lunch', slotOrder: 0, recipe: { id: 'r2', title: 'Soup' }, servingsMultiplier: 1 },
@@ -798,7 +798,7 @@ describe('PlannerPage', () => {
       const user = userEvent.setup()
       mockedGetWeekPlan.mockResolvedValue(
         planOf({
-          modeLocked: true,
+          modeLocked: true, hasGroceryList: false,
           slots: [{ id: 's1', dayOfWeek: 0, mealType: 'breakfast', slotOrder: 0, recipe: { id: 'r1', title: 'Oatmeal' }, servingsMultiplier: 1 }],
         }),
       )
@@ -933,7 +933,7 @@ describe('PlannerPage', () => {
     }
 
     function planFor(weekStartDate: string): WeeklyPlan {
-      return { id: 'p1', weekStartDate, mode: 'grid', modeLocked: false, slots: [] }
+      return { id: 'p1', weekStartDate, mode: 'grid', modeLocked: false, hasGroceryList: false, slots: [] }
     }
 
     it('opens the week named in the URL', async () => {
