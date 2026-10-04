@@ -1369,3 +1369,47 @@ func TestAddRecipes_RejectsAnEmptyOrOversizedBatch(t *testing.T) {
 		}
 	}
 }
+
+func TestGetOrCreateWeek_ReportsWhetherAGroceryListExists(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	plan, err := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek returned error: %v", err)
+	}
+	if plan.HasGroceryList {
+		t.Fatal("HasGroceryList = true before any list exists, want false")
+	}
+
+	insertGroceryList(t, pool, plan.ID)
+	reloaded, err := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek returned error: %v", err)
+	}
+
+	if !reloaded.HasGroceryList {
+		t.Error("HasGroceryList = false for a week with an empty list, want true: an empty list still exists")
+	}
+}
+
+func TestSetMode_ClearingTheWeekReportsNoGroceryList(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	plan, err := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek returned error: %v", err)
+	}
+	insertGroceryList(t, pool, plan.ID)
+	insertGroceryItem(t, pool, plan.ID, false)
+
+	updated, err := svc.SetMode(context.Background(), userID, plan.ID, ModeList, true)
+	if err != nil {
+		t.Fatalf("SetMode returned error: %v", err)
+	}
+
+	if updated.HasGroceryList {
+		t.Error("HasGroceryList = true after clearing the week, want false")
+	}
+}

@@ -53,11 +53,12 @@ func toSlotResponse(s PlanSlot) slotResponse {
 }
 
 type weeklyPlanResponse struct {
-	ID            string         `json:"id"`
-	WeekStartDate string         `json:"weekStartDate"`
-	Mode          string         `json:"mode"`
-	ModeLocked    bool           `json:"modeLocked"`
-	Slots         []slotResponse `json:"slots"`
+	ID             string         `json:"id"`
+	WeekStartDate  string         `json:"weekStartDate"`
+	Mode           string         `json:"mode"`
+	ModeLocked     bool           `json:"modeLocked"`
+	HasGroceryList bool           `json:"hasGroceryList"`
+	Slots          []slotResponse `json:"slots"`
 }
 
 func toWeeklyPlanResponse(p WeeklyPlan) weeklyPlanResponse {
@@ -66,11 +67,12 @@ func toWeeklyPlanResponse(p WeeklyPlan) weeklyPlanResponse {
 		slots[i] = toSlotResponse(s)
 	}
 	return weeklyPlanResponse{
-		ID:            p.ID.String(),
-		WeekStartDate: p.WeekStartDate.Format(dateLayout),
-		Mode:          p.Mode,
-		ModeLocked:    p.ModeLocked,
-		Slots:         slots,
+		ID:             p.ID.String(),
+		WeekStartDate:  p.WeekStartDate.Format(dateLayout),
+		Mode:           p.Mode,
+		ModeLocked:     p.ModeLocked,
+		HasGroceryList: p.HasGroceryList,
+		Slots:          slots,
 	}
 }
 

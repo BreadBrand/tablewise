@@ -628,3 +628,24 @@ func TestPreferencesHandler_UnknownModeIs400(t *testing.T) {
 		t.Errorf("status = %d, want 400; body = %s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestGetWeekHandler_IncludesWhetherAGroceryListExists(t *testing.T) {
+	handler, svc, userID := newTestHandler(t)
+	plan, err := svc.GetOrCreateWeek(context.Background(), userID, time.Date(2026, 9, 6, 0, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek returned error: %v", err)
+	}
+	insertGroceryList(t, handler.svc.pool, plan.ID)
+
+	req := withUser(httptest.NewRequest(http.MethodGet, "/api/v1/plans?weekStart=2026-09-06", nil), userID)
+	rec := httptest.NewRecorder()
+	handler.Plans(rec, req)
+
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decoding response: %v", err)
+	}
+	if body["hasGroceryList"] != true {
+		t.Errorf("hasGroceryList = %v, want true", body["hasGroceryList"])
+	}
+}
