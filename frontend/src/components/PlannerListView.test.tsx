@@ -137,13 +137,14 @@ describe('PlannerListView', () => {
       { id: 'r3', title: 'Soup' },
     ] as api.Recipe[]
 
-    async function openPicker(handlers: Partial<React.ComponentProps<typeof PlannerListView>> = {}) {
+    async function openPicker() {
       mockedListRecipes.mockResolvedValue(recipes)
       const user = userEvent.setup()
-      const props = renderView(listPlan(), { showPickerButton: true, ...handlers })
+      const onAdd = vi.fn()
+      renderView(listPlan(), { showPickerButton: true, onAdd })
       await user.click(screen.getByRole('button', { name: '+ Add recipe' }))
       await screen.findByRole('button', { name: 'Chili' })
-      return { user, ...props }
+      return { user, onAdd }
     }
 
     it('toggles a recipe on and off without adding anything yet', async () => {
