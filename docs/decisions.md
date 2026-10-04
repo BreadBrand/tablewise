@@ -184,6 +184,12 @@ Unlocking is one request that clears the recipes and the list and changes the mo
 
 Applies to: changing a week's planning mode.
 
+### Several recipes are added to a list week in one request
+
+On a phone the picker lets a person tick several recipes and add them together, so the server has one call for it, `POST /plans/:id/recipes`, and not a client loop over the single-slot call. The batch is all or nothing in one transaction: a loop that failed on the third of five recipes would leave two on the list and a message that does not say which. The server also numbers the new slots, one after the week's highest order in the order given, under an exclusive lock on the week, because a client working from the plan it loaded would give every slot of the batch the same order, and two batches at once would collide. The lock is exclusive where a single add takes a shared one, so two batches cannot both read the same highest order. The request is limited to 50 recipes, and a recipe given twice becomes two slots, as two single adds of it would. The route serves list weeks only; a grid week needs a day and a meal for each recipe, which a plain list of ids cannot carry.
+
+Applies to: adding recipes to a list week.
+
 ### The preferred planning style is per person and applies when a week is created
 
 A week is created the first time anyone opens it, and it takes the mode from the person who opened it, read from their `preferred_plan_mode`. Changing the preference later never touches a week that exists, and a household member who opens a week the other member created gets that week's mode whatever they prefer. The preference is per person and not per household because people in one household can plan differently; the cost is that the first to open a new week decides it, which is cheap to fix because either member can change the mode while the week is empty.

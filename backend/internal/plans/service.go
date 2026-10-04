@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"sort"
 	"time"
 
 	"github.com/google/uuid"
@@ -32,6 +33,8 @@ const (
 	ModeGrid = "grid"
 	ModeList = "list"
 )
+
+const maxRecipesPerBatch = 50
 
 const (
 	lockShare  = "FOR SHARE"
@@ -84,6 +87,11 @@ type AddSlotInput struct {
 	RecipeID           uuid.UUID
 	ServingsMultiplier float64
 	IsLeftover         bool
+}
+
+type AddRecipesInput struct {
+	RecipeIDs          []uuid.UUID
+	ServingsMultiplier float64
 }
 
 type WeeklyPlanSummary struct {
@@ -211,6 +219,118 @@ func (s *Service) ListWeeks(ctx context.Context, userID uuid.UUID) ([]WeeklyPlan
 		weeks = append(weeks, w)
 	}
 	return weeks, rows.Err()
+}
+
+func (s *Service) AddRecipes(ctx context.Context, userID, planID uuid.UUID, input AddRecipesInput) ([]PlanSlot, error) {
+	if input.ServingsMultiplier <= 0 {
+		return nil, validationErrorf("servingsMultiplier must be greater than zero")
+	}
+	if len(input.RecipeIDs) == 0 {
+		return nil, validationErrorf("a recipe must be selected")
+	}
+	if len(input.RecipeIDs) > maxRecipesPerBatch {
+		return nil, validationErrorf("at most %d recipes can be added at once", maxRecipesPerBatch)
+	}
+
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+
+	if err := checkPlanOwnership(ctx, tx, userID, planID); err != nil {
+		return nil, err
+	}
+
+	mode, err := lockPlanMode(ctx, tx, planID, lockUpdate)
+	if err != nil {
+		return nil, err
+	}
+	if mode != ModeList {
+		return nil, validationErrorf("this week is planned by day, so a recipe needs a day and a meal")
+	}
+
+	titles, err := visibleRecipeTitles(ctx, tx, userID, input.RecipeIDs)
+	if err != nil {
+		return nil, err
+	}
+	if len(titles) != len(distinctIDs(input.RecipeIDs)) {
+		return nil, validationErrorf("recipe not found")
+	}
+
+	var firstOrder int
+	err = tx.QueryRow(ctx,
+		`SELECT COALESCE(MAX(slot_order) + 1, 0) FROM plan_slots WHERE weekly_plan_id = $1`,
+		planID,
+	).Scan(&firstOrder)
+	if err != nil {
+		return nil, err
+	}
+
+	rows, err := tx.Query(ctx,
+		`INSERT INTO plan_slots (weekly_plan_id, day_of_week, meal_type, slot_order, recipe_id, servings_multiplier, is_leftover)
+		 SELECT $1, NULL::integer, NULL::text, $2::integer + (t.position - 1)::integer, t.recipe_id, $4, false
+		 FROM unnest($3::uuid[]) WITH ORDINALITY AS t(recipe_id, position)
+		 RETURNING id, recipe_id, slot_order`,
+		planID, firstOrder, input.RecipeIDs, input.ServingsMultiplier,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	slots := make([]PlanSlot, 0, len(input.RecipeIDs))
+	for rows.Next() {
+		slot := PlanSlot{ServingsMultiplier: input.ServingsMultiplier}
+		if err := rows.Scan(&slot.ID, &slot.Recipe.ID, &slot.SlotOrder); err != nil {
+			return nil, err
+		}
+		slot.Recipe.Title = titles[slot.Recipe.ID]
+		slots = append(slots, slot)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	sort.Slice(slots, func(i, j int) bool { return slots[i].SlotOrder < slots[j].SlotOrder })
+	return slots, nil
+}
+
+func visibleRecipeTitles(ctx context.Context, tx pgx.Tx, userID uuid.UUID, recipeIDs []uuid.UUID) (map[uuid.UUID]string, error) {
+	rows, err := tx.Query(ctx,
+		`SELECT id, title FROM recipes WHERE id = ANY($1::uuid[]) AND (
+		   owner_user_id IN (SELECT user_id FROM household_members WHERE household_id = (SELECT household_id FROM household_members WHERE user_id = $2))
+		   OR source_type = 'starter'
+		 )`,
+		recipeIDs, userID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	titles := make(map[uuid.UUID]string, len(recipeIDs))
+	for rows.Next() {
+		var id uuid.UUID
+		var title string
+		if err := rows.Scan(&id, &title); err != nil {
+			return nil, err
+		}
+		titles[id] = title
+	}
+	return titles, rows.Err()
+}
+
+func distinctIDs(ids []uuid.UUID) map[uuid.UUID]struct{} {
+	set := make(map[uuid.UUID]struct{}, len(ids))
+	for _, id := range ids {
+		set[id] = struct{}{}
+	}
+	return set
 }
 
 func (s *Service) AddSlot(ctx context.Context, userID, planID uuid.UUID, input AddSlotInput) (PlanSlot, error) {

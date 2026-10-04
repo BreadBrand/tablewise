@@ -184,6 +184,58 @@ func (h *Handler) AddSlot(w http.ResponseWriter, r *http.Request) {
 	auth.WriteJSON(w, http.StatusCreated, toSlotResponse(slot))
 }
 
+type addRecipesRequest struct {
+	RecipeIDs          []string `json:"recipeIds"`
+	ServingsMultiplier float64  `json:"servingsMultiplier"`
+}
+
+func (h *Handler) AddRecipes(w http.ResponseWriter, r *http.Request) {
+	userID, ok := auth.RequireUserID(w, r)
+	if !ok {
+		return
+	}
+
+	planID, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		auth.WriteError(w, http.StatusNotFound, "not_found", "plan not found")
+		return
+	}
+
+	var req addRecipesRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		auth.WriteError(w, http.StatusBadRequest, "invalid_body", "request body must be valid JSON")
+		return
+	}
+	recipeIDs := make([]uuid.UUID, len(req.RecipeIDs))
+	for i, raw := range req.RecipeIDs {
+		recipeIDs[i], err = uuid.Parse(raw)
+		if err != nil {
+			auth.WriteError(w, http.StatusBadRequest, "validation_error", "recipeIds must all be valid UUIDs")
+			return
+		}
+	}
+
+	multiplier := req.ServingsMultiplier
+	if multiplier == 0 {
+		multiplier = 1
+	}
+
+	slots, err := h.svc.AddRecipes(r.Context(), userID, planID, AddRecipesInput{
+		RecipeIDs:          recipeIDs,
+		ServingsMultiplier: multiplier,
+	})
+	if err != nil {
+		writePlanError(w, r, err)
+		return
+	}
+
+	responses := make([]slotResponse, len(slots))
+	for i, slot := range slots {
+		responses[i] = toSlotResponse(slot)
+	}
+	auth.WriteJSON(w, http.StatusCreated, responses)
+}
+
 type updateSlotRequest struct {
 	ServingsMultiplier float64 `json:"servingsMultiplier"`
 }

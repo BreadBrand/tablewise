@@ -421,6 +421,93 @@ func TestAddSlotHandler_NoDayOrMealOnAGridWeekIs400(t *testing.T) {
 	}
 }
 
+func addRecipesRequestFor(userID, planID uuid.UUID, body map[string]any) *http.Request {
+	payload, _ := json.Marshal(body)
+	return withPathValues(
+		withUser(httptest.NewRequest(http.MethodPost, "/api/v1/plans/"+planID.String()+"/recipes", bytes.NewReader(payload)), userID),
+		map[string]string{"id": planID.String()},
+	)
+}
+
+func TestAddRecipesHandler_ReturnsTheNewSlotsInOrder(t *testing.T) {
+	handler, svc, userID := newTestHandler(t)
+	plan := newListPlan(t, svc, userID)
+	chili := createTestRecipe(t, svc.pool, &userID, "manual", "Chili")
+	tacos := createTestRecipe(t, svc.pool, &userID, "manual", "Tacos")
+
+	rec := httptest.NewRecorder()
+	handler.AddRecipes(rec, addRecipesRequestFor(userID, plan.ID, map[string]any{
+		"recipeIds": []string{tacos.String(), chili.String()},
+	}))
+
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("status = %d, want 201; body = %s", rec.Code, rec.Body.String())
+	}
+	var resp []map[string]json.RawMessage
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decoding response: %v", err)
+	}
+	if len(resp) != 2 {
+		t.Fatalf("response has %d slots, want 2", len(resp))
+	}
+	if string(resp[0]["dayOfWeek"]) != "null" || string(resp[0]["slotOrder"]) != "0" || string(resp[1]["slotOrder"]) != "1" {
+		t.Errorf("slots = %s, want unscheduled with orders 0 and 1", rec.Body.String())
+	}
+	var first slotRecipeResponse
+	if err := json.Unmarshal(resp[0]["recipe"], &first); err != nil || first.Title != "Tacos" {
+		t.Errorf("first recipe = %s, want Tacos", resp[0]["recipe"])
+	}
+}
+
+func TestAddRecipesHandler_RejectsBadInput(t *testing.T) {
+	handler, svc, userID := newTestHandler(t)
+	plan := newListPlan(t, svc, userID)
+
+	cases := map[string]map[string]any{
+		"empty list":     {"recipeIds": []string{}},
+		"missing list":   {},
+		"not a uuid":     {"recipeIds": []string{"nope"}},
+		"unknown recipe": {"recipeIds": []string{uuid.New().String()}},
+	}
+	for name, body := range cases {
+		rec := httptest.NewRecorder()
+		handler.AddRecipes(rec, addRecipesRequestFor(userID, plan.ID, body))
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("%s: status = %d, want 400; body = %s", name, rec.Code, rec.Body.String())
+		}
+	}
+}
+
+func TestAddRecipesHandler_GridWeekIs400(t *testing.T) {
+	handler, svc, userID := newTestHandler(t)
+	plan, err := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek returned error: %v", err)
+	}
+	recipeID := createTestRecipe(t, svc.pool, &userID, "manual", "Oatmeal")
+
+	rec := httptest.NewRecorder()
+	handler.AddRecipes(rec, addRecipesRequestFor(userID, plan.ID, map[string]any{"recipeIds": []string{recipeID.String()}}))
+
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("status = %d, want 400; body = %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestAddRecipesHandler_AnotherUsersPlanIs403(t *testing.T) {
+	handler, svc, userID := newTestHandler(t)
+	plan := newListPlan(t, svc, userID)
+	otherUser := createTestUser(t, svc.pool)
+	recipeID := createTestRecipe(t, svc.pool, &otherUser, "manual", "Chili")
+
+	rec := httptest.NewRecorder()
+	handler.AddRecipes(rec, addRecipesRequestFor(otherUser, plan.ID, map[string]any{"recipeIds": []string{recipeID.String()}}))
+
+	if rec.Code != http.StatusForbidden {
+		t.Errorf("status = %d, want 403; body = %s", rec.Code, rec.Body.String())
+	}
+}
+
 func TestGetWeekHandler_IncludesModeAndLock(t *testing.T) {
 	handler, _, userID := newTestHandler(t)
 

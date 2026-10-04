@@ -1267,3 +1267,105 @@ func TestSetMode_ClearDeletesAListThatOnlyHoldsRecipeItems(t *testing.T) {
 		t.Errorf("grocery lists left = %d, want 0", n)
 	}
 }
+
+func TestAddRecipes_ListPlanAddsEveryRecipeInTheOrderGivenAfterTheExistingOnes(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	plan := newListPlan(t, svc, userID)
+	existing := createTestRecipe(t, pool, &userID, "manual", "Soup")
+	first := createTestRecipe(t, pool, &userID, "manual", "Chili")
+	second := createTestRecipe(t, pool, &userID, "manual", "Tacos")
+	_, err := svc.AddSlot(context.Background(), userID, plan.ID, AddSlotInput{
+		Unscheduled: true, SlotOrder: 4, RecipeID: existing, ServingsMultiplier: 1,
+	})
+	if err != nil {
+		t.Fatalf("AddSlot returned error: %v", err)
+	}
+
+	slots, err := svc.AddRecipes(context.Background(), userID, plan.ID, AddRecipesInput{
+		RecipeIDs: []uuid.UUID{second, first, second}, ServingsMultiplier: 2,
+	})
+	if err != nil {
+		t.Fatalf("AddRecipes returned error: %v", err)
+	}
+
+	if len(slots) != 3 {
+		t.Fatalf("AddRecipes returned %d slots, want 3", len(slots))
+	}
+	wantTitles := []string{"Tacos", "Chili", "Tacos"}
+	for i, slot := range slots {
+		if slot.SlotOrder != 5+i || slot.Recipe.Title != wantTitles[i] || slot.Scheduled || slot.ServingsMultiplier != 2 {
+			t.Errorf("slots[%d] = %+v, want order %d, title %s, unscheduled, servings 2", i, slot, 5+i, wantTitles[i])
+		}
+	}
+
+	reloaded, err := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek returned error: %v", err)
+	}
+	if len(reloaded.Slots) != 4 {
+		t.Errorf("plan has %d slots, want 4", len(reloaded.Slots))
+	}
+}
+
+func TestAddRecipes_AnUnknownRecipeAddsNothing(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	otherUser := createTestUser(t, pool)
+	plan := newListPlan(t, svc, userID)
+	mine := createTestRecipe(t, pool, &userID, "manual", "Chili")
+	theirs := createTestRecipe(t, pool, &otherUser, "manual", "Private")
+
+	_, err := svc.AddRecipes(context.Background(), userID, plan.ID, AddRecipesInput{
+		RecipeIDs: []uuid.UUID{mine, theirs}, ServingsMultiplier: 1,
+	})
+	if !errors.Is(err, ErrValidation) {
+		t.Fatalf("AddRecipes error = %v, want ErrValidation", err)
+	}
+
+	reloaded, err := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek returned error: %v", err)
+	}
+	if len(reloaded.Slots) != 0 {
+		t.Errorf("plan has %d slots after a rejected batch, want 0", len(reloaded.Slots))
+	}
+}
+
+func TestAddRecipes_GridWeekIsRejected(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	plan, err := svc.GetOrCreateWeek(context.Background(), userID, mustDate(t, "2026-09-06"))
+	if err != nil {
+		t.Fatalf("GetOrCreateWeek returned error: %v", err)
+	}
+	recipeID := createTestRecipe(t, pool, &userID, "manual", "Chili")
+
+	_, err = svc.AddRecipes(context.Background(), userID, plan.ID, AddRecipesInput{
+		RecipeIDs: []uuid.UUID{recipeID}, ServingsMultiplier: 1,
+	})
+	if !errors.Is(err, ErrValidation) {
+		t.Errorf("AddRecipes error = %v, want ErrValidation", err)
+	}
+}
+
+func TestAddRecipes_RejectsAnEmptyOrOversizedBatch(t *testing.T) {
+	pool := testPool(t)
+	svc := NewService(pool)
+	userID := createTestUser(t, pool)
+	plan := newListPlan(t, svc, userID)
+	tooMany := make([]uuid.UUID, maxRecipesPerBatch+1)
+	for i := range tooMany {
+		tooMany[i] = uuid.New()
+	}
+
+	for name, ids := range map[string][]uuid.UUID{"empty": nil, "oversized": tooMany} {
+		_, err := svc.AddRecipes(context.Background(), userID, plan.ID, AddRecipesInput{RecipeIDs: ids, ServingsMultiplier: 1})
+		if !errors.Is(err, ErrValidation) {
+			t.Errorf("%s batch: error = %v, want ErrValidation", name, err)
+		}
+	}
+}
