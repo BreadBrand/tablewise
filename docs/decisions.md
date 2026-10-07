@@ -590,10 +590,24 @@ Applies to: `robots.txt`, the sitemap, the meta description.
 
 A page-load audit of the landing page found a layout shift of 0.251 (a score over 0.1 is poor). It came from the hero phone's shimmer, which moved its `left` offset every frame, so every frame counted as a layout shift. The shimmer now moves with `transform`, which does not touch layout, and looks the same. A test requires the shimmer's keyframes to use transform only and none of the layout properties.
 
-The hero screenshot is the largest thing on the page, so the time until it paints is the page's LCP. It is created by script, so the browser did not discover it until the bundle had run, about 570 ms after the first byte, and it was a 101 KB PNG (the screenshot has since been retaken at 1170 by 2532, a 308 KB PNG). The page now offers a lossless 66 KB WebP, pixel-identical to the original, with the PNG as the fallback inside `<picture>`, marks the image as high priority, and the boot script in `index.html` adds a preload for the WebP only when the path is `/`, so the signed-in pages do not download a screenshot they never show. The first version was a lossy WebP at quality 85, which was a little soft around small text and checkbox edges and was no smaller than the lossless file, so lossless is used for this screenshot. The image also carries its real width and height so its box is reserved before it loads.
+The hero screenshot is the largest thing on the page, so the time until it paints is the page's LCP. It is created by script, so the browser did not discover it until the bundle had run, about 570 ms after the first byte, and it was a 101 KB PNG (the screenshot has since been retaken at 1170 by 2293, a 214 KB PNG, with the blank page color below the form trimmed so the phone has no empty strip). The page now offers a lossless 57 KB WebP, pixel-identical to the original, with the PNG as the fallback inside `<picture>`, marks the image as high priority, and the boot script in `index.html` adds a preload for the WebP only when the path is `/`, so the signed-in pages do not download a screenshot they never show. The first version was a lossy WebP at quality 85, which was a little soft around small text and checkbox edges and was no smaller than the lossless file, so lossless is used for this screenshot. The image also carries its real width and height so its box is reserved before it loads.
 
 The page content sits in a `main` landmark, and the feature cards are `h2` under the `h1` with the size they had as `h3`, so a screen reader finds the main content and no heading level is skipped.
 
 The console `401` from the boot refresh on the landing page is left as it is. It is how a signed-out visitor is told apart from a signed-in one, and skipping the call when no remembered-session flag exists would sign out anyone whose session predates that flag.
 
 Applies to: the landing page.
+
+### On a phone the planner's week buttons show only their arrows
+
+The previous and next week buttons carried their words next to the arrows, which wrapped the toolbar onto a second line on a narrow screen. Below 640 px the words are hidden visually and the arrows remain. The words stay in the page, in their own element, so a screen reader still announces "Previous week" and "Next week" and the buttons keep their accessible names. The buttons keep a minimum width so an arrow alone is still a comfortable tap target.
+
+Applies to: the planner toolbar on a phone.
+
+### On a phone the navigation bar is one row, with the pages in a side drawer
+
+The bar wrapped to three rows on a phone (the logo, the three links, then New recipe and Log out), which took about 190 px of a screen that is mostly a list. Below 640 px, for a signed-in person, the bar is now the logo and a menu button, and the menu opens a drawer from the right with Recipes, Planner and Settings, then New recipe, with Log out at the bottom. A wider screen keeps the single bar as it was, and a signed-out visitor has no menu. The cost is that switching pages takes two taps instead of one, which was accepted for the screen height.
+
+The screen width is read in script and not only in CSS, so the links exist in the page once, either in the bar or in the drawer. The drawer is the navigation bar's walnut with oat text, so it reads as the bar unfolding, and it shows no title: the dialog keeps its name for screen readers through a visually hidden heading. The current page is on a lighter walnut strip with an oat bar, since the moss bar used elsewhere measured only 2.4:1 on that strip, and the contrast test holds the pairs. The drawer follows the other overlays (a backdrop that closes it, Escape, locked page scrolling, a labelled dialog) and also moves focus to its close button when it opens and back to the menu button when it closes. The page you are on is marked, and choosing a link, logging out or closing it all dismiss it. The close and menu buttons raise their hover selectors above the global button hover rule, which would otherwise fill them with the accent color when the pointer rests where the drawer's close button opens.
+
+Applies to: the navigation bar on a phone.

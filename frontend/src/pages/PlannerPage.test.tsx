@@ -131,6 +131,18 @@ describe('PlannerPage', () => {
     expect(mockedGetWeekPlan.mock.calls[2][0]).toBe(firstWeek)
   })
 
+  it('names the week buttons for screen readers and keeps their words in their own element', async () => {
+    mockedGetWeekPlan.mockImplementation((weekStart) => Promise.resolve(emptyPlan(weekStart)))
+    renderPage()
+
+    await screen.findByRole('region', { name: 'Weekly plan' })
+
+    expect(screen.getByRole('button', { name: 'Previous week' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Next week' })).toBeInTheDocument()
+    expect(screen.getByText('Previous week').tagName).toBe('SPAN')
+    expect(screen.getByText('Next week').tagName).toBe('SPAN')
+  })
+
   it('dropping a recipe on a grid cell assigns it and reloads the plan (FR13)', async () => {
     mockedGetWeekPlan
       .mockResolvedValueOnce(emptyPlan('2026-09-06'))
