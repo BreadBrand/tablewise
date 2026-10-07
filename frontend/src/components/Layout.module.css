@@ -110,6 +110,61 @@
   transform: none;
 }
 
+.menuButton {
+  margin-left: auto;
+  background: transparent;
+  color: var(--color-oat);
+  box-shadow: none;
+  padding: 0.5rem;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.menuButton:hover:not(:disabled) {
+  background: rgba(237, 227, 208, 0.12);
+  transform: none;
+  box-shadow: none;
+}
+
+.drawerNav {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: var(--space-1);
+}
+
+.drawerLink {
+  display: block;
+  padding: var(--space-3) var(--space-3);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font-weight: 700;
+  font-size: 1.05rem;
+}
+
+.drawerLink:hover {
+  background: var(--color-oat);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.drawerLink[aria-current='page'] {
+  background: var(--color-oat);
+  box-shadow: inset 4px 0 0 var(--color-moss-ui);
+}
+
+.drawerNewRecipe {
+  margin-top: var(--space-4);
+  text-align: center;
+}
+
+.drawerLogout {
+  margin-top: auto;
+}
+
 .main {
   flex: 1;
   display: flex;

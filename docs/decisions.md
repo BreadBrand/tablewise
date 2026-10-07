@@ -603,3 +603,11 @@ Applies to: the landing page.
 The previous and next week buttons carried their words next to the arrows, which wrapped the toolbar onto a second line on a narrow screen. Below 640 px the words are hidden visually and the arrows remain. The words stay in the page, in their own element, so a screen reader still announces "Previous week" and "Next week" and the buttons keep their accessible names. The buttons keep a minimum width so an arrow alone is still a comfortable tap target.
 
 Applies to: the planner toolbar on a phone.
+
+### On a phone the navigation bar is one row, with the pages in a side drawer
+
+The bar wrapped to three rows on a phone (the logo, the three links, then New recipe and Log out), which took about 190 px of a screen that is mostly a list. Below 640 px, for a signed-in person, the bar is now the logo and a menu button, and the menu opens a drawer from the right with Recipes, Planner and Settings, then New recipe, with Log out at the bottom. A wider screen keeps the single bar as it was, and a signed-out visitor has no menu. The cost is that switching pages takes two taps instead of one, which was accepted for the screen height.
+
+The screen width is read in script and not only in CSS, so the links exist in the page once, either in the bar or in the drawer. The drawer follows the other overlays (a backdrop that closes it, Escape, locked page scrolling, a labelled dialog) and also moves focus to its close button when it opens and back to the menu button when it closes. The page you are on is marked, and choosing a link, logging out or closing it all dismiss it. The close and menu buttons raise their hover selectors above the global button hover rule, which would otherwise fill them with the accent color when the pointer rests where the drawer's close button opens.
+
+Applies to: the navigation bar on a phone.
