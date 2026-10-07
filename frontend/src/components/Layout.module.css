@@ -112,6 +112,7 @@
 
 .menuButton {
   margin-left: auto;
+  margin-right: -0.5rem;
   background: transparent;
   color: var(--color-oat);
   box-shadow: none;
@@ -121,6 +122,11 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+}
+
+.menuButton svg {
+  width: 1.75rem;
+  height: 1.75rem;
 }
 
 .menuButton:hover:not(:disabled) {
