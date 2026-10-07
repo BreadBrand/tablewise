@@ -597,3 +597,9 @@ The page content sits in a `main` landmark, and the feature cards are `h2` under
 The console `401` from the boot refresh on the landing page is left as it is. It is how a signed-out visitor is told apart from a signed-in one, and skipping the call when no remembered-session flag exists would sign out anyone whose session predates that flag.
 
 Applies to: the landing page.
+
+### On a phone the planner's week buttons show only their arrows
+
+The previous and next week buttons carried their words next to the arrows, which wrapped the toolbar onto a second line on a narrow screen. Below 640 px the words are hidden visually and the arrows remain. The words stay in the page, in their own element, so a screen reader still announces "Previous week" and "Next week" and the buttons keep their accessible names. The buttons keep a minimum width so an arrow alone is still a comfortable tap target.
+
+Applies to: the planner toolbar on a phone.

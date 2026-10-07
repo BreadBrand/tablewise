@@ -141,12 +141,12 @@ export function PlannerPage() {
     <div className={styles.page}>
       <h1>Weekly Planner</h1>
       <div className={styles.toolbar}>
-        <button type="button" className="secondary" onClick={() => setWeekStart(addWeeks(weekStart, -1))}>
-          <ArrowLeftIcon /> Previous week
+        <button type="button" className={`secondary ${styles.weekButton}`} onClick={() => setWeekStart(addWeeks(weekStart, -1))}>
+          <ArrowLeftIcon /> <span className={styles.weekButtonLabel}>Previous week</span>
         </button>
         <strong className={styles.weekLabel}>Week of {weekStart}</strong>
-        <button type="button" className="secondary" onClick={() => setWeekStart(addWeeks(weekStart, 1))}>
-          Next week <ArrowRightIcon />
+        <button type="button" className={`secondary ${styles.weekButton}`} onClick={() => setWeekStart(addWeeks(weekStart, 1))}>
+          <span className={styles.weekButtonLabel}>Next week</span> <ArrowRightIcon />
         </button>
         {plan && (
           <Link to={`/grocery-list/${plan.id}?week=${plan.weekStartDate}`} className={styles.groceryLink}>

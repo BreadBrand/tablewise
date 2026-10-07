@@ -11,6 +11,24 @@
   color: var(--text);
 }
 
+@media (max-width: 639px) {
+  .weekButton {
+    min-width: 2.75rem;
+  }
+
+  .weekButtonLabel {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+}
+
 .groceryLink {
   margin-left: auto;
   font-weight: 700;
