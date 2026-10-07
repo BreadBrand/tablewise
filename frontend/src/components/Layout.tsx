@@ -82,7 +82,7 @@ export function Layout() {
             <Link to="/recipes/new" className={`btn ${styles.drawerNewRecipe}`} onClick={closeMenu}>
               New recipe
             </Link>
-            <button type="button" className={`secondary ${styles.drawerLogout}`} onClick={handleLogout}>
+            <button type="button" className={styles.drawerLogout} onClick={handleLogout}>
               Log out
             </button>
           </nav>

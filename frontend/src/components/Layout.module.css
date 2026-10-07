@@ -146,20 +146,20 @@
   display: block;
   padding: var(--space-3) var(--space-3);
   border-radius: var(--radius-sm);
-  color: var(--text);
+  color: var(--color-oat);
   font-weight: 700;
   font-size: 1.05rem;
 }
 
 .drawerLink:hover {
-  background: var(--color-oat);
-  color: var(--text);
+  background: rgba(237, 227, 208, 0.12);
+  color: var(--color-oat);
   text-decoration: none;
 }
 
 .drawerLink[aria-current='page'] {
-  background: var(--color-oat);
-  box-shadow: inset 4px 0 0 var(--color-moss-ui);
+  background: var(--color-walnut-light);
+  box-shadow: inset 4px 0 0 var(--color-oat);
 }
 
 .drawerNewRecipe {
@@ -169,6 +169,15 @@
 
 .drawerLogout {
   margin-top: auto;
+  background: transparent;
+  color: var(--color-oat);
+  box-shadow: inset 0 0 0 2px rgba(237, 227, 208, 0.4);
+}
+
+.drawerLogout:hover:not(:disabled) {
+  background: rgba(237, 227, 208, 0.12);
+  box-shadow: inset 0 0 0 2px rgba(237, 227, 208, 0.7);
+  transform: none;
 }
 
 .main {

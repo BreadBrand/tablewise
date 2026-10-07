@@ -26,6 +26,16 @@ describe('SideDrawer', () => {
     expect(screen.getByText('content')).toBeInTheDocument()
   })
 
+  it('keeps its title for screen readers without showing it', () => {
+    render(
+      <SideDrawer isOpen onClose={vi.fn()} title="Menu">
+        <p>content</p>
+      </SideDrawer>,
+    )
+
+    expect(screen.getByRole('heading', { name: 'Menu' })).toHaveClass('sr-only')
+  })
+
   it('calls onClose from the close button, the backdrop and the Escape key', async () => {
     const onClose = vi.fn()
     const user = userEvent.setup()

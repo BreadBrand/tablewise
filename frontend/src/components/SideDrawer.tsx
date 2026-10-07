@@ -49,7 +49,7 @@ export function SideDrawer({ isOpen, onClose, title, children }: Props) {
     >
       <div className={styles.panel} role="dialog" aria-modal="true" aria-label={title}>
         <div className={styles.header}>
-          <h2>{title}</h2>
+          <h2 className="sr-only">{title}</h2>
           <button ref={closeButtonRef} type="button" className={styles.closeButton} onClick={onClose} aria-label="Close">
             &times;
           </button>

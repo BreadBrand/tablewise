@@ -10,8 +10,8 @@
 .panel {
   width: min(85vw, 20rem);
   height: 100%;
-  background: var(--surface);
-  box-shadow: -8px 0 24px rgba(46, 33, 25, 0.25);
+  background: var(--color-walnut);
+  box-shadow: -8px 0 24px rgba(46, 33, 25, 0.35);
   padding: calc(var(--space-4) + env(safe-area-inset-top, 0px)) var(--space-4)
     calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
   display: flex;
@@ -38,20 +38,15 @@
 .header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: var(--space-3);
   margin-bottom: var(--space-4);
   flex-shrink: 0;
 }
 
-.header h2 {
-  margin: 0;
-  font-size: 1.05rem;
-}
-
 .closeButton {
   background: transparent;
-  color: var(--text-muted);
+  color: var(--color-oat);
   box-shadow: none;
   padding: 0.2rem 0.6rem;
   font-size: 1.6rem;
@@ -60,8 +55,8 @@
 }
 
 .closeButton:hover:not(:disabled) {
-  background: rgba(181, 80, 45, 0.08);
-  color: var(--danger);
+  background: rgba(237, 227, 208, 0.12);
+  color: var(--color-oat);
   transform: none;
   box-shadow: none;
 }
