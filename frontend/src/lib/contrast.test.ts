@@ -6,6 +6,7 @@ describe('brand palette WCAG AA contrast', () => {
     ['body text (walnut) on page background (oat)', '#4e3a2e', '#ede3d0'],
     ['body text (walnut) on light surface (oat-light)', '#4e3a2e', '#f7f2e8'],
     ['muted text on page background (oat)', '#6a5a4e', '#ede3d0'],
+    ['link text (rust-dark) on page background (oat)', '#99401f', '#ede3d0'],
     ['primary button text (white) on accent (rust)', '#ffffff', '#b5502d'],
     ['secondary text (olive-text) on page background (oat)', '#815d1a', '#ede3d0'],
     ['success text (moss-text) on page background (oat)', '#5d6a49', '#ede3d0'],

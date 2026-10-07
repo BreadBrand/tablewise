@@ -45,7 +45,7 @@ export function LandingPage() {
     <div className={styles.page}>
       <header className={styles.header}>
         <Link to="/" className={styles.brand}>
-          <img src="/logo-1.svg" alt="" className={styles.brandMark} />
+          <img src="/logo-1.svg" alt="" width="30" height="19" className={styles.brandMark} />
           Tablewise
         </Link>
         <div className={styles.headerActions}>

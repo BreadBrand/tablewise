@@ -482,6 +482,15 @@ describe('GroceryListPage', () => {
     expect(mockedListUnitConflicts).toHaveBeenCalledTimes(1)
   })
 
+  it('labels the quantity field of the add-item form', async () => {
+    mockedGet.mockResolvedValue(list())
+    renderAt('p1')
+
+    await screen.findByText('2 cups flour')
+
+    expect(screen.getByLabelText('Quantity')).toHaveValue(1)
+  })
+
   it('refetches ambiguities and unit conflicts when an item is removed', async () => {
     mockedGet.mockResolvedValue(list())
     const user = userEvent.setup()
