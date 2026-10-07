@@ -38,7 +38,16 @@
   </head>
   <body>
     <script>
-      if (location.pathname === '/') document.documentElement.classList.add('boot-no-nav')
+      if (location.pathname === '/') {
+        document.documentElement.classList.add('boot-no-nav')
+        var link = document.createElement('link')
+        link.rel = 'preload'
+        link.as = 'image'
+        link.type = 'image/webp'
+        link.href = '/hero-grocery-list.webp'
+        link.setAttribute('fetchpriority', 'high')
+        document.head.appendChild(link)
+      }
     </script>
     <div id="root">
       <div class="boot-nav" aria-hidden="true"><img src="/logo-1.svg" alt="" width="28" height="18" />Tablewise</div>

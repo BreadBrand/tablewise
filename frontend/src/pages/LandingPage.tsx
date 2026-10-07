@@ -58,82 +58,93 @@ export function LandingPage() {
         </div>
       </header>
 
-      <section className={styles.hero}>
-        <div>
-          <h1 className={styles.heroHeadline}>
-            Plan your week. <em>Save money.</em> Eat well.
-          </h1>
-          <p className={styles.heroSubhead}>
-            Tablewise turns your recipes into a weekly meal plan and an automatically merged grocery list &mdash; so
-            you buy exactly what you need, and nothing goes to waste.
-          </p>
-          <Link to="/signup" className={`btn ${styles.heroCta}`}>
-            Get Started Free
-          </Link>
-          <p className={styles.heroNote}>No credit card required.</p>
-        </div>
-        <div className={styles.heroArt}>
-          <div className={styles.phoneBack}>
-            <span className={`${styles.sideButton} ${styles.sideButtonPower}`} />
-            <span className={styles.sideButton} />
-            <span className={styles.sideButton} />
+      <main>
+        <section className={styles.hero}>
+          <div>
+            <h1 className={styles.heroHeadline}>
+              Plan your week. <em>Save money.</em> Eat well.
+            </h1>
+            <p className={styles.heroSubhead}>
+              Tablewise turns your recipes into a weekly meal plan and an automatically merged grocery list &mdash; so
+              you buy exactly what you need, and nothing goes to waste.
+            </p>
+            <Link to="/signup" className={`btn ${styles.heroCta}`}>
+              Get Started Free
+            </Link>
+            <p className={styles.heroNote}>No credit card required.</p>
           </div>
-          <div className={styles.phone}>
-            <div className={styles.phoneNotch} />
-            <div className={styles.phoneScreen}>
-              <img src="/hero-grocery-list.png" alt="A grocery list in Tablewise, generated automatically from a week of planned recipes" />
-              <div className={styles.glisten} aria-hidden="true" />
+          <div className={styles.heroArt}>
+            <div className={styles.phoneBack}>
+              <span className={`${styles.sideButton} ${styles.sideButtonPower}`} />
+              <span className={styles.sideButton} />
+              <span className={styles.sideButton} />
+            </div>
+            <div className={styles.phone}>
+              <div className={styles.phoneNotch} />
+              <div className={styles.phoneScreen}>
+                <picture>
+                  <source srcSet="/hero-grocery-list.webp" type="image/webp" />
+                  <img
+                    src="/hero-grocery-list.png"
+                    alt="A grocery list in Tablewise, generated automatically from a week of planned recipes"
+                    width="1170"
+                    height="2532"
+                    fetchPriority="high"
+                  />
+                </picture>
+                <div className={styles.glisten} aria-hidden="true" />
+              </div>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
 
-      <section className={styles.features}>
-        <div className={styles.featureCard}>
-          <div className={`${styles.featureIcon} ${styles.rust}`}>
-            <CalendarIcon />
+        <section className={styles.features}>
+          <div className={styles.featureCard}>
+            <div className={`${styles.featureIcon} ${styles.rust}`}>
+              <CalendarIcon />
+            </div>
+            <h2>Smart planning</h2>
+            <p>Drag recipes onto a 7-day grid, stack multiple meals in a slot, and adjust servings on the fly.</p>
           </div>
-          <h3>Smart planning</h3>
-          <p>Drag recipes onto a 7-day grid, stack multiple meals in a slot, and adjust servings on the fly.</p>
-        </div>
-        <div className={styles.featureCard}>
-          <div className={`${styles.featureIcon} ${styles.olive}`}>
-            <ListIcon />
+          <div className={styles.featureCard}>
+            <div className={`${styles.featureIcon} ${styles.olive}`}>
+              <ListIcon />
+            </div>
+            <h2>Automated grocery lists</h2>
+            <p>
+              Duplicate ingredients merge automatically, units convert for you, and anything genuinely ambiguous gets
+              flagged for a quick decision &mdash; not silently guessed.
+            </p>
           </div>
-          <h3>Automated grocery lists</h3>
-          <p>
-            Duplicate ingredients merge automatically, units convert for you, and anything genuinely ambiguous gets
-            flagged for a quick decision &mdash; not silently guessed.
-          </p>
-        </div>
-        <div className={styles.featureCard}>
-          <div className={`${styles.featureIcon} ${styles.moss}`}>
-            <CoinIcon />
+          <div className={styles.featureCard}>
+            <div className={`${styles.featureIcon} ${styles.moss}`}>
+              <CoinIcon />
+            </div>
+            <h2>Buy only what you need</h2>
+            <p>No more duplicate trips or forgotten ingredients &mdash; just a list built from the week you actually planned.</p>
           </div>
-          <h3>Buy only what you need</h3>
-          <p>No more duplicate trips or forgotten ingredients &mdash; just a list built from the week you actually planned.</p>
-        </div>
-      </section>
+        </section>
 
-      <section className={styles.teaser}>
-        <h2>Start with recipes already in your library</h2>
-        <p className={styles.teaserSubhead}>A starter set is loaded in for you on day one &mdash; edit, remove, or add your own anytime.</p>
-        <div className={styles.teaserRow}>
-          {TEASER_RECIPES.map((title) => (
-            <span key={title} className={styles.teaserCard}>
-              {title}
-            </span>
-          ))}
-        </div>
-      </section>
+        <section className={styles.teaser}>
+          <h2>Start with recipes already in your library</h2>
+          <p className={styles.teaserSubhead}>A starter set is loaded in for you on day one &mdash; edit, remove, or add your own anytime.</p>
+          <div className={styles.teaserRow}>
+            {TEASER_RECIPES.map((title) => (
+              <span key={title} className={styles.teaserCard}>
+                {title}
+              </span>
+            ))}
+          </div>
+        </section>
 
-      <section className={styles.ctaBand}>
-        <h2>Installs like an app, runs in your browser</h2>
-        <p>Tablewise is a PWA &mdash; add it to your home screen for one-tap access, no app store required.</p>
-        <Link to="/signup" className={`btn ${styles.ctaBandButton}`}>
-          Get Started Free
-        </Link>
-      </section>
+        <section className={styles.ctaBand}>
+          <h2>Installs like an app, runs in your browser</h2>
+          <p>Tablewise is a PWA &mdash; add it to your home screen for one-tap access, no app store required.</p>
+          <Link to="/signup" className={`btn ${styles.ctaBandButton}`}>
+            Get Started Free
+          </Link>
+        </section>
+      </main>
 
       <footer className={styles.footer}>
         <span>&copy; {new Date().getFullYear()} Tablewise</span>

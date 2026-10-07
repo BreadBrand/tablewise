@@ -44,4 +44,28 @@ describe('LandingPage', () => {
     expect(screen.queryByText(/pricing/i)).not.toBeInTheDocument()
     expect(screen.queryByText(/blog/i)).not.toBeInTheDocument()
   })
+
+  it('puts the page content in a main landmark with no skipped heading level', () => {
+    render(
+      <MemoryRouter>
+        <LandingPage />
+      </MemoryRouter>,
+    )
+
+    const main = screen.getByRole('main')
+    expect(main).toContainElement(screen.getByRole('heading', { level: 1 }))
+    expect(screen.queryAllByRole('heading', { level: 3 })).toHaveLength(0)
+    expect(screen.getByRole('heading', { level: 2, name: 'Smart planning' })).toBeInTheDocument()
+  })
+
+  it('offers the hero screenshot as WebP and loads it ahead of other images', () => {
+    const { container } = render(
+      <MemoryRouter>
+        <LandingPage />
+      </MemoryRouter>,
+    )
+
+    expect(container.querySelector('picture source')).toHaveAttribute('srcset', '/hero-grocery-list.webp')
+    expect(screen.getByAltText(/grocery list in Tablewise/i)).toHaveAttribute('fetchpriority', 'high')
+  })
 })
