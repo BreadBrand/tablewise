@@ -82,7 +82,16 @@ export function LandingPage() {
             <div className={styles.phone}>
               <div className={styles.phoneNotch} />
               <div className={styles.phoneScreen}>
-                <img src="/hero-grocery-list.png" alt="A grocery list in Tablewise, generated automatically from a week of planned recipes" />
+                <picture>
+                  <source srcSet="/hero-grocery-list.webp" type="image/webp" />
+                  <img
+                    src="/hero-grocery-list.png"
+                    alt="A grocery list in Tablewise, generated automatically from a week of planned recipes"
+                    width="780"
+                    height="1460"
+                    fetchPriority="high"
+                  />
+                </picture>
                 <div className={styles.glisten} aria-hidden="true" />
               </div>
             </div>

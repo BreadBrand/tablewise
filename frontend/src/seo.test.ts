@@ -21,4 +21,9 @@ describe('search engine files', () => {
   it('lists the landing page in the sitemap', () => {
     expect(sitemap).toContain('<loc>https://tablewise.org/</loc>')
   })
+
+  it('preloads the hero screenshot on the landing page only', () => {
+    expect(indexHtml).toMatch(/location\.pathname === '\/'[\s\S]*rel = 'preload'[\s\S]*\/hero-grocery-list\.webp/)
+    expect(Object.keys(import.meta.glob('../public/hero-grocery-list.webp'))).toHaveLength(1)
+  })
 })
