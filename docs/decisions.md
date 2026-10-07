@@ -571,3 +571,9 @@ When these headers change, purge everything in Cloudflare and not individual URL
 The logo stays at one day. A longer lifetime on a file whose name does not change would keep an old logo on screen after it was replaced, for a saving of 6 KB, and giving it a hashed name was not worth that either. Cloudflare's analytics script, which it injects into every page, is served with a one day lifetime that the site cannot change, and it also accounts for the "legacy JavaScript" finding in Lighthouse; the site's own bundle has no polyfills, and building for the newest target produced a byte-identical file.
 
 Applies to: the web server's cache headers, the Cloudflare caching settings, the logo images, reading Lighthouse results.
+
+### Links use a darker rust than the buttons
+
+The brand rust measures 3.98:1 on the page background, below the 4.5:1 that normal-size text needs, so links that sit directly on the page (such as "Back to planner") failed the accessibility audit. Links now use the darker rust through their own `--link` token, which measures 5.31:1 on the page background. The brighter rust stays on buttons, borders and focus rings, where the requirement is 3:1 for interface parts, and changing the brand color itself would have changed every one of those. A link's hover color is the same dark rust as its resting color, so a hovered link is told apart by its underline alone. The contrast test has a pair for link text on the page background, so a lighter link color fails the build.
+
+Applies to: link colors, the brand palette.

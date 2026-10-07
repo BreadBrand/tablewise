@@ -20,6 +20,7 @@
   --accent: var(--color-rust);
   --accent-hover: var(--color-rust-dark);
   --accent-contrast: #fff;
+  --link: var(--color-rust-dark);
   --secondary: var(--color-olive-text);
   --border: #ddceb4;
   --success: var(--color-moss-text);
@@ -129,7 +130,7 @@ small {
 }
 
 a {
-  color: var(--accent);
+  color: var(--link);
   text-decoration: none;
   transition: color 0.15s ease;
 }
