@@ -87,8 +87,8 @@ export function LandingPage() {
                   <img
                     src="/hero-grocery-list.png"
                     alt="A grocery list in Tablewise, generated automatically from a week of planned recipes"
-                    width="780"
-                    height="1460"
+                    width="1170"
+                    height="2532"
                     fetchPriority="high"
                   />
                 </picture>
