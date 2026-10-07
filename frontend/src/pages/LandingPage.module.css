@@ -235,8 +235,9 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  left: -60%;
+  left: 0;
   width: 35%;
+  transform: translateX(-171.43%);
   background: linear-gradient(
     115deg,
     transparent 0%,
@@ -251,11 +252,11 @@
 
 @keyframes glisten {
   0% {
-    left: -60%;
+    transform: translateX(-171.43%);
   }
   18%,
   100% {
-    left: 140%;
+    transform: translateX(400%);
   }
 }
 
