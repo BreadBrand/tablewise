@@ -577,3 +577,11 @@ Applies to: the web server's cache headers, the Cloudflare caching settings, the
 The brand rust measures 3.98:1 on the page background, below the 4.5:1 that normal-size text needs, so links that sit directly on the page (such as "Back to planner") failed the accessibility audit. Links now use the darker rust through their own `--link` token, which measures 5.31:1 on the page background. The brighter rust stays on buttons, borders and focus rings, where the requirement is 3:1 for interface parts, and changing the brand color itself would have changed every one of those. A link's hover color is the same dark rust as its resting color, so a hovered link is told apart by its underline alone. The contrast test has a pair for link text on the page background, so a lighter link color fails the build.
 
 Applies to: link colors, the brand palette.
+
+### The landing page is meant to be found, and the search-engine files live in the frontend
+
+Search engines may index the public landing page. `robots.txt` allows everything except the API, and the sitemap lists only the landing page, since every other page is behind a sign-in and has nothing for a search result to show. The files sit in the frontend's `public` folder, so they ship with every build and need no web server setting: the server serves a real file before it falls back to the app's page.
+
+That fallback is also why the files had to exist. A path that is not a file gets the app's page with a `200`, so before this the site's `robots.txt` was its HTML, which crawlers cannot read, and any made-up address looked like a real page. Answering file-like paths that do not exist with a real `404` is a web server change and has not been made. The meta description sits in the shared page, so it describes the whole site and not individual pages; a test keeps it between 50 and 160 characters and keeps the robots and sitemap files in place.
+
+Applies to: `robots.txt`, the sitemap, the meta description.
