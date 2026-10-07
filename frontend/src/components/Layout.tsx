@@ -17,7 +17,7 @@ export function Layout() {
     <div className={isPlanner ? styles.pinned : undefined}>
       <nav className={styles.nav}>
         <Link to="/recipes" className={styles.brand}>
-          <img src="/logo-1.svg" alt="" className={styles.mark} />
+          <img src="/logo-1.svg" alt="" width="28" height="18" className={styles.mark} />
           Tablewise
         </Link>
         {isAuthenticated && (
