@@ -509,6 +509,7 @@ export function GroceryListPage() {
         />
         <input
           type="number"
+          aria-label="Quantity"
           min={0.01}
           step="any"
           value={manualQuantity}
